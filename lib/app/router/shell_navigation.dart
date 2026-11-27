@@ -8,6 +8,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../theme/app_spacing.dart';
 import '../../shared/utils/motion_preferences.dart';
 import '../theme/app_motion.dart';
 
@@ -22,6 +23,7 @@ const double _iconExtent = 24;
 
 /// Gap between the glyph and the label of the selected destination.
 const double _labelGap = 8;
+const double _filterFabDiameter = 72;
 
 /// Padding M3E's floating bar keeps inside its pill, either side of the
 /// content: its own floating padding plus the icon target's optical overhang
@@ -138,6 +140,7 @@ final class ShellNavigationToolbar extends StatelessWidget {
         screenOffset: screenOffset,
         alignment: Alignment.bottomCenter,
         colorStyle: M3EToolbarColorStyle.standard,
+        elevation: AppSpacing.md,
         expanded: true,
         semanticLabel: 'Main navigation',
         // The filter is the bar's own adjacent FAB rather than an appended
@@ -198,7 +201,8 @@ final class _ToolbarHorizontalCentering extends StatelessWidget {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final reduceMotion = prefersReducedMotion(context);
     final halfSlot = ShellNavigationToolbar.fabSlotExtent / 2;
-    final shownOverhang = halfSlot + M3EToolbarTokens.floatingContentPadding;
+    final shownOverhang =
+        halfSlot + M3EToolbarTokens.floatingContentPadding + 1;
     final logicalOffset = filterVisible ? halfSlot - shownOverhang : halfSlot;
     final width = MediaQuery.sizeOf(context).width;
 
@@ -266,10 +270,26 @@ final class _FilterFabSurface extends StatelessWidget {
             scale: shown ? 1 : 0.72,
             duration: duration,
             curve: AppMotion.tabTransitionCurve,
-            child: M3EFab(
-              icon: const _FilterFabGlyph(),
-              color: M3EFabColor.secondary,
-              onPressed: onPressed,
+            child: Transform.translate(
+              // The 72dp circle grows 8dp into the toolbar's 8dp slot gap on
+              // this side; move it outward by that amount to retain a visible
+              // gap between the pill and the FAB.
+              offset: Offset(
+                Directionality.of(context) == TextDirection.rtl ? -8 : 8,
+                0,
+              ),
+              child: Transform.scale(
+                scale: _filterFabDiameter / M3EToolbarTokens.fabBaseline,
+                child: ClipOval(
+                  child: M3EFab(
+                    icon: const _FilterFabGlyph(),
+                    cornerRadius: M3EToolbarTokens.fabBaseline / 2,
+                    color: M3EFabColor.secondary,
+                    elevation: AppSpacing.md,
+                    onPressed: onPressed,
+                  ),
+                ),
+              ),
             ),
           ),
         ),

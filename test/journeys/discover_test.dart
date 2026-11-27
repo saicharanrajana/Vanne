@@ -97,11 +97,7 @@ void main() {
         currentPage: 1,
         lastPage: 2,
       ),
-      _ => searchPageJson(
-        const ['beta', 'gamma'],
-        currentPage: 2,
-        lastPage: 2,
-      ),
+      _ => searchPageJson(const ['beta', 'gamma'], currentPage: 2, lastPage: 2),
     };
 
     await app.launch(tester);
@@ -111,11 +107,10 @@ void main() {
 
     await pumpUntil(tester, _tile('gamma'), reason: 'page 2 tile');
     expect(_tile('beta'), findsOneWidget, reason: 'duplicate id rendered once');
-    expect(
-      app.network.searches.map((c) => c.page),
-      [1, 2],
-      reason: 'page 2 requested exactly once',
-    );
+    expect(app.network.searches.map((c) => c.page), [
+      1,
+      2,
+    ], reason: 'page 2 requested exactly once');
   });
 
   appTest('a page-2 failure keeps page 1 and retries in place', (
@@ -198,6 +193,32 @@ void main() {
       findsOneWidget,
       reason: 'still on Discover, still hosting its filter action',
     );
+    final filterFab = tester.widget<M3EFab>(
+      find.descendant(
+        of: find.byKey(const ValueKey('shell-filter-fab')),
+        matching: find.byType(M3EFab),
+      ),
+    );
+    expect(filterFab.cornerRadius, 28);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('shell-filter-fab')),
+        matching: find.byType(ClipOval),
+      ),
+      findsOneWidget,
+    );
+    final fabScale = tester.widget<Transform>(
+      find
+          .ancestor(
+            of: find.descendant(
+              of: find.byKey(const ValueKey('shell-filter-fab')),
+              matching: find.byType(M3EFab),
+            ),
+            matching: find.byType(Transform),
+          )
+          .first,
+    );
+    expect(fabScale.transform.getMaxScaleOnAxis(), closeTo(72 / 56, 0.001));
     expect(
       find.text('Newest'),
       findsNothing,
@@ -221,6 +242,4 @@ void main() {
 
     expect(app.network.searches, hasLength(1));
   });
-
-
 }

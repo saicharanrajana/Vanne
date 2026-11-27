@@ -45,6 +45,9 @@ final class SearchController extends FeedController {
   /// Trailing-edge debounce timer; null when no request is pending.
   Timer? _debounce;
 
+  /// Whether a committed search is waiting for its trailing-edge request.
+  bool get isDebouncing => _debounce?.isActive ?? false;
+
   /// Whether any input has been committed at least once. Until then the
   /// screen shows its pristine empty state instead of generic feed data.
   late final hasCommittedInput = computed(

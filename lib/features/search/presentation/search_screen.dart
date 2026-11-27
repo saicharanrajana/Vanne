@@ -274,7 +274,10 @@ final class _SearchScreenState extends State<SearchScreen> {
     final state = controller.state.value;
     return WallpaperGrid(
       items: state.items.toList(growable: false),
-      isLoadingFirst: state.loadingFirst,
+      // Search commits debounce before fetching. While this list is empty,
+      // show the same compact indicator as pagination rather than rendering
+      // the no-results state during that gap (or the initial-load skeleton).
+      isLoadingFirst: false,
       isLoadingMore: state.loadingMore,
       hasMore: state.hasMore,
       error: state.error,
@@ -292,10 +295,20 @@ final class _SearchScreenState extends State<SearchScreen> {
         16,
         24 + FeedFilterFab.scrollClearance,
       ),
-      emptyState: const EmptyState(
-        title: 'No wallpapers found',
-        message: 'Try another search or remove a filter.',
-      ),
+      emptyState: state.loadingFirst || controller.isDebouncing
+          ? const Center(
+              child: SizedBox.square(
+                dimension: 36,
+                child: M3ELoadingIndicator(
+                  size: 60,
+                  semanticLabel: 'Searching wallpapers',
+                ),
+              ),
+            )
+          : const EmptyState(
+              title: 'No wallpapers found',
+              message: 'Try another search or remove a filter.',
+            ),
       onOpen: widget.onOpenWallpaper,
     );
   }

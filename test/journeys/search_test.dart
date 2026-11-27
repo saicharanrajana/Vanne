@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:vanne/app/theme/app_shapes.dart';
 import 'package:vanne/app/router/app_route.dart';
 import 'package:vanne/core/collections/collection_entry.dart';
 
@@ -156,6 +158,46 @@ void main() {
     );
   });
 
+  appTest('a newly committed search shows loading, not the empty state', (
+    tester,
+    app,
+  ) async {
+    await _openSearch(tester, app);
+    final card = find.byKey(const ValueKey('search-color-black'));
+
+    await tester.tapAt(tester.getRect(card).center);
+    await tester.pump();
+
+    expect(find.byType(M3ELoadingIndicator), findsOneWidget);
+    expect(find.text('No wallpapers found'), findsNothing);
+
+    await pumpFrames(tester, 10, const Duration(milliseconds: 50));
+    await pumpUntil(tester, _tile('alpha'), reason: 'color results');
+    expect(app.network.searches.last.color, '000000');
+  });
+
+  appTest('Search filter cards share wallpaper shape and press feedback', (
+    tester,
+    app,
+  ) async {
+    await _openSearch(tester, app);
+    final carousel = find.byKey(const ValueKey('search-color-carousel'));
+    final carouselWidget = tester.widget<M3ECarousel>(
+      find.descendant(of: carousel, matching: find.byType(M3ECarousel)),
+    );
+
+    expect(carouselWidget.childElementBorderRadius, AppShapes.largeIncreased);
+    final card = find.byKey(const ValueKey('search-color-black'));
+    final gesture = await tester.startGesture(tester.getRect(card).center);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('search-filter-pressed-Black')),
+      findsOneWidget,
+    );
+    await gesture.up();
+    await tester.pump();
+  });
+
   appTest('a saved tag collection composes with the typed query and toggles', (
     tester,
     app,
@@ -183,10 +225,7 @@ void main() {
     expect(app.network.searches.last.query, 'city');
   });
 
-  appTest('a far filter card stays in view once selected', (
-    tester,
-    app,
-  ) async {
+  appTest('a far filter card stays in view once selected', (tester, app) async {
     await app.launch(tester);
     await pumpUntil(
       tester,
@@ -316,8 +355,6 @@ void main() {
     expect(haptics, isEmpty);
   });
 
-
-
   appTest('a legacy saved search is preserved but never offered as a tag', (
     tester,
     app,
@@ -396,7 +433,9 @@ void main() {
       CollectionOrigin.unknown,
     );
     expect(
-      app.collections.entries.value.firstWhere((entry) => entry.id == tagId).origin,
+      app.collections.entries.value
+          .firstWhere((entry) => entry.id == tagId)
+          .origin,
       CollectionOrigin.tag,
       reason: 'origin is persisted, not derived from the row shape',
     );
@@ -486,7 +525,6 @@ void main() {
     await app.tap(tester, find.text('Try again'));
     await pumpUntil(tester, _tile('alpha'), reason: 'retried results');
   });
-
 
   appTest('filters live behind a floating trigger, not a chip row', (
     tester,
@@ -596,10 +634,7 @@ void main() {
       findsOneWidget,
       reason: 'accessibility uses the same displayed title',
     );
-    expect(
-      find.text('#0000ff'),
-      findsNothing,
-    );
+    expect(find.text('#0000ff'), findsNothing);
     expect(
       tester.getRect(card).left,
       lessThan(

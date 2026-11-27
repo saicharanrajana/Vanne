@@ -249,9 +249,12 @@ void main() {
     host.mode = _HostMode.offline;
 
     await tapSheet(tester, app, find.text('Set'));
-    await pumpUntil(
+    await app.settleUntil(
       tester,
-      find.text('Network unavailable. Check your connection.'),
+      () => find
+          .text('Network unavailable. Check your connection.')
+          .evaluate()
+          .isNotEmpty,
       reason: 'offline message for a failed preparation',
     );
     expect(

@@ -126,7 +126,7 @@ void main() {
     final trigger = find.byKey(const ValueKey('feed-filter-trigger-discover'));
     expect(trigger, findsOneWidget, reason: 'the action is available');
     // The trigger springs in; measure it at rest.
-    await pumpFrames(tester, 20);
+    await tester.pumpAndSettle();
 
     // The trigger is the bar's own adjacent FAB, so the target is the FAB
     // surface rather than the glyph that names it.

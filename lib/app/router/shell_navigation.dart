@@ -201,8 +201,13 @@ final class _ToolbarHorizontalCentering extends StatelessWidget {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final reduceMotion = prefersReducedMotion(context);
     final halfSlot = ShellNavigationToolbar.fabSlotExtent / 2;
+    // Include the edge clearance after translating/scaling the adjacent FAB;
+    // M3E's positioning offset alone does not constrain that painted surface.
     final shownOverhang =
-        halfSlot + M3EToolbarTokens.floatingContentPadding + 1;
+        halfSlot +
+        M3EToolbarTokens.floatingContentPadding +
+        1 +
+        ShellNavigationToolbar.screenOffset;
     final logicalOffset = filterVisible ? halfSlot - shownOverhang : halfSlot;
     final width = MediaQuery.sizeOf(context).width;
 

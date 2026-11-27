@@ -112,7 +112,8 @@ void main() {
     await app.tap(tester, shellDestination('settings'));
     await pumpFrames(tester, 8);
     expect(find.text('Appearance'), findsOneWidget);
-    app.tabs.settings.jumpTo(60);
+    await app.settle(tester);
+    app.tabs.settings.jumpTo(app.tabs.settings.position.maxScrollExtent / 2);
     await tester.pump();
     final offsetBefore = app.tabs.settings.offset;
     expect(offsetBefore, greaterThan(0));

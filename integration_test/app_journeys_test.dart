@@ -1,9 +1,12 @@
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show Material;
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:system_wallpaper/system_wallpaper.dart';
 import 'package:vanne/app/router/app_route.dart';
+import 'package:vanne/features/wallpaper_detail/presentation/widgets/wallpaper_action_bar.dart';
 import 'package:vanne/shared/widgets/collection_membership_button.dart';
 
 import '../test/support/test_app.dart';
@@ -208,6 +211,33 @@ void main() {
       const Offset(0, -300),
     );
     await pumpFrames(tester, 8, const Duration(milliseconds: 100));
+
+    expect(find.byType(M3EButtonGroup), findsOneWidget);
+    final group = tester.widget<M3EButtonGroup>(find.byType(M3EButtonGroup));
+    expect(group.type, M3EButtonGroupType.connected);
+    final buttons = find.descendant(
+      of: find.byType(M3EButtonGroup),
+      matching: find.byType(M3EButton),
+    );
+    Finder surface(int index) => find.descendant(
+      of: buttons.at(index),
+      matching: find.byType(Material),
+    ).first;
+    final left = tester.getRect(surface(0));
+    final middle = tester.getRect(surface(1));
+    final right = tester.getRect(surface(2));
+    final actionBar = tester.getRect(find.byType(WallpaperActionBar));
+    expect(left.left, closeTo(actionBar.left, 0.5));
+    expect(right.right, closeTo(actionBar.right, 0.5));
+    expect(left.width, closeTo(right.width, 0.01));
+    expect(left.height, closeTo(right.height, 0.01));
+    expect(middle.width, greaterThan(left.width * 2));
+    expect(middle.left - left.right, closeTo(4, 0.5));
+    expect(right.left - middle.right, closeTo(4, 0.5));
+    expect(
+      tester.getCenter(find.text('Set').first).dx,
+      closeTo(middle.center.dx, 0.5),
+    );
 
     await app.persistTap(
       tester,

@@ -1,11 +1,16 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show OffsetLayer;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:system_wallpaper/system_wallpaper.dart';
 import 'package:vanne/app/router/app_route.dart';
+import 'package:vanne/features/wallpaper_detail/presentation/widgets/wallpaper_action_bar.dart';
 import 'package:vanne/shared/widgets/app_snack.dart';
 
 import '../support/fake_wallhaven.dart';
@@ -17,12 +22,30 @@ import '../support/test_app.dart';
 /// progressive load, the destructive platform calls (through recording
 /// fakes), and the failure/duplicate-submit paths that would otherwise
 /// reach the OS unguarded.
-void main() {
+void main() => registerWallpaperDetailJourneys();
+
+void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
+  const screenshotPath = String.fromEnvironment('ACTION_GROUP_SCREENSHOT');
+  if (screenshotPath.isNotEmpty) {
+    setUpAll(() async {
+      for (final style in ['Bold', 'Regular', 'Fill']) {
+        final suffix = style == 'Regular' ? '' : '-$style';
+        final loader =
+            FontLoader(
+              'packages/phosphoricons_flutter/Phosphor$style',
+            )..addFont(
+              rootBundle.load(
+                'packages/phosphoricons_flutter/lib/fonts/Phosphor$suffix.ttf',
+              ),
+            );
+        await loader.load();
+      }
+    });
+  }
   Finder tile(String id) => find.byKey(ValueKey('wallpaper-tile-$id'));
-  // Material 3 Expressive icon buttons render an M3ETooltip, not a Flutter
-  // `Tooltip`, so actions are located by their glyph.
-  final download = find.byIcon(PhosphorIconsBold.cloudArrowDown);
-  final openSource = find.byIcon(PhosphorIconsBold.linkSimple);
+  // The group also renders invisible measurement copies after its actions.
+  final download = find.byIcon(PhosphorIconsBold.cloudArrowDown).first;
+  final openSource = find.byIcon(PhosphorIconsBold.linkSimple).first;
   final back = find.byIcon(PhosphorIconsBold.arrowLeft).first;
 
   /// The action row lives inside a draggable sheet, so scroll it into the
@@ -72,6 +95,109 @@ void main() {
       );
     }
   }
+
+  for (final width in [320.0, 412.0, 768.0]) {
+    if (transitionOnly) break;
+    appTest('action group fills the sheet at $width logical pixels', (
+      tester,
+      app,
+    ) async {
+      tester.view.physicalSize = Size(width, 915);
+      await openDetail(tester, app);
+      await revealSheet(tester, openSource);
+      final buttons = find.descendant(
+        of: find.byType(M3EButtonGroup),
+        matching: find.byType(M3EButton),
+      );
+      Rect surface(int index) => tester.getRect(
+        find
+            .descendant(of: buttons.at(index), matching: find.byType(Material))
+            .first,
+      );
+      final left = surface(0);
+      final middle = surface(1);
+      final right = surface(2);
+      final bar = tester.getRect(find.byType(WallpaperActionBar));
+      expect(left.left, closeTo(bar.left, 0.5));
+      expect(right.right, closeTo(bar.right, 0.5));
+      expect(left.width, closeTo(right.width, 0.01));
+      expect(left.height, closeTo(right.height, 0.01));
+      expect(middle.width / left.width, closeTo(3, 0.01));
+      expect(left.width, greaterThanOrEqualTo(48));
+      expect(left.height, inInclusiveRange(48, 80));
+      expect(
+        tester.getCenter(download).dx - left.center.dx,
+        closeTo(left.width * 0.06, 0.5),
+      );
+      expect(
+        right.center.dx - tester.getCenter(openSource).dx,
+        closeTo(right.width * 0.06, 0.5),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  appTest('Set keeps its fill and shape through press and preparation', (
+    tester,
+    app,
+  ) async {
+    final gate = Completer<void>();
+    app.network.imageGate = gate.future;
+    addTearDown(() {
+      if (!gate.isCompleted) gate.complete();
+    });
+    await openDetail(tester, app);
+    await revealSheet(tester, find.text('Set').first);
+    final buttons = find.descendant(
+      of: find.byType(M3EButtonGroup),
+      matching: find.byType(M3EButton),
+    );
+    final surface = find
+        .descendant(of: buttons.at(1), matching: find.byType(Material))
+        .first;
+    final primary = tester.widget<Material>(surface).color;
+    final restingShape = tester.widget<Material>(surface).shape;
+    final restingBounds = tester.getRect(surface);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('Set').first),
+    );
+    try {
+      for (var frame = 0; frame < 12; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.widget<Material>(surface).shape, restingShape);
+        expect(tester.getRect(surface), restingBounds);
+      }
+    } finally {
+      await tester.runAsync(() => gesture.up());
+    }
+    for (var frame = 0; frame < 18; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.getRect(surface), restingBounds);
+      expect(tester.widget<Material>(surface).shape, restingShape);
+      expect(tester.widget<Material>(surface).color, primary);
+    }
+    await app.settleUntil(
+      tester,
+      () => !tester.widget<M3EButton>(buttons.at(1)).enabled,
+      reason: 'Set disabled while preparing',
+    );
+    expect(tester.widget<Material>(surface).color, primary);
+    expect(tester.widget<Material>(surface).shape, restingShape);
+    expect(
+      tester.widget<M3EButton>(buttons.at(1)).semanticLabel,
+      'Preparing wallpaper',
+    );
+    await tester.runAsync(() async => gate.complete());
+    await app.settleUntil(
+      tester,
+      () => find.text('Set wallpaper').evaluate().isNotEmpty,
+      reason: 'set options appear after preparation',
+    );
+  });
+
+  // The emulator entry point needs the user-reported real-engine transition
+  // regression, not another run of every workflow already covered by smoke.
+  if (transitionOnly) return;
 
   appTest('listing data renders first, then full details enrich it', (
     tester,
@@ -153,6 +279,43 @@ void main() {
   ) async {
     app.urlLauncher.succeeds = false;
     await openDetail(tester, app);
+    await revealSheet(tester, openSource);
+    final group = find.byType(M3EButtonGroup);
+    expect(group, findsOneWidget);
+    expect(
+      tester.widget<M3EButtonGroup>(group).type,
+      M3EButtonGroupType.connected,
+    );
+    final buttons = find.descendant(
+      of: group,
+      matching: find.byType(M3EButton),
+    );
+    final downloadSize = tester.getSize(buttons.at(0));
+    final setSize = tester.getSize(buttons.at(1));
+    final linkSize = tester.getSize(buttons.at(2));
+    expect(downloadSize, linkSize);
+    expect(downloadSize.width, downloadSize.height);
+    expect(setSize.width, greaterThan(downloadSize.width));
+    expect(
+      tester.getCenter(find.text('Set').first).dx,
+      closeTo(tester.getCenter(buttons.at(1)).dx, 1),
+    );
+    if (screenshotPath.isNotEmpty) {
+      await tester.runAsync(() async {
+        final layer =
+            tester.binding.renderViews.single.debugLayer! as OffsetLayer;
+        final image = await layer.toImage(
+          Offset.zero &
+              (tester.view.physicalSize / tester.view.devicePixelRatio),
+        );
+        try {
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          await File(screenshotPath).writeAsBytes(bytes!.buffer.asUint8List());
+        } finally {
+          image.dispose();
+        }
+      });
+    }
 
     await tapSheet(tester, app, openSource);
     await pumpUntil(
@@ -170,6 +333,9 @@ void main() {
     await app.settle(tester);
 
     expect(app.urlLauncher.opened, [Uri.parse('https://wallhaven.cc/w/alpha')]);
+    await tapSheet(tester, app, openSource);
+    expect(app.urlLauncher.opened, hasLength(2));
+    expect(tester.widget<M3EButtonGroup>(group).selectedIndex, isNull);
   });
 
   appTest('save feedback names the folder that received the file', (
@@ -267,7 +433,7 @@ void main() {
     app.storagePlatform.saveGate = gate.future;
     await openDetail(tester, app);
 
-    final button = find.byIcon(PhosphorIconsBold.cloudArrowDown);
+    final button = download;
     await revealSheet(tester, button);
     final center = tester.getCenter(button);
 
@@ -288,7 +454,7 @@ void main() {
 
     // While the transfer is pending the glyph is replaced by progress; a tap
     // at the same spot must still not start a second transfer.
-    expect(button, findsNothing);
+    expect(find.byIcon(PhosphorIconsBold.cloudArrowDown), findsNothing);
     await tester.runAsync(() async {
       await tester.tapAt(center);
       await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -303,7 +469,7 @@ void main() {
     await tester.runAsync(() async => gate.complete());
     await app.settleUntil(
       tester,
-      () => button.evaluate().isNotEmpty,
+      () => find.byIcon(PhosphorIconsBold.cloudArrowDown).evaluate().isNotEmpty,
       reason: 'download button idle again',
     );
     expect(app.storagePlatform.savedDownloads, hasLength(1));
@@ -320,7 +486,7 @@ void main() {
 
     // Home: the sheet resolves a local file, applies the target, confirms the
     // result for that target, and closes.
-    await tapSheet(tester, app, find.text('Set'));
+    await tapSheet(tester, app, find.text('Set').first);
     await app.settleUntil(
       tester,
       () => find.text('Set wallpaper').evaluate().isNotEmpty,
@@ -343,7 +509,7 @@ void main() {
 
     // The other two targets route correctly, reusing the prepared file.
     await clearSnack(tester);
-    await tapSheet(tester, app, find.text('Set'));
+    await tapSheet(tester, app, find.text('Set').first);
     await app.settleUntil(
       tester,
       () => find.text('Set wallpaper').evaluate().isNotEmpty,
@@ -357,7 +523,7 @@ void main() {
     );
 
     await clearSnack(tester);
-    await tapSheet(tester, app, find.text('Set'));
+    await tapSheet(tester, app, find.text('Set').first);
     await app.settleUntil(
       tester,
       () => find.text('Set wallpaper').evaluate().isNotEmpty,
@@ -379,7 +545,7 @@ void main() {
     // The fourth option hands off to the OS crop/set UI rather than
     // applying directly; the cached file is reused.
     await clearSnack(tester);
-    await tapSheet(tester, app, find.text('Set'));
+    await tapSheet(tester, app, find.text('Set').first);
     await app.settleUntil(
       tester,
       () => find.text('Set wallpaper').evaluate().isNotEmpty,
@@ -404,7 +570,7 @@ void main() {
     );
     await openDetail(tester, app);
 
-    await tapSheet(tester, app, find.text('Set'));
+    await tapSheet(tester, app, find.text('Set').first);
     await app.settleUntil(
       tester,
       () => find.text('Set wallpaper').evaluate().isNotEmpty,

@@ -71,6 +71,7 @@ final class FakeWallhaven {
 
   /// Bytes returned for image downloads.
   List<int> imageBytes = _onePixelPng;
+  Future<void>? imageGate;
 
   /// The Dio the app's client uses. A [WallhavenClient] built with it skips
   /// the production interceptor chain (rate limit/cache), exactly as the
@@ -181,6 +182,7 @@ final class _FakeImageAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    await _network.imageGate;
     final bytes = Uint8List.fromList(_network.imageBytes);
     return ResponseBody.fromBytes(
       bytes,

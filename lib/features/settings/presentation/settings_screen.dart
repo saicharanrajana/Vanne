@@ -172,20 +172,47 @@ final class _Section extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          padding: const EdgeInsets.only(left: 4, bottom: 12),
           child: Text(
             title,
             style: theme.textTheme.titleMedium?.copyWith(
               color: theme.colorScheme.primary,
-              letterSpacing: 1.0,
-              fontWeight: FontWeight.w700,
+              letterSpacing: 0,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),
-        for (var i = 0; i < children.length; i++) ...[
-          children[i],
-          if (i != children.length - 1) const SizedBox(height: 12),
-        ],
+        ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: ColoredBox(
+            color: theme.colorScheme.surfaceContainerLow,
+            child: M3ETheme(
+              data: M3ETheme.of(context).copyWith(
+                listTheme: M3ETheme.of(context).listTheme.copyWith(
+                  item: M3ETheme.of(context).listTheme.item.copyWith(
+                    style: M3EListStyle.segmented,
+                    containerColor: theme.colorScheme.surfaceContainerLow,
+                  ),
+                ),
+              ),
+              child: Column(
+                children: [
+                  for (var i = 0; i < children.length; i++) ...[
+                    children[i],
+                    if (i != children.length - 1)
+                      ColoredBox(
+                        color: theme.scaffoldBackgroundColor,
+                        child: const SizedBox(
+                          height: 2,
+                          width: double.infinity,
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -197,13 +224,7 @@ final class _SectionDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Divider(
-      height: 24,
-      thickness: 1,
-      indent: 4,
-      endIndent: 4,
-      color: Theme.of(context).colorScheme.outlineVariant,
-    );
+    return const SizedBox(height: 28);
   }
 }
 
@@ -230,7 +251,10 @@ final class _SwitchTile extends StatelessWidget {
       headline: title,
       supportingText: subtitle,
       variant: M3ECardVariant.filled,
-      leading: Icon(icon),
+      leading: _ColorfulLeadingIcon(
+        icon: icon,
+        colorIndex: _iconColorIndex(title),
+      ),
       trailing: M3ESwitch(
         value: value,
         semanticLabel: title,
@@ -334,7 +358,10 @@ final class _ActionTile extends StatelessWidget {
       headline: title,
       supportingText: subtitle,
       variant: M3ECardVariant.filled,
-      leading: Icon(icon),
+      leading: _ColorfulLeadingIcon(
+        icon: icon,
+        colorIndex: _iconColorIndex(title),
+      ),
       trailing: const Icon(PhosphorIconsBold.caretRight),
       onTap: onTap,
     );
@@ -402,7 +429,10 @@ final class _FolderTile extends StatelessWidget {
           ? 'Folder access was lost. Choose it again or use the default.'
           : folderPath,
       variant: M3ECardVariant.filled,
-      leading: Icon(icon),
+      leading: _ColorfulLeadingIcon(
+        icon: icon,
+        colorIndex: _iconColorIndex(title),
+      ),
       trailing: busy
           ? M3ELoadingIndicator(
               size: 24,
@@ -556,6 +586,38 @@ final class _DownloadFolderDialog extends StatelessWidget {
 /// - Tap clears both disk (`DefaultCacheManager.emptyCache`) and memory
 ///   (`PaintingBinding.imageCache`) caches, plus legacy dir, then re-queries
 ///   size and shows a `SnackBar`.
+int _iconColorIndex(String title) => switch (title) {
+  'Dynamic colors' || 'Theme mode' || 'API key' => 0,
+  'Pure Black' || 'Blocked tags' || 'Downloads' => 1,
+  _ => 2,
+};
+
+/// A compact tonal badge keeps the existing iconography while adding the
+/// colorful prefix treatment of the reference.
+final class _ColorfulLeadingIcon extends StatelessWidget {
+  final IconData icon;
+  final int colorIndex;
+
+  const _ColorfulLeadingIcon({required this.icon, required this.colorIndex});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (background, foreground) = switch (colorIndex % 3) {
+      0 => (scheme.primaryContainer, scheme.onPrimaryContainer),
+      1 => (scheme.secondaryContainer, scheme.onSecondaryContainer),
+      _ => (scheme.tertiaryContainer, scheme.onTertiaryContainer),
+    };
+    return Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(color: background, shape: BoxShape.circle),
+      alignment: Alignment.center,
+      child: Icon(icon, color: foreground, size: 20),
+    );
+  }
+}
+
 final class _CacheTile extends StatefulWidget {
   const _CacheTile();
 
@@ -634,7 +696,10 @@ final class _CacheTileState extends State<_CacheTile> {
       headline: 'Clear image cache',
       supportingText: _format(_bytes, locale),
       variant: M3ECardVariant.filled,
-      leading: const Icon(PhosphorIconsFill.eraser),
+      leading: const _ColorfulLeadingIcon(
+        icon: PhosphorIconsFill.eraser,
+        colorIndex: 2,
+      ),
       trailing: _busy
           ? M3ELoadingIndicator(
               size: 24,

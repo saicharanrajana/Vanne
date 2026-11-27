@@ -110,6 +110,10 @@ void main() {
         reason: 'seeded covers carry a palette sampled from the asset',
       );
     }
+    expect(
+      tester.widget<ClipRRect>(surface('seed-art')).borderRadius,
+      BorderRadius.circular(20),
+    );
     // Creation lives in the tag/color grid's bookmark, not this screen.
     expect(find.text('New collection'), findsNothing);
 
@@ -451,14 +455,19 @@ void main() {
       (e) => e.name == '#663399',
     );
     final background = tester
-        .widget<M3EShapeContainer>(surface(entry.id))
+        .widget<ColoredBox>(
+          find.descendant(
+            of: surface(entry.id),
+            matching: find.byType(ColoredBox),
+          ),
+        )
         .color;
     expect(background, const Color(0xFF663399));
 
     final title = tester.widget<Text>(find.text('Vivid Purple'));
     final subtitle = tester.widget<Text>(find.text('#663399'));
     expect(
-      ColorDisplay.contrastRatio(title.style!.color!, background!),
+      ColorDisplay.contrastRatio(title.style!.color!, background),
       greaterThanOrEqualTo(ColorDisplay.minimumContrast),
     );
     expect(
@@ -542,7 +551,14 @@ void main() {
     );
     expect(find.text('#123456'), findsOneWidget);
     expect(
-      tester.widget<M3EShapeContainer>(surface(entry.id)).color,
+      tester
+          .widget<ColoredBox>(
+            find.descendant(
+              of: surface(entry.id),
+              matching: find.byType(ColoredBox),
+            ),
+          )
+          .color,
       const Color(0xFF123456),
     );
 

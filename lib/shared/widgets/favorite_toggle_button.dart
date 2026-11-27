@@ -19,6 +19,9 @@ enum FavoriteToggleSurface {
   /// Leaves both foreground and container to [M3EIconButton]'s own selected
   /// role pair, so the icon never fights the container it sits on.
   surface,
+
+  /// Floating over the wallpaper detail page using its derived color scheme.
+  wallpaper,
 }
 
 /// Shared favorite toggle with M3E press motion and a selected glyph pop.
@@ -50,15 +53,33 @@ final class FavoriteToggleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final overImage = surface == FavoriteToggleSurface.image;
+    final onWallpaper = surface == FavoriteToggleSurface.wallpaper;
+    final scheme = Theme.of(context).colorScheme;
+    final outlineColor = switch (surface) {
+      FavoriteToggleSurface.image => Colors.white,
+      FavoriteToggleSurface.surface => scheme.onSecondaryContainer,
+      FavoriteToggleSurface.wallpaper => scheme.onPrimaryContainer,
+    };
+    final decoration = switch (surface) {
+      FavoriteToggleSurface.image => imageOverlayIconButtonDecoration,
+      FavoriteToggleSurface.surface => null,
+      FavoriteToggleSurface.wallpaper => M3EIconButtonDecoration(
+        backgroundColor: WidgetStatePropertyAll(scheme.primaryContainer),
+        foregroundColor: WidgetStatePropertyAll(scheme.onPrimaryContainer),
+        side: WidgetStatePropertyAll(
+          BorderSide(color: scheme.onPrimaryContainer.withValues(alpha: 0.14)),
+        ),
+      ),
+    };
     return M3EIconButton(
       isSelected: selected,
       onPressed: onPressed,
       tooltip: selected ? 'Remove from favorites' : 'Save to favorites',
       semanticLabel: selected ? 'Remove from favorites' : 'Save to favorites',
-      variant: overImage
+      variant: overImage || onWallpaper
           ? M3EIconButtonVariant.standard
           : M3EIconButtonVariant.tonal,
-      decoration: overImage ? imageOverlayIconButtonDecoration : null,
+      decoration: decoration,
       size: size,
       visualSize: visualSize,
       haptic: M3EHapticFeedback.light,
@@ -66,6 +87,7 @@ final class FavoriteToggleButton extends StatelessWidget {
         PhosphorIconsBold.heart,
         key: const ValueKey('favorite-outline'),
         size: iconSize,
+        color: outlineColor,
       ),
       selectedIcon: TweenAnimationBuilder<double>(
         key: const ValueKey('favorite-filled'),
@@ -74,7 +96,11 @@ final class FavoriteToggleButton extends StatelessWidget {
         curve: Curves.easeOutBack,
         builder: (context, scale, child) =>
             Transform.scale(scale: scale, child: child),
-        child: Icon(PhosphorIconsFill.heart, size: iconSize),
+        child: Icon(
+          PhosphorIconsFill.heart,
+          size: iconSize,
+          color: outlineColor,
+        ),
       ),
     );
   }

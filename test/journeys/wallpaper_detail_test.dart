@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:system_wallpaper/system_wallpaper.dart';
@@ -129,14 +129,17 @@ void main() {
     expect(app.favorites.favoriteIds.value, contains('alpha'));
 
     // The detail heart reflects the shared state immediately.
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('favorite-filled')),
-        matching: find.byType(Icon),
-        matchRoot: true,
-      ),
-      findsOneWidget,
+    final filledHeartIcons = find.descendant(
+      of: find.byKey(const ValueKey('favorite-filled')),
+      matching: find.byType(Icon),
+      matchRoot: true,
     );
+    expect(filledHeartIcons, findsOneWidget);
+    final selectedHeartColor = tester.widget<Icon>(filledHeartIcons).color;
+    final detailTheme = Theme.of(
+      tester.element(find.byKey(const ValueKey('favorite-filled'))),
+    );
+    expect(selectedHeartColor, detailTheme.colorScheme.onPrimaryContainer);
 
     await app.tap(tester, back);
     await pumpFrames(tester, 8);
@@ -166,11 +169,8 @@ void main() {
     await tapSheet(tester, app, openSource);
     await app.settle(tester);
 
-    expect(app.urlLauncher.opened, [
-      Uri.parse('https://wallhaven.cc/w/alpha'),
-    ]);
+    expect(app.urlLauncher.opened, [Uri.parse('https://wallhaven.cc/w/alpha')]);
   });
-
 
   appTest('save feedback names the folder that received the file', (
     tester,

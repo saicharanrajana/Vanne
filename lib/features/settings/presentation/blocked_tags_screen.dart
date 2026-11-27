@@ -5,6 +5,7 @@ import 'package:vanne/app/theme/app_spacing.dart';
 
 import '../../../app/dependencies.dart';
 import '../../../shared/widgets/app_snack.dart';
+import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/bottom_padding.dart';
 import '../application/settings_controller.dart';
 
@@ -89,15 +90,7 @@ final class _BlockedTagsScreenState extends State<BlockedTagsScreen> {
             scrolledUnderElevation: 0,
             leading: Padding(
               padding: const EdgeInsetsDirectional.only(start: 8),
-              child: M3EIconButton(
-                onPressed: widget.onBack,
-                tooltip: 'Back',
-                size: M3EIconButtonSize.xs,
-                variant: M3EIconButtonVariant.tonal,
-                // The tonal container owns both halves of its colour pair;
-                // pinning onSurfaceVariant here fought onSecondaryContainer.
-                icon: const Icon(PhosphorIconsBold.arrowLeft, size: 18),
-              ),
+              child: AppBackButton(onPressed: widget.onBack),
             ),
             title: const Text('Blocked tags'),
           ),

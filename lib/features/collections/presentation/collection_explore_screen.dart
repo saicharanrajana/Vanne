@@ -9,6 +9,7 @@ import '../../../app/dependencies.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/collections/collection_entry.dart';
 import '../../../shared/widgets/app_snack.dart';
+import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/collection_membership_button.dart';
 import '../../../shared/widgets/feed_filter_fab.dart';
 import '../../../shared/widgets/feed_filter_sheet.dart';
@@ -119,14 +120,8 @@ final class _CollectionExploreScreenState
               scrolledUnderElevation: 0,
               leading: Padding(
                 padding: const EdgeInsetsDirectional.only(start: 8),
-                child: M3EIconButton(
-                  variant: M3EIconButtonVariant.tonal,
-                  size: M3EIconButtonSize.xs,
+                child: AppBackButton(
                   onPressed: () => context.router.root.maybePop(),
-                  tooltip: 'Back',
-                  // The tonal container owns both halves of its colour pair;
-                  // pinning onSurfaceVariant fought onSecondaryContainer.
-                  icon: const Icon(PhosphorIconsBold.arrowLeft, size: 18),
                 ),
               ),
               title: const Text('Not found'),
@@ -205,15 +200,8 @@ final class _CollectionExploreScreenState
                   scrolledUnderElevation: 0,
                   leading: Padding(
                     padding: const EdgeInsetsDirectional.only(start: 8),
-                    child: M3EIconButton(
-                      variant: M3EIconButtonVariant.tonal,
-                      size: M3EIconButtonSize.xs,
+                    child: AppBackButton(
                       onPressed: () => context.router.root.maybePop(),
-                      tooltip: 'Back',
-                      // The tonal container owns both halves of its colour
-                      // pair; pinning onSurfaceVariant fought
-                      // onSecondaryContainer.
-                      icon: const Icon(PhosphorIconsBold.arrowLeft, size: 18),
                     ),
                   ),
                   title: Text(entry.displayName),

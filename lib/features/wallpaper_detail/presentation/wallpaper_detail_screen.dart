@@ -9,9 +9,9 @@ import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_shapes.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../shared/extensions/gap_extensions.dart';
+import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/bottom_padding.dart';
 import '../../../shared/widgets/favorite_toggle_button.dart';
-import '../../../shared/widgets/image_overlay_control.dart';
 import '../../../shared/widgets/smart_network_image.dart';
 import '../../../shared/utils/hex_color.dart';
 import '../../favorites/application/favorites_controller.dart';
@@ -79,14 +79,6 @@ const double _sheetAnchorTolerancePx = 1;
 /// constant list never changes identity, so the interior anchor survives every
 /// content change while the expanded cap moves (see [_expandedExtent]).
 const List<double> _sheetSnapSizes = <double>[_sheetRestExtent];
-
-/// Square face for the controls drawn on the wallpaper.
-///
-/// The button targets stay 48 dp; only the visible circle grows, so the
-/// controls read as primary actions instead of incidental chips without
-/// changing the touch contract.
-const Size _overlayControlFace = Size.square(48);
-const double _overlayControlGlyph = 26;
 
 final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
   /// Memoized wallpaper-derived scheme; scheme generation is too
@@ -269,19 +261,12 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          M3EIconButton(
+                          AppBackButton(
                             onPressed: widget.onBack,
-                            tooltip: 'Back',
-                            // Sits on the full-bleed wallpaper, not on a
-                            // surface: a translucent scrim keeps contrast
-                            // without a bright chip over the photo.
-                            variant: M3EIconButtonVariant.standard,
-                            decoration: imageOverlayIconButtonDecoration,
-                            visualSize: _overlayControlFace,
-                            icon: const Icon(
-                              PhosphorIconsBold.arrowLeft,
-                              size: _overlayControlGlyph,
-                            ),
+                            backgroundColor:
+                                wallpaperTheme.colorScheme.primaryContainer,
+                            foregroundColor:
+                                wallpaperTheme.colorScheme.onPrimaryContainer,
                           ),
                           SignalBuilder(
                             builder: (context) => FavoriteToggleButton(
@@ -289,8 +274,10 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
                                 wallpaper.id,
                               ),
                               onPressed: () => favorites.toggle(wallpaper),
-                              visualSize: _overlayControlFace,
-                              iconSize: _overlayControlGlyph,
+                              size: M3EIconButtonSize.xs,
+                              visualSize: const Size.square(36),
+                              iconSize: 20,
+                              surface: FavoriteToggleSurface.wallpaper,
                             ),
                           ),
                         ],

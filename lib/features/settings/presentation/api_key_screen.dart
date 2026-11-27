@@ -6,7 +6,9 @@ import 'package:signals/signals_flutter.dart';
 
 import '../../../app/dependencies.dart';
 import '../../../app/router/app_route.dart';
+import '../../../app/theme/app_shapes.dart';
 import '../../../shared/widgets/app_snack.dart';
+import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/bottom_padding.dart';
 import '../application/settings_controller.dart';
 
@@ -128,15 +130,7 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
             scrolledUnderElevation: 0,
             leading: Padding(
               padding: const EdgeInsetsDirectional.only(start: 8),
-              child: M3EIconButton(
-                onPressed: widget.onBack,
-                tooltip: 'Back',
-                size: M3EIconButtonSize.xs,
-                variant: M3EIconButtonVariant.tonal,
-                // The tonal container owns both halves of its colour pair;
-                // pinning onSurfaceVariant here fought onSecondaryContainer.
-                icon: const Icon(PhosphorIconsBold.arrowLeft, size: 18),
-              ),
+              child: AppBackButton(onPressed: widget.onBack),
             ),
             title: const Text('Wallhaven API key'),
           ),
@@ -153,9 +147,9 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
                 children: [
                   const SizedBox(height: 8),
                   Text(
-                    'The key is stored in your device\u2019s secure storage and is '
-                    'only ever sent to wallhaven.cc. It is never shown again after '
-                    'saving. Not even here.',
+                    'Optional: add a key to enable NSFW results in Content '
+                    'settings. It\u2019s stored securely, sent only to wallhaven.cc, '
+                    'and never shown again after saving.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -169,7 +163,7 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
                         children: [
                           if (hasKey && !_replacing)
                             const M3EListItem(
-                              headline: 'A key is configured on this device.',
+                              headline: 'A key is saved on this device.',
                               variant: M3ECardVariant.filled,
                               leading: Icon(PhosphorIconsBold.checkCircle),
                             )
@@ -178,11 +172,7 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
                               controller: _keyField,
                               focusNode: _keyFocus,
                               decoration: InputDecoration(
-                                helperText: 'Paste your Wallhaven API key.',
-                                helperStyle: theme.textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
+                                hintText: 'Paste your API key',
                                 prefixIcon: const Icon(PhosphorIconsFill.key),
                                 suffixIcon: IconButton(
                                   tooltip: _obscured ? 'Show key' : 'Hide key',
@@ -192,6 +182,31 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
                                     _obscured
                                         ? PhosphorIconsFill.eye
                                         : PhosphorIconsFill.eyeSlash,
+                                  ),
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppShapes.large,
+                                  ),
+                                  borderSide: BorderSide(
+                                    color: theme.colorScheme.outlineVariant,
+                                  ),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppShapes.large,
+                                  ),
+                                  borderSide: BorderSide(
+                                    color: theme.colorScheme.outlineVariant,
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppShapes.large,
+                                  ),
+                                  borderSide: BorderSide(
+                                    color: theme.colorScheme.primary,
+                                    width: 1,
                                   ),
                                 ),
                               ),

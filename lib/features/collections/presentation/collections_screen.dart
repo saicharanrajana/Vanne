@@ -686,12 +686,20 @@ final class _ReorderMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return M3EMenu.entries(
       position: M3EMenuAnchorPosition.topEnd,
       anchorBuilder: (context, open) => M3EIconButton(
         variant: M3EIconButtonVariant.standard,
         size: M3EIconButtonSize.xs,
-        decoration: hasCover ? imageOverlayIconButtonDecoration : null,
+        decoration: hasCover
+            ? imageOverlayIconButtonDecoration
+            : M3EIconButtonDecoration(
+                backgroundColor: WidgetStatePropertyAll(
+                  scheme.onSurface.withValues(alpha: 0.12),
+                ),
+                foregroundColor: WidgetStatePropertyAll(scheme.surface),
+              ),
         onPressed: open,
         tooltip: 'Reorder collection',
         semanticLabel: 'Reorder collection',

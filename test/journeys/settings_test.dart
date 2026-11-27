@@ -241,7 +241,7 @@ void main() {
     await app.persistTap(tester, find.text('Save key'));
     await pumpUntil(
       tester,
-      find.text('A key is configured on this device.'),
+      find.text('A key is saved on this device.'),
       reason: 'saved key state',
     );
     expect(app.settings.hasApiKey.value, isTrue);
@@ -515,7 +515,7 @@ void main() {
       await app.tap(tester, find.text('API key'));
       await pumpUntil(
         tester,
-        find.text('A key is configured on this device.'),
+        find.text('A key is saved on this device.'),
         reason: 'configured key',
       );
 

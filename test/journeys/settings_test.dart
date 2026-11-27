@@ -103,10 +103,7 @@ void main() {
     expect(find.text('Tap to change the downloads location'), findsNothing);
   });
 
-  appTest('settings rows have a consistent standard height', (
-    tester,
-    app,
-  ) async {
+  appTest('settings rows expand to fit their content', (tester, app) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 800);
     await app.launch(tester);
@@ -124,15 +121,24 @@ void main() {
         .height;
 
     final dynamicColorsHeight = tileHeight('Dynamic colors');
-    expect(tileHeight('Pure Black'), dynamicColorsHeight);
-    expect(tileHeight('Theme mode'), dynamicColorsHeight);
-    expect(tileHeight('Show NSFW wallpapers'), dynamicColorsHeight);
-    expect(tileHeight('Blocked tags'), dynamicColorsHeight);
-    expect(tileHeight('API key'), dynamicColorsHeight);
+    expect(tileHeight('Pure Black'), greaterThan(dynamicColorsHeight));
+    expect(tileHeight('Theme mode'), greaterThanOrEqualTo(dynamicColorsHeight));
+    expect(
+      tileHeight('Show NSFW wallpapers'),
+      greaterThanOrEqualTo(dynamicColorsHeight),
+    );
+    expect(
+      tileHeight('Blocked tags'),
+      greaterThanOrEqualTo(dynamicColorsHeight),
+    );
+    expect(tileHeight('API key'), greaterThanOrEqualTo(dynamicColorsHeight));
 
     await reveal(tester, find.text('Downloads'));
-    expect(tileHeight('Downloads'), dynamicColorsHeight);
-    expect(tileHeight('Clear image cache'), dynamicColorsHeight);
+    expect(tileHeight('Downloads'), greaterThanOrEqualTo(dynamicColorsHeight));
+    expect(
+      tileHeight('Clear image cache'),
+      greaterThanOrEqualTo(dynamicColorsHeight),
+    );
 
     final settingsScrollView = find.byType(CustomScrollView).last;
     await tester.drag(settingsScrollView, const Offset(0, -1200));

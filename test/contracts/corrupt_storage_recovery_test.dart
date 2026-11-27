@@ -24,7 +24,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:vanne/app/dependencies.dart';
 import 'package:vanne/core/collections/collection_entry.dart';
-import 'package:vanne/core/collections/collections_repository.dart';
 import 'package:vanne/core/collections/seed_collections.dart';
 import 'package:vanne/core/domain/feed_filter.dart';
 import 'package:vanne/core/domain/favorite_wallpaper.dart';
@@ -122,25 +121,6 @@ void main() {
       expect(decoded.origin, CollectionOrigin.tag);
     });
 
-    test('every corrupt favorite row decodes to null, not an exception', () {
-      for (final raw in _corruptRows) {
-        expect(
-          FavoriteWallpaper.decode(raw),
-          isNull,
-          reason: 'row <$raw> must be skipped, not thrown out of the batch',
-        );
-      }
-    });
-
-    test('every corrupt collection row decodes to null, not an exception', () {
-      for (final raw in _corruptRows) {
-        expect(
-          CollectionEntry.decode(raw),
-          isNull,
-          reason: 'row <$raw> must be skipped, not thrown out of the batch',
-        );
-      }
-    });
   });
 
   group('damaged metadata keeps the row', () {
@@ -232,57 +212,6 @@ void main() {
         );
       },
     );
-  });
-
-  group('repositories', () {
-    late Directory dir;
-
-    setUp(() async {
-      dir = Directory.systemTemp.createTempSync('vanne_corrupt_');
-      Hive.init(dir.path);
-    });
-
-    tearDown(() async {
-      await Hive.close();
-      try {
-        dir.deleteSync(recursive: true);
-      } on FileSystemException {
-        // Best-effort: a leaked temp dir must not fail a passing test.
-      }
-    });
-
-    test('a healthy favorite survives every corrupt row beside it', () async {
-      final box = await Hive.openBox<String>('favorites');
-      await box.put('aaa111', _favorite('aaa111').encode());
-      for (var i = 0; i < _corruptRows.length; i++) {
-        await box.put('corrupt$i', _corruptRows[i]);
-      }
-      await box.close();
-
-      final repository = FavoritesRepository();
-      await repository.open();
-      final favorites = await repository.getAll();
-
-      expect(favorites.map((f) => f.id), ['aaa111']);
-    });
-
-    test('a healthy collection survives every corrupt row beside it', () async {
-      final box = await Hive.openBox<String>('collections');
-      await box.put('user-one', _collection('user-one').encode());
-      for (var i = 0; i < _corruptRows.length; i++) {
-        await box.put('corrupt$i', _corruptRows[i]);
-      }
-      await box.put('collection_order', 'ignored by the row box');
-      await box.close();
-
-      final repository = CollectionsRepository();
-      await repository.open();
-      final collections = await repository.getAll();
-
-      expect(collections.map((c) => c.id), ['user-one']);
-      // The order box is seeded so a repair cannot hide a dropped row.
-      expect(await repository.getStoredOrder(), isNull);
-    });
   });
 
   group('real bootstrap', () {

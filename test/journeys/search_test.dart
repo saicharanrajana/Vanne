@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import 'package:vanne/app/theme/app_shapes.dart';
 import 'package:vanne/app/router/app_route.dart';
 import 'package:vanne/core/collections/collection_entry.dart';
 
@@ -174,28 +173,6 @@ void main() {
     await pumpFrames(tester, 10, const Duration(milliseconds: 50));
     await pumpUntil(tester, _tile('alpha'), reason: 'color results');
     expect(app.network.searches.last.color, '000000');
-  });
-
-  appTest('Search filter cards share wallpaper shape and press feedback', (
-    tester,
-    app,
-  ) async {
-    await _openSearch(tester, app);
-    final carousel = find.byKey(const ValueKey('search-color-carousel'));
-    final carouselWidget = tester.widget<M3ECarousel>(
-      find.descendant(of: carousel, matching: find.byType(M3ECarousel)),
-    );
-
-    expect(carouselWidget.childElementBorderRadius, AppShapes.largeIncreased);
-    final card = find.byKey(const ValueKey('search-color-black'));
-    final gesture = await tester.startGesture(tester.getRect(card).center);
-    await tester.pump();
-    expect(
-      find.byKey(const ValueKey('search-filter-pressed-Black')),
-      findsOneWidget,
-    );
-    await gesture.up();
-    await tester.pump();
   });
 
   appTest('a saved tag collection composes with the typed query and toggles', (

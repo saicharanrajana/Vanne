@@ -72,7 +72,7 @@ final class SettingsScreen extends StatelessWidget {
               20,
               8,
               20,
-              BottomPadding.of(context, minimum: 24),
+              BottomPadding.of(context, minimum: 24) + AppSpacing.lg,
             ),
             sliver: SliverList.list(
               children: [
@@ -82,8 +82,8 @@ final class SettingsScreen extends StatelessWidget {
                     SignalBuilder(
                       builder: (context) => _SwitchTile(
                         icon: PhosphorIconsFill.palette,
-                        title: 'Use dynamic color',
-                        subtitle: 'Match app colors to your wallpaper.',
+                        title: 'Dynamic colors',
+                        subtitle: 'Use wallpaper colors',
                         value: settings.dynamicColor.value,
                         onChanged: settings.setDynamicColor,
                       ),
@@ -91,8 +91,8 @@ final class SettingsScreen extends StatelessWidget {
                     SignalBuilder(
                       builder: (context) => _SwitchTile(
                         icon: PhosphorIconsFill.moonStars,
-                        title: 'Pitch black mode',
-                        subtitle: 'Pure black in dark mode for OLED screens.',
+                        title: 'Pure Black',
+                        subtitle: 'True black in dark mode.',
                         value: settings.pitchBlack.value,
                         onChanged: settings.setPitchBlack,
                       ),
@@ -111,8 +111,8 @@ final class SettingsScreen extends StatelessWidget {
                           icon: PhosphorIconsFill.shield,
                           title: 'Show NSFW wallpapers',
                           subtitle: hasKey
-                              ? 'Mature content (18+). Filtered by purity.'
-                              : 'Requires a Wallhaven API key.',
+                              ? '18+ content, purity-filtered'
+                              : 'API key required',
                           value: hasKey && settings.nsfwEnabled.value,
                           onChanged: hasKey ? settings.setNsfwEnabled : null,
                           onTapOverride: hasKey ? null : onOpenApiKey,
@@ -138,8 +138,8 @@ final class SettingsScreen extends StatelessWidget {
                         icon: PhosphorIconsFill.key,
                         title: 'API key',
                         subtitle: settings.hasApiKey.value
-                            ? 'Connected. NSFW unlock available.'
-                            : 'Add your Wallhaven API key.',
+                            ? 'Connected'
+                            : 'Key needed',
                         onTap: onOpenApiKey,
                       ),
                     ),
@@ -261,114 +261,58 @@ final class _ThemeModeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final m3eTheme = M3ETheme.of(context);
-    final itemTheme = m3eTheme.listTheme.item;
-    final typeScale = m3eTheme.typeScale;
-
     return SignalBuilder(
       builder: (context) {
         final mode = settings.themeMode.value;
-        return M3ECard(
-          variant: itemTheme.variant,
-          border: null,
-          color: Colors.transparent,
-          elevation: 0,
-          padding: EdgeInsets.symmetric(
-            horizontal: itemTheme.horizontalPadding,
-            vertical: itemTheme.threeLineVerticalPadding,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Icon(
-                PhosphorIconsFill.sun,
-                size: itemTheme.iconSize,
-                color: scheme.onSurfaceVariant,
-              ),
-              SizedBox(width: itemTheme.gap),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Theme',
-                      style: itemTheme.headlineStyle(
-                        typeScale,
-                        m3eTheme.colorScheme,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Choose how Vanne follows your device appearance.',
-                      style: itemTheme.supportingStyle(
-                        typeScale,
-                        m3eTheme.colorScheme,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: M3ESegmentedButton<AppThemeMode>(
-                        showSelectedIcon: false,
-                        segments: [
-                          M3ESegment<AppThemeMode>(
-                            value: AppThemeMode.system,
-                            icon: Tooltip(
-                              message: 'System theme',
-                              child: Icon(
-                                mode == AppThemeMode.system
-                                    ? PhosphorIconsFill.deviceMobile
-                                    : PhosphorIconsRegular.deviceMobile,
-                              ),
-                            ),
-                            semanticLabel: 'System theme',
-                          ),
-                          M3ESegment<AppThemeMode>(
-                            value: AppThemeMode.light,
-                            icon: Tooltip(
-                              message: 'Light theme',
-                              child: Icon(
-                                mode == AppThemeMode.light
-                                    ? PhosphorIconsFill.sun
-                                    : PhosphorIconsRegular.sun,
-                              ),
-                            ),
-                            semanticLabel: 'Light theme',
-                          ),
-                          M3ESegment<AppThemeMode>(
-                            value: AppThemeMode.dark,
-                            icon: Tooltip(
-                              message: 'Dark theme',
-                              child: Icon(
-                                mode == AppThemeMode.dark
-                                    ? PhosphorIconsFill.moon
-                                    : PhosphorIconsRegular.moon,
-                              ),
-                            ),
-                            semanticLabel: 'Dark theme',
-                          ),
-                        ],
-                        selected: {mode},
-                        onSelectionChanged: (selection) {
-                          if (selection.isNotEmpty) {
-                            M3EHaptics.selection();
-                            settings.setThemeMode(selection.first);
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+        return _ActionTile(
+          icon: PhosphorIconsFill.sun,
+          title: 'Theme mode',
+          subtitle: _themeModeLabel(mode),
+          onTap: () => _chooseThemeMode(context, settings, mode),
         );
       },
     );
   }
+}
+
+String _themeModeLabel(AppThemeMode mode) => switch (mode) {
+  AppThemeMode.system => 'System',
+  AppThemeMode.light => 'Light',
+  AppThemeMode.dark => 'Dark',
+};
+
+Future<void> _chooseThemeMode(
+  BuildContext context,
+  SettingsController settings,
+  AppThemeMode selectedMode,
+) async {
+  final mode = await M3EDialog.show<AppThemeMode>(
+    context,
+    dialog: M3EDialog(
+      title: 'Theme mode',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final mode in AppThemeMode.values)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+              child: M3ERadio<AppThemeMode>(
+                value: mode,
+                groupValue: selectedMode,
+                semanticLabel: _themeModeLabel(mode),
+                label: Text(_themeModeLabel(mode)),
+                onChanged: (value) {
+                  M3EHaptics.selection();
+                  Navigator.of(context).pop(value);
+                },
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+  if (mode != null) settings.setThemeMode(mode);
 }
 
 final class _ActionTile extends StatelessWidget {
@@ -397,7 +341,8 @@ final class _ActionTile extends StatelessWidget {
   }
 }
 
-/// Where downloads land: one emphasized folder line, one hint line.
+/// Where downloads land: one supporting line for the selected folder, or a
+/// concise access warning if its persisted grant is no longer valid.
 ///
 /// Tapping opens an explainer dialog (folder-picker constraints + the
 /// explicit way back to the default) with the `Choose folder` action, so the
@@ -418,9 +363,6 @@ final class _DownloadsTile extends StatelessWidget {
           icon: PhosphorIconsFill.downloadSimple,
           title: 'Downloads',
           folderPath: destination.folderPath,
-          hint: lost
-              ? 'Folder access was lost. Choose it again or use the default.'
-              : 'Tap to change the downloads location',
           isError: lost,
           busy: picking,
           onTap: picking
@@ -432,14 +374,11 @@ final class _DownloadsTile extends StatelessWidget {
   }
 }
 
-/// List-item shell matching [M3EListItem] metrics with an emphasized second
-/// line for a folder path (plain [M3EListItem.supportingText] is a single
-/// unemphasized string, which reads as prose).
+/// Standard settings row showing the folder path or its access warning.
 final class _FolderTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String folderPath;
-  final String hint;
   final bool isError;
   final bool busy;
   final VoidCallback? onTap;
@@ -448,7 +387,6 @@ final class _FolderTile extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.folderPath,
-    required this.hint,
     required this.isError,
     required this.busy,
     required this.onTap,
@@ -458,92 +396,21 @@ final class _FolderTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final m3eTheme = M3ETheme.of(context);
-    final itemTheme = m3eTheme.listTheme.item;
-    final typeScale = m3eTheme.typeScale;
-
-    return M3ECard(
-      variant: itemTheme.variant,
-      border: null,
-      color: Colors.transparent,
-      elevation: 0,
-      onPressed: onTap,
-      semanticLabel: '$title. Saving to $folderPath. $hint',
-      padding: EdgeInsets.symmetric(
-        horizontal: itemTheme.horizontalPadding,
-        vertical: itemTheme.verticalPadding,
-      ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: itemTheme.minHeight),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            IconTheme.merge(
-              data: IconThemeData(
-                color: scheme.onSurfaceVariant,
-                size: itemTheme.iconSize,
-              ),
-              child: Icon(icon),
-            ),
-            SizedBox(width: itemTheme.gap),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      style: itemTheme.headlineStyle(
-                        typeScale,
-                        m3eTheme.colorScheme,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    // Emphasized destination line: the directory is the
-                    // important part of this row.
-                    Text(
-                      folderPath,
-                      style: itemTheme
-                          .supportingStyle(typeScale, m3eTheme.colorScheme)
-                          .copyWith(color: isError ? scheme.error : null),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      hint,
-                      style: itemTheme
-                          .supportingStyle(typeScale, m3eTheme.colorScheme)
-                          .copyWith(color: isError ? scheme.error : null),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SizedBox(width: itemTheme.gap),
-            busy
-                ? Padding(
-                    padding: const EdgeInsets.all(AppSpacing.xs),
-                    child: M3ELoadingIndicator(
-                      size: 24,
-                      color: scheme.primary,
-                      semanticLabel: 'Opening folder picker',
-                    ),
-                  )
-                : IconTheme.merge(
-                    data: IconThemeData(
-                      color: scheme.onSurfaceVariant,
-                      size: itemTheme.iconSize,
-                    ),
-                    child: const Icon(PhosphorIconsBold.caretRight),
-                  ),
-          ],
-        ),
-      ),
+    return M3EListItem(
+      headline: title,
+      supportingText: isError
+          ? 'Folder access was lost. Choose it again or use the default.'
+          : folderPath,
+      variant: M3ECardVariant.filled,
+      leading: Icon(icon),
+      trailing: busy
+          ? M3ELoadingIndicator(
+              size: 24,
+              color: scheme.primary,
+              semanticLabel: 'Opening folder picker',
+            )
+          : const Icon(PhosphorIconsBold.caretRight),
+      onTap: onTap,
     );
   }
 }
@@ -719,7 +586,7 @@ final class _CacheTileState extends State<_CacheTile> {
 
   String _format(int? bytes, String locale) {
     if (bytes == null) return 'Calculating…';
-    if (bytes == 0) return '0 MB • Tap to clear image cache';
+    if (bytes == 0) return '0 MB • Tap to clear';
     final mb = bytes / (1024 * 1024);
     if (mb < 0.1) {
       final kb = NumberFormat.decimalPatternDigits(
@@ -732,7 +599,7 @@ final class _CacheTileState extends State<_CacheTile> {
       locale: locale,
       decimalDigits: 1,
     ).format(mb);
-    return '$mbText MB • Tap to clear image cache';
+    return '$mbText MB • Tap to clear';
   }
 
   Future<void> _clear() async {

@@ -158,9 +158,9 @@ final class _SetWallpaperDialogState extends State<SetWallpaperDialog> {
         }
 
         return M3EDialog(
-          // Supplying an icon centers the title above the content, matching
-          // the app's other page-backed dialogs.
-          icon: const Icon(PhosphorIconsFill.image),
+          // M3EDialog uses the presence of an icon to center its title. Keep
+          // that header layout without rendering a visible icon.
+          icon: const SizedBox.shrink(),
           title: 'Set wallpaper',
           // The package's content padding is horizontal-only when no
           // dividers are used — this restores bottom breathing room below
@@ -177,7 +177,7 @@ final class _SetWallpaperDialogState extends State<SetWallpaperDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _ChoiceButton(
-                  icon: PhosphorIconsFill.house,
+                  icon: PhosphorIconsBold.house,
                   label: 'Home Screen',
                   enabled: !busy,
                   busy: isRowBusy(0),
@@ -185,7 +185,7 @@ final class _SetWallpaperDialogState extends State<SetWallpaperDialog> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _ChoiceButton(
-                  icon: PhosphorIconsFill.lock,
+                  icon: PhosphorIconsBold.lock,
                   label: 'Lock Screen',
                   enabled: !busy,
                   busy: isRowBusy(1),
@@ -193,7 +193,7 @@ final class _SetWallpaperDialogState extends State<SetWallpaperDialog> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _ChoiceButton(
-                  icon: PhosphorIconsFill.copy,
+                  icon: PhosphorIconsBold.copy,
                   label: 'Home & Lock Screen',
                   enabled: !busy,
                   busy: isRowBusy(2),
@@ -201,7 +201,7 @@ final class _SetWallpaperDialogState extends State<SetWallpaperDialog> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _ChoiceButton(
-                  icon: PhosphorIconsFill.crop,
+                  icon: PhosphorIconsBold.crop,
                   label: 'Crop and set',
                   enabled: !busy,
                   busy: isRowBusy(3),
@@ -279,7 +279,7 @@ final class _ChoiceButton extends StatelessWidget {
           : Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 22, color: scheme.onPrimary),
+                Icon(icon, size: 24, color: scheme.onPrimary),
                 const SizedBox(width: AppSpacing.md),
                 // The longest label ("Home & Lock Screen") is wider than the
                 // dialog's button at phone widths; letting it flex keeps the
@@ -291,7 +291,7 @@ final class _ChoiceButton extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: scheme.onPrimary,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),

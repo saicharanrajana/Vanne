@@ -13,6 +13,8 @@ import '../../../../shared/widgets/app_snack.dart';
 import '../../application/wallpaper_detail_controller.dart';
 import 'set_wallpaper_sheet.dart';
 
+const double _setButtonTextSize = 20;
+
 /// The detail sheet's cohesive action group:
 /// `[ ↓ ] [ Set ] [ ↗ ]` — two large tonal icon buttons flanking
 /// a wide filled primary button.
@@ -55,12 +57,12 @@ final class WallpaperActionBar extends StatelessWidget {
                         size: 30,
                       ),
                     )
-                  : const Icon(PhosphorIconsBold.cloudArrowDown, size: 22),
+                  : const Icon(PhosphorIconsBold.cloudArrowDown, size: 24),
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: _PrimaryActionButton(
-                label: isPreparing ? 'Preparing…' : 'Set',
+                label: 'Set',
                 busy: isPreparing,
                 onPressed: isPreparing
                     ? null
@@ -75,7 +77,7 @@ final class WallpaperActionBar extends StatelessWidget {
             _ActionButton(
               tooltip: 'Open on Wallhaven',
               onPressed: () => _openSource(context, controller),
-              child: const Icon(PhosphorIconsBold.linkSimple, size: 22),
+              child: const Icon(PhosphorIconsBold.linkSimple, size: 24),
             ),
           ],
         );
@@ -197,7 +199,7 @@ final class _ActionButton extends StatelessWidget {
 }
 
 /// The wide filled primary "Set wallpaper" button — the group's visual
-/// anchor. Shows wavy indicator when preparing tmp file.
+/// anchor. Shows a wavy indicator while preparing the wallpaper.
 final class _PrimaryActionButton extends StatelessWidget {
   final String label;
   final bool busy;
@@ -214,31 +216,24 @@ final class _PrimaryActionButton extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return M3EButton.filled(
+      semanticLabel: busy ? 'Preparing wallpaper' : 'Set wallpaper',
       onPressed: onPressed,
       size: M3EButtonSize.custom(height: 64),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (busy)
-            M3ELoadingIndicator(
-              containerWidth: 24,
-              containerHeight: 24,
-              indicatorSize: 18,
-              color: scheme.onPrimary,
-              semanticLabel: 'Preparing wallpaper',
+      child: busy
+          ? ExcludeSemantics(
+              child: M3EProgressIndicator.circularWavy(
+                size: 28,
+                color: scheme.onPrimary,
+              ),
             )
-          else
-            Icon(PhosphorIconsFill.image, color: scheme.onPrimary, size: 22),
-          const SizedBox(width: AppSpacing.sm),
-          Text(
-            label,
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: scheme.onPrimary,
-              fontWeight: FontWeight.w700,
+          : Text(
+              label,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: scheme.onPrimary,
+                fontSize: _setButtonTextSize,
+                fontWeight: FontWeight.w700,
+              ),
             ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -122,7 +122,11 @@ final class _FullView extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(PhosphorIconsFill.wifiSlash, size: 56, color: scheme.onSurfaceVariant),
+        Icon(
+          PhosphorIconsFill.wifiSlash,
+          size: 56,
+          color: scheme.onSurfaceVariant,
+        ),
         const SizedBox(height: 20),
         Text(
           message?.somethingWentWrong ?? 'Something went wrong',

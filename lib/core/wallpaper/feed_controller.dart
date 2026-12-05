@@ -42,8 +42,7 @@ final class FeedState {
     this.hasMore = true,
   });
 
-  const FeedState.initialLoading()
-    : this(items: const {}, loadingFirst: true);
+  const FeedState.initialLoading() : this(items: const {}, loadingFirst: true);
 
   FeedState copyWith({bool? loadingMore, String? paginationError}) => FeedState(
     items: items,
@@ -209,9 +208,7 @@ abstract class FeedController {
       // with a duplicate grid key and Hero tag. Insertion order is kept so
       // existing tiles never reshuffle.
       final seen = <String>{for (final item in state.value.items) item.id};
-      final merged = <Wallpaper>[
-        if (append) ...state.value.items,
-      ];
+      final merged = <Wallpaper>[if (append) ...state.value.items];
       for (final item in outcome.page.items) {
         if (seen.add(item.id)) merged.add(item);
       }
@@ -260,10 +257,7 @@ abstract class FeedController {
     if (append) {
       // Keep everything already on screen; surface a retry footer.
       state.set(
-        state.peek().copyWith(
-          loadingMore: false,
-          paginationError: message,
-        ),
+        state.peek().copyWith(loadingMore: false, paginationError: message),
       );
     } else {
       state.set(FeedState(error: message));

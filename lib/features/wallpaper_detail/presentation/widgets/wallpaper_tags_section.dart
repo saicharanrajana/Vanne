@@ -64,9 +64,7 @@ final class _WallpaperTagsSectionState extends State<WallpaperTagsSection> {
             curve: AppMotion.arrivalCurve,
             alignment: Alignment.topCenter,
             child: Wrap(
-              alignment: _expanded
-                  ? WrapAlignment.center
-                  : WrapAlignment.start,
+              alignment: _expanded ? WrapAlignment.center : WrapAlignment.start,
               spacing: AppSpacing.sm,
               runSpacing: _expanded ? AppSpacing.xs : AppSpacing.sm,
               children: [

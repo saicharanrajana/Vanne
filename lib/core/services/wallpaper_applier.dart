@@ -13,7 +13,7 @@ final class WallpaperApplier {
   final SystemWallpaperPlatform _platform;
 
   WallpaperApplier({SystemWallpaperPlatform? platform})
-      : _platform = platform ?? SystemWallpaperPlatform();
+    : _platform = platform ?? SystemWallpaperPlatform();
 
   /// Applies [file] as home/lock/both wallpaper via `setStream`.
   Future<ApplyOutcome> apply({
@@ -31,8 +31,9 @@ final class WallpaperApplier {
 
     return switch (result) {
       WallpaperSuccess() => const ApplyOutcome.success(),
-      WallpaperFailure(:final code, :final message) =>
-        ApplyOutcome.failure(_messageFor(code, message)),
+      WallpaperFailure(:final code, :final message) => ApplyOutcome.failure(
+        _messageFor(code, message),
+      ),
     };
   }
 
@@ -42,8 +43,9 @@ final class WallpaperApplier {
     final result = await _platform.setWithSystemPicker(filePath: file.path);
     return switch (result) {
       WallpaperSuccess() => const ApplyOutcome.success(),
-      WallpaperFailure(:final code, :final message) =>
-        ApplyOutcome.failure(_messageFor(code, message)),
+      WallpaperFailure(:final code, :final message) => ApplyOutcome.failure(
+        _messageFor(code, message),
+      ),
     };
   }
 
@@ -54,9 +56,10 @@ final class WallpaperApplier {
       WallpaperErrorCode.fileNotFound => 'Wallpaper file not found.',
       WallpaperErrorCode.security =>
         'System denied access to set the wallpaper.',
-      WallpaperErrorCode.io => message.isNotEmpty
-          ? message
-          : 'Storage error while setting the wallpaper.',
+      WallpaperErrorCode.io =>
+        message.isNotEmpty
+            ? message
+            : 'Storage error while setting the wallpaper.',
       WallpaperErrorCode.invalidArgs => message,
       _ => message.isNotEmpty ? message : 'Could not set the wallpaper.',
     };

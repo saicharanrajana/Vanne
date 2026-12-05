@@ -2,6 +2,7 @@ package com.saicharanrajana.vanne
 
 import android.app.Application
 import android.content.res.Configuration
+import android.widget.Toast
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.dart.DartExecutor
@@ -36,6 +37,19 @@ class WallpaperApp : Application() {
             engine.dartExecutor.binaryMessenger,
             "com.saicharanrajana.vanne/dynamic_palette"
         )
+        MethodChannel(engine.dartExecutor.binaryMessenger, "com.saicharanrajana.vanne/toast")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "show") {
+                    result.notImplemented()
+                } else {
+                    val message = call.argument<String>("message")
+                    if (message.isNullOrBlank()) result.error("empty_message", "Toast message is empty", null)
+                    else {
+                        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                        result.success(null)
+                    }
+                }
+            }
         engine.dartExecutor.executeDartEntrypoint(
             DartExecutor.DartEntrypoint.createDefault()
         )

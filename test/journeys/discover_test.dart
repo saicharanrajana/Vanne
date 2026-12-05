@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:vanne/shared/widgets/feed_filter_sheet.dart';
 
 import '../support/fake_wallhaven.dart';
 import '../support/fixtures.dart';
@@ -8,9 +9,8 @@ import '../support/test_app.dart';
 
 Finder _tile(String id) => find.byKey(ValueKey('wallpaper-tile-$id'));
 
-/// Discover's filter trigger: a toolbar action, not a chip in the header.
-Finder get _filterTrigger =>
-    find.byKey(const ValueKey('feed-filter-trigger-discover'));
+/// Discover's filter trigger: the sliders button in the strip above the grid.
+Finder get _filterTrigger => find.bySemanticsLabel('Sort and filter');
 
 /// The feed grid is the vertical scrollable on Discover.
 Finder get _feed => find.byType(Scrollable).first;
@@ -97,11 +97,7 @@ void main() {
         currentPage: 1,
         lastPage: 2,
       ),
-      _ => searchPageJson(
-        const ['beta', 'gamma'],
-        currentPage: 2,
-        lastPage: 2,
-      ),
+      _ => searchPageJson(const ['beta', 'gamma'], currentPage: 2, lastPage: 2),
     };
 
     await app.launch(tester);
@@ -111,11 +107,10 @@ void main() {
 
     await pumpUntil(tester, _tile('gamma'), reason: 'page 2 tile');
     expect(_tile('beta'), findsOneWidget, reason: 'duplicate id rendered once');
-    expect(
-      app.network.searches.map((c) => c.page),
-      [1, 2],
-      reason: 'page 2 requested exactly once',
-    );
+    expect(app.network.searches.map((c) => c.page), [
+      1,
+      2,
+    ], reason: 'page 2 requested exactly once');
   });
 
   appTest('a page-2 failure keeps page 1 and retries in place', (
@@ -172,7 +167,15 @@ void main() {
     expect(resetButton, findsOneWidget);
 
     await app.tap(tester, find.text('Most viewed'));
-    await app.tap(tester, find.text('Anime'));
+    // The strip behind the sheet carries its own Anime chip; scope the
+    // sheet's option so the tap lands on the draft, not the strip.
+    await app.tap(
+      tester,
+      find.descendant(
+        of: find.byType(FeedFilterSheetContent),
+        matching: find.text('Anime'),
+      ),
+    );
     await app.tap(tester, find.text('Apply'));
 
     await app.settleUntil(
@@ -194,9 +197,9 @@ void main() {
       reason: 'Discover remains the selected destination',
     );
     expect(
-      find.descendant(of: find.byType(M3EToolbar), matching: _filterTrigger),
+      _filterTrigger,
       findsOneWidget,
-      reason: 'still on Discover, still hosting its filter action',
+      reason: 'still on Discover, filter strip still available',
     );
     expect(
       find.text('Newest'),
@@ -221,6 +224,4 @@ void main() {
 
     expect(app.network.searches, hasLength(1));
   });
-
-
 }

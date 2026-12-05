@@ -1,6 +1,5 @@
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:signals/signals_flutter.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
 
@@ -12,6 +11,8 @@ import '../../../core/wallpaper/wallpaper_repository.dart';
 import '../../../shared/utils/color_display.dart';
 import '../../../shared/utils/display_title.dart';
 import '../../../shared/widgets/app_snack.dart';
+import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/collection_membership_button.dart';
 import '../../../shared/widgets/feed_filter_fab.dart';
 import '../../../shared/widgets/feed_filter_sheet.dart';
@@ -154,10 +155,7 @@ final class _FilteredWallpapersScreenState
         final removed = await collections.remove(saved.id);
         if (!mounted) return;
         if (removed) {
-          AppSnack.showRoot(
-            'Removed from Collections',
-            type: AppSnackType.removal,
-          );
+          AppToast.show('Removed from Collections');
         } else {
           AppSnack.show(
             context,
@@ -194,7 +192,7 @@ final class _FilteredWallpapersScreenState
               ),
             )
             ?.id;
-        AppSnack.showRoot('Added to Collections', type: AppSnackType.success);
+        AppToast.show('Added to Collections');
       }
     } finally {
       if (mounted) {
@@ -277,16 +275,7 @@ final class _FilteredWallpapersScreenState
                   scrolledUnderElevation: 0,
                   leading: Padding(
                     padding: const EdgeInsetsDirectional.only(start: 8),
-                    child: M3EIconButton(
-                      variant: M3EIconButtonVariant.tonal,
-                      size: M3EIconButtonSize.xs,
-                      onPressed: widget.onBack,
-                      tooltip: 'Back',
-                      // The tonal container owns both halves of its colour
-                      // pair; pinning onSurfaceVariant fought
-                      // onSecondaryContainer.
-                      icon: const Icon(PhosphorIconsBold.arrowLeft, size: 18),
-                    ),
+                    child: AppBackButton(onPressed: widget.onBack),
                   ),
                   title: Text(_displayTitle),
                   actions: [

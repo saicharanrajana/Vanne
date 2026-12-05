@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -62,7 +63,7 @@ void main() {
     );
   }
 
-  appTest('theme selector is aligned, icon-only, and accessible', (
+  appTest('settings copy and theme dialog are consistent and accessible', (
     tester,
     app,
   ) async {
@@ -72,99 +73,102 @@ void main() {
     await app.launch(tester);
     await openSettings(tester);
 
-    expect(
-      find.text('Choose how Vanne follows your device appearance.'),
-      findsOneWidget,
-    );
-    expect(find.byTooltip('System theme'), findsOneWidget);
-    expect(find.byTooltip('Light theme'), findsOneWidget);
-    expect(find.byTooltip('Dark theme'), findsOneWidget);
-    expect(find.text('Auto'), findsNothing);
-    expect(find.text('Light'), findsNothing);
-    expect(find.text('Dark'), findsNothing);
+    expect(find.text('Dynamic colors'), findsOneWidget);
+    expect(find.text('Use wallpaper colors'), findsOneWidget);
+    expect(find.text('Pure Black'), findsOneWidget);
+    expect(find.text('True black in dark mode.'), findsOneWidget);
+    expect(find.text('Theme mode'), findsOneWidget);
+    expect(find.text('System'), findsOneWidget);
+    expect(find.byType(M3ESegmentedButton<AppThemeMode>), findsNothing);
+    await app.tap(tester, find.text('Theme mode'));
+    expect(find.byType(M3EDialog), findsOneWidget);
+    expect(tester.getRect(find.byType(M3EDialog)).width, lessThan(300));
+    expect(find.text('System'), findsWidgets);
+    expect(find.text('Light'), findsOneWidget);
+    expect(find.text('Dark'), findsOneWidget);
+    expect(find.byType(M3ERadio<AppThemeMode>), findsNWidgets(3));
 
-    final themeCard = find.ancestor(
-      of: find.text('Theme'),
-      matching: find.byType(M3ECard),
+    await app.persistTap(tester, find.text('Light'));
+    await app.settleUntil(
+      tester,
+      () => app.settings.themeMode.value == AppThemeMode.light,
+      reason: 'theme mode persisted',
     );
-    final themeSurface = tester.widget<M3ECard>(themeCard);
-    expect(themeSurface.color, Colors.transparent);
-    expect(themeSurface.elevation, 0);
-
-    final selector = find.byType(M3ESegmentedButton<AppThemeMode>);
-    expect(selector, findsOneWidget);
-    final selectorRect = tester.getRect(selector);
-    final leadingRect = tester.getRect(
-      find.byIcon(PhosphorIconsFill.sun).first,
-    );
-    expect(selectorRect.left, greaterThan(leadingRect.right));
-
-    TextStyle styleOf(String label) =>
-        tester.widget<Text>(find.text(label)).style!;
-    expect(
-      styleOf('Theme'),
-      styleOf('Use dynamic color'),
-      reason: 'Theme title must match an ordinary M3E list-row headline.',
-    );
-    expect(
-      styleOf('Choose how Vanne follows your device appearance.'),
-      styleOf('Match app colors to your wallpaper.'),
-      reason: 'Theme subtitle must match an ordinary M3E supporting line.',
-    );
-
-    Finder segmentIcon(IconData icon) =>
-        find.descendant(of: selector, matching: find.byIcon(icon));
-    expect(segmentIcon(PhosphorIconsFill.deviceMobile), findsOneWidget);
-    expect(segmentIcon(PhosphorIconsRegular.sun), findsOneWidget);
-    expect(segmentIcon(PhosphorIconsRegular.moon), findsOneWidget);
-
-    await app.persistTap(tester, find.byTooltip('Light theme'));
     expect(app.settings.themeMode.value, AppThemeMode.light);
-    expect(segmentIcon(PhosphorIconsFill.sun), findsOneWidget);
-    expect(segmentIcon(PhosphorIconsRegular.deviceMobile), findsOneWidget);
-    expect(segmentIcon(PhosphorIconsRegular.moon), findsOneWidget);
-
-    await app.persistTap(tester, find.byTooltip('Dark theme'));
+    expect(find.byType(M3EDialog), findsNothing);
+    await reveal(tester, find.text('Theme mode'));
+    expect(find.text('Light'), findsOneWidget);
+    await app.tap(tester, find.text('Theme mode'));
+    await app.persistTap(tester, find.text('Dark'));
+    await app.settleUntil(
+      tester,
+      () => app.settings.themeMode.value == AppThemeMode.dark,
+      reason: 'theme mode persisted',
+    );
     expect(app.settings.themeMode.value, AppThemeMode.dark);
-    expect(segmentIcon(PhosphorIconsFill.moon), findsOneWidget);
-    expect(segmentIcon(PhosphorIconsRegular.deviceMobile), findsOneWidget);
-    expect(segmentIcon(PhosphorIconsRegular.sun), findsOneWidget);
-
-    await app.persistTap(tester, find.byTooltip('System theme'));
+    await app.tap(tester, find.text('Theme mode'));
+    await app.persistTap(tester, find.text('System'));
+    await app.settleUntil(
+      tester,
+      () => app.settings.themeMode.value == AppThemeMode.system,
+      reason: 'theme mode persisted',
+    );
     expect(app.settings.themeMode.value, AppThemeMode.system);
-    expect(segmentIcon(PhosphorIconsFill.deviceMobile), findsOneWidget);
-    expect(segmentIcon(PhosphorIconsRegular.sun), findsOneWidget);
-    expect(segmentIcon(PhosphorIconsRegular.moon), findsOneWidget);
 
     await reveal(tester, find.text('Downloads'));
-    expect(
-      styleOf('Downloads'),
-      styleOf('Use dynamic color'),
-      reason: 'Downloads title must match an ordinary M3E list-row headline.',
-    );
-    expect(
-      styleOf('Pictures/VanneWallpapers'),
-      styleOf('Match app colors to your wallpaper.'),
-      reason: 'Downloads detail must use M3E supporting-line typography.',
-    );
-    expect(
-      styleOf('Tap to change the downloads location'),
-      styleOf('Match app colors to your wallpaper.'),
-      reason: 'Downloads hint must use M3E supporting-line typography.',
-    );
-    final downloadsCard = find.ancestor(
-      of: find.text('Downloads'),
-      matching: find.byType(M3ECard),
-    );
-    final downloadsSurface = tester.widget<M3ECard>(downloadsCard);
-    expect(downloadsSurface.color, Colors.transparent);
-    expect(downloadsSurface.elevation, 0);
+    expect(find.text('Tap to change the downloads location'), findsNothing);
+  });
 
-    final semantics = tester.ensureSemantics();
-    expect(find.bySemanticsLabel('System theme'), findsOneWidget);
-    expect(find.bySemanticsLabel('Light theme'), findsOneWidget);
-    expect(find.bySemanticsLabel('Dark theme'), findsOneWidget);
-    semantics.dispose();
+  appTest('settings rows expand to fit their content', (tester, app) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    await app.launch(tester);
+    await openSettings(tester);
+
+    double tileHeight(String label) => tester
+        .getSize(
+          find
+              .ancestor(
+                of: find.text(label).first,
+                matching: find.byType(M3EListItem),
+              )
+              .first,
+        )
+        .height;
+
+    final dynamicColorsHeight = tileHeight('Dynamic colors');
+    expect(tileHeight('Pure Black'), greaterThan(dynamicColorsHeight));
+    expect(tileHeight('Theme mode'), greaterThanOrEqualTo(dynamicColorsHeight));
+    expect(
+      tileHeight('Show NSFW wallpapers'),
+      greaterThanOrEqualTo(dynamicColorsHeight),
+    );
+    expect(
+      tileHeight('Blocked tags'),
+      greaterThanOrEqualTo(dynamicColorsHeight),
+    );
+    expect(tileHeight('API key'), greaterThanOrEqualTo(dynamicColorsHeight));
+
+    await reveal(tester, find.text('Downloads'));
+    expect(tileHeight('Downloads'), greaterThanOrEqualTo(dynamicColorsHeight));
+    expect(
+      tileHeight('Clear image cache'),
+      greaterThanOrEqualTo(dynamicColorsHeight),
+    );
+
+    final settingsScrollView = find.byType(CustomScrollView).last;
+    await tester.drag(settingsScrollView, const Offset(0, -1200));
+    await tester.pumpAndSettle();
+    final cacheTile = find
+        .ancestor(
+          of: find.text('Clear image cache'),
+          matching: find.byType(M3EListItem),
+        )
+        .first;
+    final cacheBottom = tester.getRect(cacheTile).bottom;
+    final toolbarTop = tester.getRect(find.byType(M3EToolbar).first).top;
+    expect(cacheBottom, lessThan(toolbarTop));
+    expect(toolbarTop - cacheBottom, greaterThanOrEqualTo(16));
   });
 
   appTest('appearance choices survive a restart', (tester, app) async {
@@ -177,11 +181,12 @@ void main() {
     await openSettings(tester);
 
     // Each row's title toggles its switch, exactly like tapping the row.
-    await app.persistTap(tester, find.byTooltip('Dark theme'));
-    await reveal(tester, find.text('Pitch black mode'));
-    await app.persistTap(tester, find.text('Pitch black mode'));
-    await reveal(tester, find.text('Use dynamic color'));
-    await app.persistTap(tester, find.text('Use dynamic color'));
+    await app.tap(tester, find.text('Theme mode'));
+    await app.persistTap(tester, find.text('Dark'));
+    await reveal(tester, find.text('Pure Black'));
+    await app.persistTap(tester, find.text('Pure Black'));
+    await reveal(tester, find.text('Dynamic colors'));
+    await app.persistTap(tester, find.text('Dynamic colors'));
 
     expect(app.settings.themeMode.value, AppThemeMode.dark);
     expect(app.settings.pitchBlack.value, isTrue);
@@ -209,6 +214,30 @@ void main() {
     );
   });
 
+  appTest('a failed settings write reports it and keeps the old choice', (
+    tester,
+    app,
+  ) async {
+    await app.launch(tester);
+    await openSettings(tester);
+
+    // Simulate storage becoming unavailable after the screen is live. The
+    // toggle must not pretend the choice was saved.
+    await tester.runAsync(() => Hive.box<dynamic>('app_settings').close());
+    await app.persistTap(tester, find.text('Dynamic colors'));
+
+    expect(
+      app.settings.dynamicColor.value,
+      isTrue,
+      reason: 'the failed write did not publish the new value',
+    );
+    await pumpUntil(
+      tester,
+      find.text('Couldn’t save settings. Try again.'),
+      reason: 'settings failure snack',
+    );
+  });
+
   appTest('NSFW is unavailable until an API key is configured', (
     tester,
     app,
@@ -218,7 +247,7 @@ void main() {
 
     await pumpUntil(
       tester,
-      find.text('Requires a Wallhaven API key.'),
+      find.text('API key required'),
       reason: 'NSFW locked copy',
     );
     expect(app.settings.nsfwEnabled.value, isFalse);
@@ -252,7 +281,7 @@ void main() {
     await app.persistTap(tester, find.text('Save key'));
     await pumpUntil(
       tester,
-      find.text('A key is configured on this device.'),
+      find.text('A key is saved on this device.'),
       reason: 'saved key state',
     );
     expect(app.settings.hasApiKey.value, isTrue);
@@ -287,7 +316,6 @@ void main() {
     expect(app.network.searches.last.purity, '111');
   });
 
-
   appTest('blocked tags are normalized and sent as exclusions', (
     tester,
     app,
@@ -312,7 +340,11 @@ void main() {
     // saving it again must not spend a request on the retained feed.
     final afterFirstSave = app.network.searches.length;
     await openBlockedTags(tester);
-    await app.enterText(tester, find.byType(TextField), '  ANIME , AI-Generated ');
+    await app.enterText(
+      tester,
+      find.byType(TextField),
+      '  ANIME , AI-Generated ',
+    );
     await app.persistTap(tester, find.text('Save'));
     await app.settle(tester);
     expect(app.settings.blockedTags.value, {'anime', 'ai-generated'});
@@ -334,7 +366,10 @@ void main() {
       reason: 'Discover becomes the active destination',
     );
     semantics.dispose();
-    await app.tap(tester, find.byType(M3ESearchBar).first);
+    await app.tap(
+      tester,
+      find.byKey(const ValueKey('search-trigger-discover')),
+    );
     await pumpUntil(tester, find.byType(SearchPage), reason: 'Search page');
     // The expressive search bar edits through EditableText, not TextField.
     await app.enterText(tester, find.byType(EditableText), 'sky');
@@ -523,7 +558,7 @@ void main() {
       await app.tap(tester, find.text('API key'));
       await pumpUntil(
         tester,
-        find.text('A key is configured on this device.'),
+        find.text('A key is saved on this device.'),
         reason: 'configured key',
       );
 
@@ -662,5 +697,4 @@ void main() {
       reason: 'a page fetched under the old policy never lands',
     );
   });
-
 }

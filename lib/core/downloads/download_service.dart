@@ -159,7 +159,14 @@ final class DownloadService {
     try {
       // One scratch directory per save: two concurrent saves of the same
       // wallpaper must never overwrite — or clean up — each other's file.
-      scratch = await _createScratchDirectory();
+      try {
+        scratch = await _createScratchDirectory();
+      } on FileSystemException {
+        // Cache-root lookup succeeded, but creating the per-save directory
+        // failed. Keep setup failures on the same retryable UI contract as
+        // failures while publishing the downloaded file.
+        throw const DownloadException('Download failed. Please try again.');
+      }
       final tempFile = File('${scratch.path}/${fileNameFor(wallpaper)}');
       await downloadToFile(
         wallpaper,

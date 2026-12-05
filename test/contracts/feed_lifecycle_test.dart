@@ -51,7 +51,7 @@ final class _ScriptedRepository implements WallpaperRepository {
   /// The content-policy revision the feed watches, mirroring the real
   /// repository: bumping it means purity, blocked tags or the API key changed.
   @override
-  final policyRevision = signal(0);
+  final Signal<int> policyRevision = signal(0);
 
   /// Simulates a content-policy change made from Settings.
   void changePolicy() => policyRevision.value++;

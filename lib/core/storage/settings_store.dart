@@ -23,10 +23,14 @@ final class SettingsStore {
     _box ??= await Hive.openBox<dynamic>(_boxName);
   }
 
-  bool _readBool(String key, {required bool fallback}) =>
-      _box?.get(key) as bool? ?? fallback;
+  /// Reads a persisted bool. A row of any other type is treated as absent:
+  /// local storage is untrusted input and must never abort startup.
+  bool _readBool(String key, {required bool fallback}) {
+    final raw = _box?.get(key);
+    return raw is bool ? raw : fallback;
+  }
 
-  void _writeBool(String key, bool value) => _box?.put(key, value);
+  Future<void> _writeBool(String key, bool value) => _put(key, value);
 
   List<String> _readStringList(String key) {
     final raw = _box?.get(key);
@@ -34,15 +38,27 @@ final class SettingsStore {
     return const [];
   }
 
-  void _writeStringList(String key, List<String> value) =>
-      _box?.put(key, value);
+  Future<void> _writeStringList(String key, List<String> value) =>
+      _put(key, value);
+
+  /// Awaits the Hive write instead of discarding it, so callers can keep
+  /// signals and the content policy in sync with what actually persisted.
+  Future<void> _put(String key, Object? value) {
+    final box = _box;
+    if (box == null) {
+      return Future.error(
+        StateError('SettingsStore.open() must be called before writing'),
+      );
+    }
+    return box.put(key, value);
+  }
 
   // -- Content --------------------------------------------------------------
 
   /// Whether the user opted into NSFW results. Defaults to `false`.
   /// Including NSFW requires an API key at request time.
   bool get nsfwEnabled => _readBool(_nsfwKey, fallback: false);
-  set nsfwEnabled(bool value) => _writeBool(_nsfwKey, value);
+  Future<void> setNsfwEnabled(bool value) => _writeBool(_nsfwKey, value);
 
   /// Tags whose wallpapers should be excluded via `-tag` in Wallhaven queries.
   /// Stored as normalized lower-case tag names.
@@ -51,35 +67,35 @@ final class SettingsStore {
     return raw.map(_normalizeBlockedTag).where((s) => s.isNotEmpty).toSet();
   }
 
-  set blockedTags(Set<String> value) {
-    final normalized = value
-        .map(_normalizeBlockedTag)
-        .where((s) => s.isNotEmpty)
-        .toList()
-      ..sort();
-    _writeStringList(_blockedTagsKey, normalized);
+  Future<void> setBlockedTags(Set<String> value) {
+    final normalized =
+        value.map(_normalizeBlockedTag).where((s) => s.isNotEmpty).toList()
+          ..sort();
+    return _writeStringList(_blockedTagsKey, normalized);
   }
 
-  static String _normalizeBlockedTag(String tag) =>
-      tag.trim().toLowerCase();
+  static String _normalizeBlockedTag(String tag) => tag.trim().toLowerCase();
 
   // -- Appearance -----------------------------------------------------------
 
   /// Whether Android 12+ dynamic color (Material You) drives the palette.
   /// Defaults to `true`; the teal seed is always the graceful fallback.
   bool get dynamicColor => _readBool(_dynamicColorKey, fallback: true);
-  set dynamicColor(bool value) => _writeBool(_dynamicColorKey, value);
+  Future<void> setDynamicColor(bool value) =>
+      _writeBool(_dynamicColorKey, value);
 
   /// Whether dark-theme surfaces collapse to true black (AMOLED).
   /// Meaningful only when the effective theme is dark.
   bool get pitchBlack => _readBool(_pitchBlackKey, fallback: false);
-  set pitchBlack(bool value) => _writeBool(_pitchBlackKey, value);
+  Future<void> setPitchBlack(bool value) => _writeBool(_pitchBlackKey, value);
 
   /// Persisted [AppThemeMode] name: `system`, `light`, or `dark`.
-  String get themeModeName => _box?.get(_themeModeKey) as String? ?? 'system';
+  String get themeModeName {
+    final raw = _box?.get(_themeModeKey);
+    return raw is String ? raw : 'system';
+  }
 
-  Future<void> setThemeModeName(String value) =>
-      _box!.put(_themeModeKey, value);
+  Future<void> setThemeModeName(String value) => _put(_themeModeKey, value);
 
   // -- First run ------------------------------------------------------------
 
@@ -91,7 +107,7 @@ final class SettingsStore {
       _readBool(_collectionsSeededKey, fallback: false);
 
   Future<void> markCollectionsSeeded() async =>
-      _box?.put(_collectionsSeededKey, true);
+      _put(_collectionsSeededKey, true);
 
   // -- Downloads ------------------------------------------------------------
 
@@ -100,15 +116,15 @@ final class SettingsStore {
   /// The OS owns the grant itself; this is the app's single record of which
   /// tree to write into. `null` means the default `Pictures/<app folder>`.
   String? get downloadTreeUri {
-    final raw = _box?.get(_downloadTreeUriKey) as String?;
-    return (raw == null || raw.isEmpty) ? null : raw;
+    final raw = _box?.get(_downloadTreeUriKey);
+    return raw is String && raw.isNotEmpty ? raw : null;
   }
 
   /// Display name of the chosen parent folder (provider-reported, not a
   /// filesystem path).
   String? get downloadParentLabel {
-    final raw = _box?.get(_downloadParentLabelKey) as String?;
-    return (raw == null || raw.isEmpty) ? null : raw;
+    final raw = _box?.get(_downloadParentLabelKey);
+    return raw is String && raw.isNotEmpty ? raw : null;
   }
 
   /// Stores the destination pair atomically enough for restore: both keys are

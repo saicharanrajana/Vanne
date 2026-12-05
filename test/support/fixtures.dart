@@ -12,6 +12,7 @@ Map<String, dynamic> wallpaperJson(
   int width = 1080,
   int height = 1920,
   String fileType = 'image/jpeg',
+  String createdAt = '2025-01-02 03:04:05',
   List<String> colors = const ['#123456', '#abcdef'],
 }) {
   final ext = switch (fileType) {
@@ -33,7 +34,7 @@ Map<String, dynamic> wallpaperJson(
     'ratio': (width / height).toStringAsFixed(2),
     'file_size': 1024,
     'file_type': fileType,
-    'created_at': '2025-01-02 03:04:05',
+    'created_at': createdAt,
     'colors': colors,
     'path': 'https://images.test/$id.$ext',
     'thumbs': {
@@ -68,9 +69,10 @@ Map<String, dynamic> wallpaperDetailsJson(
   String id, {
   String category = 'general',
   String uploader = 'fixture-user',
+  String createdAt = '2025-01-02 03:04:05',
   List<String> tags = const ['landscape', 'minimal'],
 }) {
-  final wallpaper = wallpaperJson(id, category: category);
+  final wallpaper = wallpaperJson(id, category: category, createdAt: createdAt);
   return {
     'data': {
       ...wallpaper,

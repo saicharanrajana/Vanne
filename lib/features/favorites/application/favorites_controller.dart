@@ -5,6 +5,7 @@ import 'package:wallhaven_client/wallhaven_client.dart';
 
 import '../../../core/domain/favorite_wallpaper.dart';
 import '../../../core/favorites/favorites_repository.dart';
+import '../../../shared/widgets/app_toast.dart';
 
 /// Reactive favorites state shared by grids, detail screens and the
 /// Favorites tab. Toggling updates every visible instance instantly.
@@ -31,7 +32,9 @@ final class FavoritesController {
   final _favorites = signal(const <String, FavoriteWallpaper>{});
 
   /// Reactive set of favorited IDs — the cheap signal grid tiles watch.
-  late final favoriteIds = computed(() => _favorites.value.keys.toSet());
+  late final favoriteIds = computed(
+    () => Set<String>.unmodifiable(_favorites.value.keys),
+  );
 
   /// Pending write chains, keyed by wallpaper ID. Entries disappear as soon
   /// as their chain drains, so this stays proportional to taps in flight.
@@ -61,10 +64,10 @@ final class FavoritesController {
   /// Grid-ready [Wallpaper] views of the favorites, newest first. Recomputes
   /// only when the favorites map changes — not on every unrelated signal tick.
   late final wallpapers = computed(
-    () => [
+    () => List<Wallpaper>.unmodifiable([
       for (final f in _favorites.value.values.toList().reversed)
         _asWallpaper(f),
-    ],
+    ]),
   );
 
   /// Adapts the persisted snapshot back into the domain model the grid
@@ -109,7 +112,15 @@ final class FavoritesController {
 
     _setEntry(id, before == null ? _snapshotOf(wallpaper) : null);
 
-    return _serialize(id, () => _sync(id, revision: revision));
+    return _serialize(id, () async {
+      final succeeded = await _sync(id, revision: revision);
+      if (succeeded && _revisions[id] == revision) {
+        await AppToast.show(
+          before == null ? 'Added to favorites' : 'Removed from favorites',
+        );
+      }
+      return succeeded;
+    });
   }
 
   /// Makes storage match the current state for [id].
@@ -164,17 +175,18 @@ final class FavoritesController {
     return result;
   }
 
-  static FavoriteWallpaper _snapshotOf(Wallpaper wallpaper) => FavoriteWallpaper(
-    id: wallpaper.id,
-    pageUrl: wallpaper.url,
-    imageUrl: wallpaper.path,
-    thumbnailUrl: wallpaper.thumbnails.bestForGrid,
-    width: wallpaper.width,
-    height: wallpaper.height,
-    resolution: wallpaper.resolution,
-    ratio: wallpaper.ratio,
-    fileSizeBytes: wallpaper.fileSizeBytes,
-    fileType: wallpaper.fileType,
-    createdAt: wallpaper.createdAt,
-  );
+  static FavoriteWallpaper _snapshotOf(Wallpaper wallpaper) =>
+      FavoriteWallpaper(
+        id: wallpaper.id,
+        pageUrl: wallpaper.url,
+        imageUrl: wallpaper.path,
+        thumbnailUrl: wallpaper.thumbnails.bestForGrid,
+        width: wallpaper.width,
+        height: wallpaper.height,
+        resolution: wallpaper.resolution,
+        ratio: wallpaper.ratio,
+        fileSizeBytes: wallpaper.fileSizeBytes,
+        fileType: wallpaper.fileType,
+        createdAt: wallpaper.createdAt,
+      );
 }

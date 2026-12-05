@@ -9,8 +9,10 @@ import '../../../app/dependencies.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/collections/collection_entry.dart';
 import '../../../shared/widgets/app_snack.dart';
+import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/collection_membership_button.dart';
-import '../../../shared/widgets/feed_filter_fab.dart';
+import '../../../shared/widgets/feed_filter_strip.dart';
 import '../../../shared/widgets/feed_filter_sheet.dart';
 import '../../../shared/widgets/wallpaper_grid.dart';
 import '../../favorites/application/favorites_controller.dart';
@@ -89,7 +91,7 @@ final class _CollectionExploreScreenState
       );
       return;
     }
-    AppSnack.showRoot('Removed from Collections', type: AppSnackType.removal);
+    AppToast.show('Removed from Collections');
     final router = context.router.root;
     if (router.canPop()) {
       router.maybePop();
@@ -119,14 +121,8 @@ final class _CollectionExploreScreenState
               scrolledUnderElevation: 0,
               leading: Padding(
                 padding: const EdgeInsetsDirectional.only(start: 8),
-                child: M3EIconButton(
-                  variant: M3EIconButtonVariant.tonal,
-                  size: M3EIconButtonSize.xs,
+                child: AppBackButton(
                   onPressed: () => context.router.root.maybePop(),
-                  tooltip: 'Back',
-                  // The tonal container owns both halves of its colour pair;
-                  // pinning onSurfaceVariant fought onSecondaryContainer.
-                  icon: const Icon(PhosphorIconsBold.arrowLeft, size: 18),
                 ),
               ),
               title: const Text('Not found'),
@@ -148,17 +144,6 @@ final class _CollectionExploreScreenState
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      floatingActionButton: FeedFilterFab(
-        triggerKey: const ValueKey('feed-filter-trigger-collection'),
-        onPressed: () {
-          M3EHaptics.trigger(M3EHapticFeedback.light);
-          showFeedFilterSheet(
-            context,
-            initial: controller.filter.value,
-            onApply: (f) => controller.applyFilter(f),
-          );
-        },
-      ),
       body: SignalBuilder(
         builder: (context) {
           final state = controller.state.value;
@@ -170,13 +155,7 @@ final class _CollectionExploreScreenState
             error: state.error,
             paginationError: state.paginationError,
             heroScope: 'collection-${entry.id}-',
-            // Room for the floating filter trigger at the end of the list.
-            padding: const EdgeInsets.fromLTRB(
-              16,
-              8,
-              16,
-              24 + FeedFilterFab.scrollClearance,
-            ),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             onRetry: controller.reload,
             onRetryPagination: controller.retryPagination,
             onLoadMore: controller.loadMore,
@@ -205,15 +184,8 @@ final class _CollectionExploreScreenState
                   scrolledUnderElevation: 0,
                   leading: Padding(
                     padding: const EdgeInsetsDirectional.only(start: 8),
-                    child: M3EIconButton(
-                      variant: M3EIconButtonVariant.tonal,
-                      size: M3EIconButtonSize.xs,
+                    child: AppBackButton(
                       onPressed: () => context.router.root.maybePop(),
-                      tooltip: 'Back',
-                      // The tonal container owns both halves of its colour
-                      // pair; pinning onSurfaceVariant fought
-                      // onSecondaryContainer.
-                      icon: const Icon(PhosphorIconsBold.arrowLeft, size: 18),
                     ),
                   ),
                   title: Text(entry.displayName),
@@ -234,6 +206,18 @@ final class _CollectionExploreScreenState
                         ),
                       ),
                   ],
+                ),
+                FeedFilterStrip(
+                  filter: controller.filter.value,
+                  onChanged: controller.applyFilter,
+                  onOpenFilters: () {
+                    M3EHaptics.trigger(M3EHapticFeedback.light);
+                    showFeedFilterSheet(
+                      context,
+                      initial: controller.filter.value,
+                      onApply: controller.applyFilter,
+                    );
+                  },
                 ),
                 ...grid.buildSlivers(context),
               ],

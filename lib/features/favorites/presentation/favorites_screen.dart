@@ -6,6 +6,7 @@ import 'package:wallhaven_client/wallhaven_client.dart';
 import '../../../app/dependencies.dart';
 import '../../../app/router/tab_scroll_coordinator.dart';
 import '../../../shared/widgets/wallpaper_grid.dart';
+import '../../../shared/widgets/bottom_padding.dart';
 import '../application/favorites_controller.dart';
 
 /// Locally-persisted favorites rendered through the shared staggered grid.
@@ -69,10 +70,13 @@ final class FavoritesScreen extends StatelessWidget {
             favoriteIds: controller.favoriteIds,
             onToggleFavorite: controller.toggle,
             heroScope: 'favorites-',
-            emptyState: const EmptyState(
-              iconData: PhosphorIconsFill.heart,
-              title: 'No favorites yet',
-              message: 'Save wallpapers you love and they’ll appear here.',
+            emptyState: Padding(
+              padding: EdgeInsets.only(bottom: BottomPadding.of(context)),
+              child: const EmptyState(
+                iconData: PhosphorIconsFill.heart,
+                title: 'No favorites yet',
+                message: 'Save wallpapers you love and they’ll appear here.',
+              ),
             ),
             onOpen: onOpenWallpaper,
           );

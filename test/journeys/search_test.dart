@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:vanne/app/router/app_route.dart';
@@ -156,6 +157,24 @@ void main() {
     );
   });
 
+  appTest('a newly committed search shows loading, not the empty state', (
+    tester,
+    app,
+  ) async {
+    await _openSearch(tester, app);
+    final card = find.byKey(const ValueKey('search-color-black'));
+
+    await tester.tapAt(tester.getRect(card).center);
+    await tester.pump();
+
+    expect(find.byType(M3ELoadingIndicator), findsOneWidget);
+    expect(find.text('No wallpapers found'), findsNothing);
+
+    await pumpFrames(tester, 10, const Duration(milliseconds: 50));
+    await pumpUntil(tester, _tile('alpha'), reason: 'color results');
+    expect(app.network.searches.last.color, '000000');
+  });
+
   appTest('a saved tag collection composes with the typed query and toggles', (
     tester,
     app,
@@ -183,10 +202,7 @@ void main() {
     expect(app.network.searches.last.query, 'city');
   });
 
-  appTest('a far filter card stays in view once selected', (
-    tester,
-    app,
-  ) async {
+  appTest('a far filter card stays in view once selected', (tester, app) async {
     await app.launch(tester);
     await pumpUntil(
       tester,
@@ -316,8 +332,6 @@ void main() {
     expect(haptics, isEmpty);
   });
 
-
-
   appTest('a legacy saved search is preserved but never offered as a tag', (
     tester,
     app,
@@ -396,7 +410,9 @@ void main() {
       CollectionOrigin.unknown,
     );
     expect(
-      app.collections.entries.value.firstWhere((entry) => entry.id == tagId).origin,
+      app.collections.entries.value
+          .firstWhere((entry) => entry.id == tagId)
+          .origin,
       CollectionOrigin.tag,
       reason: 'origin is persisted, not derived from the row shape',
     );
@@ -487,8 +503,7 @@ void main() {
     await pumpUntil(tester, _tile('alpha'), reason: 'retried results');
   });
 
-
-  appTest('filters live behind a floating trigger, not a chip row', (
+  appTest('filters live behind the strip button, not a chip row', (
     tester,
     app,
   ) async {
@@ -499,10 +514,10 @@ void main() {
     expect(
       find.text('Newest'),
       findsNothing,
-      reason: 'the header no longer carries a filter chip',
+      reason: 'the header no longer carries a sort chip',
     );
-    final trigger = find.byKey(const ValueKey('feed-filter-trigger-search'));
-    expect(trigger, findsOneWidget, reason: 'search offers a filter FAB');
+    final trigger = find.bySemanticsLabel('Sort and filter');
+    expect(trigger, findsOneWidget, reason: 'search offers a filter strip');
 
     final before = app.network.searches.length;
     await app.tap(tester, trigger);
@@ -520,7 +535,7 @@ void main() {
     expect(applied.sorting, 'views');
   });
 
-  appTest('the filter trigger never covers the end of the results', (
+  appTest('the filter strip sits above, not over, the results', (
     tester,
     app,
   ) async {
@@ -538,16 +553,21 @@ void main() {
     await _submit(tester, app, 'nature');
     await pumpUntil(tester, _tile('alpha'), reason: 'search results');
 
+    // The strip flows in the scroll content directly above the grid; it
+    // never overlays the results the way the old floating trigger could.
+    expect(
+      tester.getRect(find.bySemanticsLabel('Sort and filter')).bottom,
+      lessThanOrEqualTo(tester.getRect(_tile('alpha')).top),
+      reason: 'strip rests above the first tile',
+    );
+
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -1200));
     await pumpFrames(tester, 10, const Duration(milliseconds: 100));
 
-    final last = _tile('theta');
-    expect(last, findsOneWidget, reason: 'last result reachable by scrolling');
-    final trigger = find.byKey(const ValueKey('feed-filter-trigger-search'));
     expect(
-      tester.getRect(last).bottom,
-      lessThanOrEqualTo(tester.getRect(trigger).top),
-      reason: 'the last tile can rest clear of the floating trigger',
+      _tile('theta'),
+      findsOneWidget,
+      reason: 'last result reachable by scrolling',
     );
   });
 
@@ -596,10 +616,7 @@ void main() {
       findsOneWidget,
       reason: 'accessibility uses the same displayed title',
     );
-    expect(
-      find.text('#0000ff'),
-      findsNothing,
-    );
+    expect(find.text('#0000ff'), findsNothing);
     expect(
       tester.getRect(card).left,
       lessThan(

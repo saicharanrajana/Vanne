@@ -50,7 +50,9 @@ final class CollectionsController {
     return List<CollectionEntry>.unmodifiable(ordered);
   });
 
-  late final ids = computed(() => _entries.value.keys.toSet());
+  late final ids = computed(
+    () => Set<String>.unmodifiable(_entries.value.keys),
+  );
 
   /// The collection with [id], or `null` when it is gone.
   CollectionEntry? entryById(String id) => _entries.value[id];
@@ -345,8 +347,10 @@ final class CollectionsController {
       stored: order,
       entries: map.values,
     );
-    _entries.value = Map<String, CollectionEntry>.unmodifiable(map);
-    _order.value = List<String>.unmodifiable(resolved);
+    batch(() {
+      _entries.value = Map<String, CollectionEntry>.unmodifiable(map);
+      _order.value = List<String>.unmodifiable(resolved);
+    });
   }
 
   static bool _sameOrder(List<String>? a, List<String> b) {

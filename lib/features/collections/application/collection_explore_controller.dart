@@ -29,7 +29,9 @@ final class CollectionExploreController extends FeedController {
   // Settings. Currently session-only (signal local, not persisted). If a
   // global toggle is added it should apply to all locations (Discover,
   // Search, Collections/Filtered).
-  late final filter = signal(entry.filter);
+  late final _filter = signal(entry.filter);
+
+  late final ReadonlySignal<FeedFilter> filter = _filter.readonly();
 
   CollectionExploreController(
     this.entry,
@@ -80,8 +82,8 @@ final class CollectionExploreController extends FeedController {
   }
 
   Future<void> applyFilter(FeedFilter newFilter) async {
-    if (newFilter == filter.value) return;
-    filter.value = newFilter;
+    if (newFilter == _filter.value) return;
+    _filter.value = newFilter;
     // TODO(settings-persist-filter): branch on settings toggle to persist
     // to CollectionEntry/repo if enabled.
     await reload();
@@ -91,7 +93,7 @@ final class CollectionExploreController extends FeedController {
   SearchRequestSpec buildSpec() => SearchRequestSpec(
     query: entry.query,
     categories: entry.kinds,
-    filter: filter.value,
+    filter: _filter.value,
     colors: {
       for (final hex in entry.colors)
         if (wallhavenColorForHex(hex) case final WallhavenColor c) c,
@@ -101,7 +103,7 @@ final class CollectionExploreController extends FeedController {
   @override
   void dispose() {
     _disposed = true;
-    filter.dispose();
+    _filter.dispose();
     super.dispose();
   }
 }

@@ -12,11 +12,10 @@ import 'wallpaper_repository.dart';
 /// while [paginationError] preserves already-loaded pages and offers a
 /// retry affordance at the end of the grid.
 ///
-/// Items are deduplicated by wallpaper ID and exposed as a [List] for the
-/// UI in the order the server sent them. The set is in-memory only and not
-/// persisted.
+/// Items are deduplicated by wallpaper ID and exposed as an immutable [List]
+/// in the order the server sent them.
 final class FeedState {
-  final Set<Wallpaper> items;
+  final List<Wallpaper> items;
 
   /// True while page 1 is loading (skeleton state).
   final bool loadingFirst;
@@ -33,17 +32,16 @@ final class FeedState {
   /// Whether another page may exist.
   final bool hasMore;
 
-  const FeedState({
-    this.items = const {},
+  FeedState({
+    Iterable<Wallpaper> items = const [],
     this.loadingFirst = false,
     this.loadingMore = false,
     this.error,
     this.paginationError,
     this.hasMore = true,
-  });
+  }) : items = List<Wallpaper>.unmodifiable(items);
 
-  const FeedState.initialLoading()
-    : this(items: const {}, loadingFirst: true);
+  FeedState.initialLoading() : this(loadingFirst: true);
 
   FeedState copyWith({bool? loadingMore, String? paginationError}) => FeedState(
     items: items,
@@ -74,7 +72,10 @@ abstract class FeedController {
   final WallpaperRepository _repository;
 
   /// Current reactive state.
-  final state = signal(const FeedState());
+  final _state = signal(FeedState());
+
+  /// Current reactive state, exposed without direct write access.
+  late final ReadonlySignal<FeedState> state = _state.readonly();
 
   /// Server seed carried across pages of a random-sorted feed.
   String? _seed;
@@ -128,14 +129,14 @@ abstract class FeedController {
     if (_disposed) return;
     _disposed = true;
     _policyWatch();
-    state.dispose();
+    _state.dispose();
   }
 
   /// Starts (or restarts) the feed from page 1.
   Future<void> reload() async {
     if (_disposed) return;
     final generation = _beginGeneration();
-    state.set(const FeedState.initialLoading());
+    _state.set(FeedState.initialLoading());
     await _loadPage(append: false, generation: generation);
   }
 
@@ -154,7 +155,7 @@ abstract class FeedController {
   void reset() {
     if (_disposed) return;
     _beginGeneration();
-    state.set(const FeedState(hasMore: false));
+    _state.set(FeedState(hasMore: false));
   }
 
   /// Invalidates in-flight work (first load or pagination), rewinds pagination
@@ -186,7 +187,7 @@ abstract class FeedController {
     bool isCurrent() => !_disposed && generation == _generation;
 
     if (append) {
-      state.set(state.peek().copyWith(loadingMore: true));
+      _state.set(_state.peek().copyWith(loadingMore: true));
     }
 
     try {
@@ -208,18 +209,15 @@ abstract class FeedController {
       // wallpaper with updated metadata would slip through as a second tile
       // with a duplicate grid key and Hero tag. Insertion order is kept so
       // existing tiles never reshuffle.
-      final seen = <String>{for (final item in state.value.items) item.id};
-      final merged = <Wallpaper>[
-        if (append) ...state.value.items,
-      ];
+      final seen = <String>{for (final item in _state.value.items) item.id};
+      final merged = <Wallpaper>[if (append) ..._state.value.items];
       for (final item in outcome.page.items) {
         if (seen.add(item.id)) merged.add(item);
       }
 
-      state.set(
+      _state.set(
         FeedState(
-          // LinkedHashSet keeps the order above; IDs are already unique.
-          items: merged.toSet(),
+          items: merged,
           hasMore:
               outcome.page.hasNextPage &&
               outcome.page.currentPage < outcome.page.lastPage,
@@ -259,14 +257,11 @@ abstract class FeedController {
     if (!isCurrent()) return; // superseded — do not surface stale errors
     if (append) {
       // Keep everything already on screen; surface a retry footer.
-      state.set(
-        state.peek().copyWith(
-          loadingMore: false,
-          paginationError: message,
-        ),
+      _state.set(
+        _state.peek().copyWith(loadingMore: false, paginationError: message),
       );
     } else {
-      state.set(FeedState(error: message));
+      _state.set(FeedState(error: message));
     }
   }
 }

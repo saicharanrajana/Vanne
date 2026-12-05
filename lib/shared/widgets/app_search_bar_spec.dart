@@ -69,9 +69,11 @@ abstract final class AppSearchBarSpec {
     TextEditingController? controller,
     FocusNode? focusNode,
     ValueChanged<String>? onSubmitted,
+    WidgetStateProperty<Color?>? backgroundColor,
   }) => M3ESearchBar(
     controller: controller,
     focusNode: focusNode,
+    backgroundColor: backgroundColor,
     hintText: hintText,
     expandRestPadding: restingExpandPadding,
     padding: padding,

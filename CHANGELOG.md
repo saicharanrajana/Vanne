@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.4.0](https://github.com/saicharanrajana/Vanne/compare/v0.3.0...v0.4.0) (2026-12-05)
+
+
+### Features
+
+* **favorites:** add subtle toggle surface ([af37add](https://github.com/saicharanrajana/Vanne/commit/af37addf665d55fd00f80511d8427414e7e5f61a))
+* **feed:** add inline filter strip ([275682e](https://github.com/saicharanrajana/Vanne/commit/275682e73fc0eb17eacca10a461ada22765ad4cb))
+* **navigation:** open search from shell FAB ([1117a57](https://github.com/saicharanrajana/Vanne/commit/1117a575700918ade5308d2d740a5cd88900fca8))
+* **navigation:** refine Discover filter toolbar ([3fdacbb](https://github.com/saicharanrajana/Vanne/commit/3fdacbb440e0dd74a9dfd6eeb264ab2d16641913))
+* **navigation:** vibrant shell toolbar ([defb6cd](https://github.com/saicharanrajana/Vanne/commit/defb6cd3d54b15b6e5a70177e74a70f6408c06ba))
+* **search:** anchor search bar at bottom ([859e8bd](https://github.com/saicharanrajana/Vanne/commit/859e8bdcfd4ca8babfead717a163557c116b1784))
+* **settings:** refresh settings controls ([5323c53](https://github.com/saicharanrajana/Vanne/commit/5323c532483d2ff4a6432b669a01a46dafe64548))
+* **settings:** refresh settings layout ([fa4e5c1](https://github.com/saicharanrajana/Vanne/commit/fa4e5c1ba3516143342475e6e9019a1a43be4ebf))
+* **ui:** polish app controls ([5950fb7](https://github.com/saicharanrajana/Vanne/commit/5950fb7509bc70765925b6fe4763b962e9619c0f))
+* **ui:** refresh shell, feeds and detail screens ([fa47b9f](https://github.com/saicharanrajana/Vanne/commit/fa47b9fcb246cf8e4ae08fc5804e6b277192a7a6))
+* **ui:** show confirmations as toasts ([5503cb3](https://github.com/saicharanrajana/Vanne/commit/5503cb36cd5d975ab62bf13afba32609cbe066e8))
+* **wallpaper:** add relative upload age ([01968bf](https://github.com/saicharanrajana/Vanne/commit/01968bf185bf1536d9366454bbb89abc40346a30))
+* **wallpaper:** refine action group ([845512e](https://github.com/saicharanrajana/Vanne/commit/845512e5e21b535be9465889664f27acaf006a77))
+* **wallpaper:** refine set actions ([9eef2f0](https://github.com/saicharanrajana/Vanne/commit/9eef2f04b7930c87ea6fd11a06cf93b9502aa4b9))
+* **wallpaper:** refresh detail screen ([f77dbb1](https://github.com/saicharanrajana/Vanne/commit/f77dbb1b5c09c594afde7f9219682c592a33ede6))
+
+
+### Bug Fixes
+
+* **collections:** preserve reliable card reordering ([98b605d](https://github.com/saicharanrajana/Vanne/commit/98b605da99510b488df59b3611f4c0b067bde030))
+* **downloads:** handle scratch setup failures ([8625fee](https://github.com/saicharanrajana/Vanne/commit/8625fee1a250df16cb2d1d05b0358e79eec2ae09))
+* **favorites:** center the empty state ([ac3d475](https://github.com/saicharanrajana/Vanne/commit/ac3d47503f06d34cc3df409f46c46df33e7b48a9))
+* **search:** improve loading and filter feedback ([c6e0f1a](https://github.com/saicharanrajana/Vanne/commit/c6e0f1a21e5303bae0de7c455b3decb946f29ecc))
+* **settings:** persist before publishing choices ([5620917](https://github.com/saicharanrajana/Vanne/commit/56209179fb72e8bbc5067feb26b6ab4e249af316))
+* **ui:** include type in snack dedupe ([678a75d](https://github.com/saicharanrajana/Vanne/commit/678a75de958732199022306463cd3e6cf5a55eb7))
+* **ui:** keep filter action in bounds ([44ba47e](https://github.com/saicharanrajana/Vanne/commit/44ba47edb76e9fd0f01979eea551dc20c609f577))
+* **wallpaper:** reveal tile on hero return ([ff13669](https://github.com/saicharanrajana/Vanne/commit/ff136696e93828a17c73f9731f7d0bcfd8e22018))
+
 ## [0.3.0](https://github.com/saicharanrajana/Vanne/compare/v0.2.0...v0.3.0) (2026-11-18)
 
 

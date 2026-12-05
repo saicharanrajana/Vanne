@@ -1,7 +1,7 @@
 name: vanne
 description: "An open-source Android wallpaper application backed by the Wallhaven API."
 publish_to: 'none'
-version: 0.3.0+4
+version: 0.4.0+5
 
 workspace:
   - packages/wallhaven_client

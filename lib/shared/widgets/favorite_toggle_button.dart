@@ -16,18 +16,21 @@ enum FavoriteToggleSurface {
 
   /// On a normal app surface (sheet, card, list row).
   ///
-  /// Leaves both foreground and container to [M3EIconButton]'s own selected
-  /// role pair, so the icon never fights the container it sits on.
+  /// Uses a tonal container with its matching foreground; the heart glyph and
+  /// toggle semantics communicate selection.
   surface,
 
   /// Floating over the wallpaper detail page using its derived color scheme.
   wallpaper,
+
+  /// A compact, outlined toggle on a sheet or card surface.
+  subtle,
 }
 
 /// Shared favorite toggle with M3E press motion and a selected glyph pop.
 ///
 /// Selection is conveyed by the glyph (outline versus filled heart) plus the
-/// button's `selected` semantics, so it is not encoded in colour alone.
+/// button's toggle semantics. The outer shape stays stable while it toggles.
 final class FavoriteToggleButton extends StatelessWidget {
   final bool selected;
   final VoidCallback? onPressed;
@@ -35,8 +38,7 @@ final class FavoriteToggleButton extends StatelessWidget {
   final Size? visualSize;
 
   /// Explicit glyph size; `null` inherits the size the component resolves for
-  /// [size], which is what feed tiles want. Detail passes a larger value to
-  /// make the control read as a primary action.
+  /// [size], which is what feed tiles want.
   final double? iconSize;
   final FavoriteToggleSurface surface;
 
@@ -54,11 +56,13 @@ final class FavoriteToggleButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final overImage = surface == FavoriteToggleSurface.image;
     final onWallpaper = surface == FavoriteToggleSurface.wallpaper;
+    final isSubtle = surface == FavoriteToggleSurface.subtle;
     final scheme = Theme.of(context).colorScheme;
     final outlineColor = switch (surface) {
       FavoriteToggleSurface.image => Colors.white,
       FavoriteToggleSurface.surface => scheme.onSecondaryContainer,
       FavoriteToggleSurface.wallpaper => scheme.onPrimaryContainer,
+      FavoriteToggleSurface.subtle => scheme.onSurfaceVariant,
     };
     final decoration = switch (surface) {
       FavoriteToggleSurface.image => imageOverlayIconButtonDecoration,
@@ -70,36 +74,51 @@ final class FavoriteToggleButton extends StatelessWidget {
           BorderSide(color: scheme.onPrimaryContainer.withValues(alpha: 0.14)),
         ),
       ),
-    };
-    return M3EIconButton(
-      isSelected: selected,
-      onPressed: onPressed,
-      tooltip: selected ? 'Remove from favorites' : 'Save to favorites',
-      semanticLabel: selected ? 'Remove from favorites' : 'Save to favorites',
-      variant: overImage || onWallpaper
-          ? M3EIconButtonVariant.standard
-          : M3EIconButtonVariant.tonal,
-      decoration: decoration,
-      size: size,
-      visualSize: visualSize,
-      haptic: M3EHapticFeedback.light,
-      icon: Icon(
-        PhosphorIconsBold.heart,
-        key: const ValueKey('favorite-outline'),
-        size: iconSize,
-        color: outlineColor,
+      FavoriteToggleSurface.subtle => M3EIconButtonDecoration(
+        backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+        side: WidgetStatePropertyAll(BorderSide(color: scheme.outlineVariant)),
       ),
-      selectedIcon: TweenAnimationBuilder<double>(
-        key: const ValueKey('favorite-filled'),
-        tween: Tween(begin: 0.65, end: 1),
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutBack,
-        builder: (context, scale, child) =>
-            Transform.scale(scale: scale, child: child),
-        child: Icon(
-          PhosphorIconsFill.heart,
-          size: iconSize,
-          color: outlineColor,
+    };
+    final label = selected ? 'Remove from favorites' : 'Save to favorites';
+    return Semantics(
+      button: true,
+      toggled: selected,
+      label: label,
+      onTap: onPressed,
+      child: ExcludeSemantics(
+        child: M3EIconButton(
+          onPressed: onPressed,
+          tooltip: label,
+          variant: overImage || onWallpaper
+              ? M3EIconButtonVariant.standard
+              : isSubtle
+              ? M3EIconButtonVariant.outlined
+              : M3EIconButtonVariant.tonal,
+          shape: M3EIconButtonShapeVariant.round,
+          decoration: decoration,
+          size: size,
+          visualSize: visualSize,
+          haptic: M3EHapticFeedback.light,
+          icon: selected
+              ? TweenAnimationBuilder<double>(
+                  key: const ValueKey('favorite-filled'),
+                  tween: Tween(begin: 0.65, end: 1),
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutBack,
+                  builder: (context, scale, child) =>
+                      Transform.scale(scale: scale, child: child),
+                  child: Icon(
+                    PhosphorIconsFill.heart,
+                    size: iconSize,
+                    color: isSubtle ? Colors.red : outlineColor,
+                  ),
+                )
+              : Icon(
+                  PhosphorIconsBold.heart,
+                  key: const ValueKey('favorite-outline'),
+                  size: iconSize,
+                  color: outlineColor,
+                ),
         ),
       ),
     );

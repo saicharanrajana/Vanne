@@ -218,7 +218,7 @@ void main() {
           )
           .first,
     );
-    expect(fabScale.transform.getMaxScaleOnAxis(), closeTo(72 / 56, 0.001));
+    expect(fabScale.transform.getMaxScaleOnAxis(), closeTo(64 / 56, 0.001));
     expect(
       find.text('Newest'),
       findsNothing,

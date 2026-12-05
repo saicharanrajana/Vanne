@@ -23,7 +23,8 @@ const double _iconExtent = 24;
 
 /// Gap between the glyph and the label of the selected destination.
 const double _labelGap = 8;
-const double _filterFabDiameter = 72;
+const double _filterFabDiameter = 64;
+const M3EToolbarColorStyle _toolbarColorStyle = M3EToolbarColorStyle.vibrant;
 
 /// Padding M3E's floating bar keeps inside its pill, either side of the
 /// content: its own floating padding plus the icon target's optical overhang
@@ -139,7 +140,7 @@ final class ShellNavigationToolbar extends StatelessWidget {
         safeArea: true,
         screenOffset: screenOffset,
         alignment: Alignment.bottomCenter,
-        colorStyle: M3EToolbarColorStyle.standard,
+        colorStyle: _toolbarColorStyle,
         elevation: AppSpacing.md,
         expanded: true,
         semanticLabel: 'Main navigation',
@@ -155,6 +156,7 @@ final class ShellNavigationToolbar extends StatelessWidget {
         // The slot's surface animates in and out; the slot itself never moves.
         floatingActionButton: _FilterFabSurface(
           key: const ValueKey('shell-filter-fab'),
+          colorStyle: _toolbarColorStyle,
           onPressed: showFilter ? filter : null,
         ),
         actions: [
@@ -201,14 +203,9 @@ final class _ToolbarHorizontalCentering extends StatelessWidget {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final reduceMotion = prefersReducedMotion(context);
     final halfSlot = ShellNavigationToolbar.fabSlotExtent / 2;
-    // Include the edge clearance after translating/scaling the adjacent FAB;
-    // M3E's positioning offset alone does not constrain that painted surface.
-    final shownOverhang =
-        halfSlot +
-        M3EToolbarTokens.floatingContentPadding +
-        1 +
-        ShellNavigationToolbar.screenOffset;
-    final logicalOffset = filterVisible ? halfSlot - shownOverhang : halfSlot;
+    // M3E centers the combined pill/FAB slot. Keep the visible state on that
+    // centerline; only compensate the permanently reserved slot when hidden.
+    final logicalOffset = filterVisible ? 0.0 : halfSlot;
     final width = MediaQuery.sizeOf(context).width;
 
     return AnimatedSlide(
@@ -252,7 +249,13 @@ final class _FilterFabGlyph extends StatelessWidget {
 /// the bar — or the selection pill beside it — shifting. While it is away the
 /// slot is inert: no hit testing, no semantics, nothing painted.
 final class _FilterFabSurface extends StatelessWidget {
-  const _FilterFabSurface({required this.onPressed, super.key});
+  const _FilterFabSurface({
+    required this.colorStyle,
+    required this.onPressed,
+    super.key,
+  });
+
+  final M3EToolbarColorStyle colorStyle;
 
   /// The filter action, or null while the active destination has none.
   final VoidCallback? onPressed;
@@ -275,24 +278,17 @@ final class _FilterFabSurface extends StatelessWidget {
             scale: shown ? 1 : 0.72,
             duration: duration,
             curve: AppMotion.tabTransitionCurve,
-            child: Transform.translate(
-              // The 72dp circle grows 8dp into the toolbar's 8dp slot gap on
-              // this side; move it outward by that amount to retain a visible
-              // gap between the pill and the FAB.
-              offset: Offset(
-                Directionality.of(context) == TextDirection.rtl ? -8 : 8,
-                0,
-              ),
-              child: Transform.scale(
-                scale: _filterFabDiameter / M3EToolbarTokens.fabBaseline,
-                child: ClipOval(
-                  child: M3EFab(
-                    icon: const _FilterFabGlyph(),
-                    cornerRadius: M3EToolbarTokens.fabBaseline / 2,
-                    color: M3EFabColor.secondary,
-                    elevation: AppSpacing.md,
-                    onPressed: onPressed,
-                  ),
+            child: Transform.scale(
+              scale: _filterFabDiameter / M3EToolbarTokens.fabBaseline,
+              child: ClipOval(
+                child: M3EFab(
+                  icon: const _FilterFabGlyph(),
+                  cornerRadius: M3EToolbarTokens.fabBaseline / 2,
+                  color: colorStyle == M3EToolbarColorStyle.vibrant
+                      ? M3EFabColor.tertiary
+                      : M3EFabColor.secondary,
+                  elevation: AppSpacing.md,
+                  onPressed: onPressed,
                 ),
               ),
             ),
@@ -487,7 +483,7 @@ final class _DestinationBarState extends State<_DestinationBar>
                       child: DecoratedBox(
                         key: const ValueKey('nav-selection-pill'),
                         decoration: BoxDecoration(
-                          color: scheme.secondaryContainer,
+                          color: scheme.surfaceContainer,
                           borderRadius: BorderRadius.circular(
                             ShellNavigationToolbar.contentExtent / 2,
                           ),
@@ -508,7 +504,7 @@ final class _DestinationBarState extends State<_DestinationBar>
                           activation: activations[index],
                           showLabel: labelFits[index],
                           idleColor: scheme.onSurfaceVariant,
-                          selectedColor: scheme.onSecondaryContainer,
+                          selectedColor: scheme.onSurface,
                           textStyle: textStyle,
                           onTap: () => widget.onDestinationSelected(index),
                         ),

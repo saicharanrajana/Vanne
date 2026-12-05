@@ -32,9 +32,13 @@ class WallpaperRepository {
   /// mix the two in later pages. [FeedController] watches this signal and
   /// restarts the feed; it is deliberately a counter rather than a boolean so
   /// consecutive changes are never coalesced away.
-  final policyRevision = signal(0);
+  final _policyRevision = signal(0);
 
-  void _bumpPolicy() => policyRevision.value++;
+  /// Readonly view of the content-policy counter. Consumers may watch it but
+  /// only this repository decides when the policy actually changed.
+  ReadonlySignal<int> get policyRevision => _policyRevision;
+
+  void _bumpPolicy() => _policyRevision.value++;
 
   /// Whether an API key is currently active.
   bool get isAuthenticated => client.apiKeyManager.isAuthenticated;

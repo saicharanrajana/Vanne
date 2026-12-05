@@ -1,4 +1,3 @@
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:signals/signals_flutter.dart';
@@ -8,6 +7,7 @@ import '../../../app/dependencies.dart';
 import '../../../app/router/shell_filter_action.dart';
 import '../../../app/router/tab_scroll_coordinator.dart';
 import '../../../shared/widgets/app_search_bar_spec.dart';
+import '../../../shared/widgets/feed_filter_strip.dart';
 import '../../../shared/widgets/wallpaper_grid.dart';
 import '../../favorites/application/favorites_controller.dart';
 import '../application/discover_controller.dart';
@@ -52,20 +52,15 @@ final class _DiscoverScreenState extends State<DiscoverScreen> {
     // appears on the next one instead.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      binding.value = _openFilters;
+      binding.value = _keepToolbarFab;
     });
   }
 
-  /// Opens the same sheet the old header chip did. The action lives in the
-  /// shell toolbar, so it takes no space in the feed's header.
-  void _openFilters() {
-    M3EHaptics.trigger(M3EHapticFeedback.light);
-    showDiscoverFilterSheet(context, controller: controller);
-  }
+  void _keepToolbarFab() {}
 
   void _unbindShellFilter() {
     final binding = _shellFilterBinding;
-    if (binding != null && binding.value == _openFilters) {
+    if (binding != null && binding.value == _keepToolbarFab) {
       binding.value = null;
     }
   }
@@ -100,12 +95,12 @@ final class _DiscoverScreenState extends State<DiscoverScreen> {
       // Heading, search bar, and their gaps. The filter trigger used to add a
       // chip row here (8dp gap + 4dp pad + 32dp chip); it now lives in the
       // shell toolbar.
-      expandedHeight: 144,
+      expandedHeight: 136,
       flexibleSpace: FlexibleSpaceBar(
         background: SafeArea(
           bottom: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
@@ -176,7 +171,16 @@ final class _DiscoverScreenState extends State<DiscoverScreen> {
             },
             child: CustomScrollView(
               controller: locator<TabScrollCoordinator>().discover,
-              slivers: [headerSliver, ...grid.buildSlivers(context)],
+              slivers: [
+                headerSliver,
+                FeedFilterStrip(
+                  filter: controller.filter.value,
+                  onChanged: controller.applyFilter,
+                  onOpenFilters: () =>
+                      showDiscoverFilterSheet(context, controller: controller),
+                ),
+                ...grid.buildSlivers(context),
+              ],
             ),
           );
         },

@@ -11,7 +11,7 @@ import 'package:wallhaven_client/wallhaven_client.dart';
 import '../../../app/dependencies.dart';
 import '../../../core/collections/collection_entry.dart';
 import '../../../shared/widgets/app_search_bar_spec.dart';
-import '../../../shared/widgets/feed_filter_fab.dart';
+import '../../../shared/widgets/feed_filter_strip.dart';
 import '../../../shared/widgets/feed_filter_sheet.dart';
 import '../../../shared/widgets/horizontal_edge_fade.dart';
 import '../../../shared/widgets/wallpaper_grid.dart';
@@ -39,7 +39,7 @@ abstract final class _HeaderMetrics {
   static const double sectionGap = 20;
 
   /// Bottom gutter of the header.
-  static const double bottomGutter = 12;
+  static const double bottomGutter = 0;
 }
 
 /// Dedicated search destination: search field + expressive filter carousels
@@ -288,13 +288,7 @@ final class _SearchScreenState extends State<SearchScreen> {
       favoriteIds: favorites.favoriteIds,
       onToggleFavorite: favorites.toggle,
       heroScope: 'search-',
-      // Room for the floating filter trigger at the end of the list.
-      padding: const EdgeInsets.fromLTRB(
-        16,
-        4,
-        16,
-        24 + FeedFilterFab.scrollClearance,
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       emptyState: state.loadingFirst || controller.isDebouncing
           ? const Center(
               child: SizedBox.square(
@@ -338,14 +332,6 @@ final class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      floatingActionButton: SignalBuilder(
-        builder: (context) => controller.hasCommittedInput.value
-            ? FeedFilterFab(
-                triggerKey: const ValueKey('feed-filter-trigger-search'),
-                onPressed: _openFilters,
-              )
-            : const SizedBox.shrink(),
-      ),
       body: SafeArea(
         bottom: false,
         child: SignalBuilder(
@@ -380,8 +366,15 @@ final class _SearchScreenState extends State<SearchScreen> {
                   ),
                   if (grid == null)
                     _pristineSliver(context)
-                  else
+                  else ...[
+                    if (controller.state.value.items.isNotEmpty)
+                      FeedFilterStrip(
+                        filter: controller.filter.value,
+                        onChanged: controller.applyFilter,
+                        onOpenFilters: _openFilters,
+                      ),
                     ...grid.buildSlivers(context),
+                  ],
                 ],
               ),
             );

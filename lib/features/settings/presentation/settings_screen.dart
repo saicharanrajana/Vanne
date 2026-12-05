@@ -1,10 +1,9 @@
-import '../../../core/services/image_cache_service.dart';
-
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
 
+import 'cache_tile.dart';
 import '../../../app/dependencies.dart';
 import '../../../app/router/tab_scroll_coordinator.dart';
 import '../../../app/theme/app_spacing.dart';
@@ -17,7 +16,27 @@ import '../../../shared/widgets/bottom_padding.dart';
 import '../application/settings_controller.dart';
 import '../../../core/storage/settings_store.dart';
 
-import 'package:intl/intl.dart';
+/// Persists a settings mutation and reports a storage failure consistently.
+///
+/// The controller keeps the previous choice when the write fails, so the
+/// visible toggle snaps back and the snack explains why.
+Future<void> _persistSetting(
+  BuildContext context,
+  Future<bool> Function() write,
+) async {
+  bool saved;
+  try {
+    saved = await write();
+  } catch (_) {
+    saved = false;
+  }
+  if (saved || !context.mounted) return;
+  AppSnack.show(
+    context,
+    'Couldn’t save settings. Try again.',
+    type: AppSnackType.error,
+  );
+}
 
 /// Grouped, expressive settings screen. Every toggle mutates a
 /// [SettingsController] signal which persists immediately.
@@ -86,7 +105,10 @@ final class SettingsScreen extends StatelessWidget {
                         title: 'Dynamic colors',
                         subtitle: 'Use wallpaper colors',
                         value: settings.dynamicColor.value,
-                        onChanged: settings.setDynamicColor,
+                        onChanged: (value) => _persistSetting(
+                          context,
+                          () => settings.setDynamicColor(value),
+                        ),
                       ),
                     ),
                     SignalBuilder(
@@ -95,7 +117,10 @@ final class SettingsScreen extends StatelessWidget {
                         title: 'Pure Black',
                         subtitle: 'True black in dark mode.',
                         value: settings.pitchBlack.value,
-                        onChanged: settings.setPitchBlack,
+                        onChanged: (value) => _persistSetting(
+                          context,
+                          () => settings.setPitchBlack(value),
+                        ),
                       ),
                     ),
                     _ThemeModeSelector(settings: settings),
@@ -115,7 +140,12 @@ final class SettingsScreen extends StatelessWidget {
                               ? '18+ content, purity-filtered'
                               : 'API key required',
                           value: hasKey && settings.nsfwEnabled.value,
-                          onChanged: hasKey ? settings.setNsfwEnabled : null,
+                          onChanged: hasKey
+                              ? (value) => _persistSetting(
+                                  context,
+                                  () => settings.setNsfwEnabled(value),
+                                )
+                              : null,
                           onTapOverride: hasKey ? null : onOpenApiKey,
                         );
                       },
@@ -149,7 +179,7 @@ final class SettingsScreen extends StatelessWidget {
                 const _SectionDivider(),
                 _Section(
                   title: 'Storage',
-                  children: [const _DownloadsTile(), _CacheTile()],
+                  children: [const _DownloadsTile(), const CacheTile()],
                 ),
               ],
             ),
@@ -337,7 +367,9 @@ Future<void> _chooseThemeMode(
       ),
     ),
   );
-  if (mode != null) settings.setThemeMode(mode);
+  if (mode != null && context.mounted) {
+    await _persistSetting(context, () => settings.setThemeMode(mode));
+  }
 }
 
 final class _ActionTile extends StatelessWidget {
@@ -572,17 +604,6 @@ final class _DownloadFolderDialog extends StatelessWidget {
   }
 }
 
-/// Image cache tile: shows accumulated disk cache size and clears on tap.
-///
-/// Implementation:
-/// - Size via [ImageCacheService.getCachedSizeBytes] which sums
-///   `libCachedImageData` (flutter_cache_manager) + legacy
-///   `cacheImageFolderName` (extended_image, orphaned) on IO; on web 0.
-/// - Subheading displays formatted MB (`X.X MB`) and is live — re-queried
-///   on init and after clear.
-/// - Tap clears both disk (`DefaultCacheManager.emptyCache`) and memory
-///   (`PaintingBinding.imageCache`) caches, plus legacy dir, then re-queries
-///   size and shows a `SnackBar`.
 int _iconColorIndex(String title) => switch (title) {
   'Dynamic colors' || 'Theme mode' || 'API key' => 0,
   'Pure Black' || 'Blocked tags' || 'Downloads' => 1,
@@ -611,104 +632,6 @@ final class _ColorfulLeadingIcon extends StatelessWidget {
       decoration: BoxDecoration(color: background, shape: BoxShape.circle),
       alignment: Alignment.center,
       child: Icon(icon, color: foreground, size: 20),
-    );
-  }
-}
-
-final class _CacheTile extends StatefulWidget {
-  const _CacheTile();
-
-  @override
-  State<_CacheTile> createState() => _CacheTileState();
-}
-
-final class _CacheTileState extends State<_CacheTile> {
-  int? _bytes;
-  bool _busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _refresh();
-  }
-
-  Future<void> _refresh() async {
-    try {
-      final b = await ImageCacheService.getCachedSizeBytes();
-      if (!mounted) return;
-      setState(() => _bytes = b);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _bytes = 0);
-    }
-  }
-
-  String _format(int? bytes, String locale) {
-    if (bytes == null) return 'Calculating…';
-    if (bytes == 0) return '0 MB • Tap to clear';
-    final mb = bytes / (1024 * 1024);
-    if (mb < 0.1) {
-      final kb = NumberFormat.decimalPatternDigits(
-        locale: locale,
-        decimalDigits: 1,
-      ).format(bytes / 1024);
-      return '$kb KB • Tap to clear';
-    }
-    final mbText = NumberFormat.decimalPatternDigits(
-      locale: locale,
-      decimalDigits: 1,
-    ).format(mb);
-    return '$mbText MB • Tap to clear';
-  }
-
-  Future<void> _clear() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      final ok = await ImageCacheService.clearCache();
-      await _refresh();
-      if (!mounted) return;
-      if (ok) {
-        AppToast.show('Image cache cleared');
-      } else {
-        AppSnack.show(
-          context,
-          'Failed to clear cache',
-          type: AppSnackType.error,
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      AppSnack.show(
-        context,
-        'Failed to clear cache: $e',
-        type: AppSnackType.error,
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    return M3EListItem(
-      headline: 'Clear image cache',
-      supportingText: _format(_bytes, locale),
-      variant: M3ECardVariant.filled,
-      leading: const _ColorfulLeadingIcon(
-        icon: PhosphorIconsFill.eraser,
-        colorIndex: 2,
-      ),
-      trailing: _busy
-          ? M3ELoadingIndicator(
-              size: 24,
-              color: scheme.primary,
-              semanticLabel: 'Clearing cache',
-            )
-          : null,
-      onTap: _busy ? null : _clear,
     );
   }
 }

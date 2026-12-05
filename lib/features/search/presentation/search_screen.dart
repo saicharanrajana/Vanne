@@ -81,10 +81,10 @@ final class _SearchScreenState extends State<SearchScreen> {
       untracked(() => controller.pruneMissingCollections(savedIds));
     });
     _textEditing.addListener(() {
-      controller.queryText.set(_textEditing.text);
+      controller.setQueryText(_textEditing.text);
     });
     if (widget.initialQuery != null && widget.initialQuery!.isNotEmpty) {
-      controller.queryText.set(widget.initialQuery!);
+      controller.setQueryText(widget.initialQuery!);
     }
     if (!widget.autofocus) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {

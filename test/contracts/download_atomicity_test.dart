@@ -193,6 +193,51 @@ void main() {
     },
   );
 
+  test(
+    'scratch setup failure releases save state and can be retried',
+    () async {
+      var temporaryDirectoryCalls = 0;
+      final invalidCacheRoot = File('${cacheDir.path}/not_a_directory')
+        ..writeAsStringSync('not a directory');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('plugins.flutter.io/path_provider'),
+            (call) async {
+              if (call.method != 'getTemporaryDirectory') return null;
+              temporaryDirectoryCalls++;
+              if (temporaryDirectoryCalls == 1) {
+                return invalidCacheRoot.path;
+              }
+              return cacheDir.path;
+            },
+          );
+
+      final platform = FakeDownloadStoragePlatform();
+      final dio = _ScriptedDio(
+        (path, dio) async => _writeBytes(path, const [1, 2, 3]),
+      );
+      final detail = controller = WallpaperDetailController(
+        initial: _wallpaper(),
+        repository: _StubRepository(),
+        downloader: DownloadService(dio: dio, platform: platform),
+        applier: WallpaperApplier(platform: FakeWallpaperPlatform()),
+      );
+
+      await detail.saveDownload();
+
+      expect(detail.download.value.isBusy, isFalse);
+      expect(detail.download.value.error, 'Download failed. Please try again.');
+      expect(platform.savedDownloads, isEmpty);
+
+      await detail.saveDownload();
+
+      expect(detail.download.value.isBusy, isFalse);
+      expect(detail.download.value.done, isTrue);
+      expect(platform.savedDownloads, hasLength(1));
+      expect(dio.downloads, hasLength(1));
+    },
+  );
+
   test('a cancelled transfer leaves no cache file behind', () async {
     final dio = _ScriptedDio((path, dio) async {
       await _writeBytes(path, const [4, 4]);

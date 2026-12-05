@@ -32,7 +32,9 @@ final class FavoritesController {
   final _favorites = signal(const <String, FavoriteWallpaper>{});
 
   /// Reactive set of favorited IDs — the cheap signal grid tiles watch.
-  late final favoriteIds = computed(() => _favorites.value.keys.toSet());
+  late final favoriteIds = computed(
+    () => Set<String>.unmodifiable(_favorites.value.keys),
+  );
 
   /// Pending write chains, keyed by wallpaper ID. Entries disappear as soon
   /// as their chain drains, so this stays proportional to taps in flight.
@@ -62,10 +64,10 @@ final class FavoritesController {
   /// Grid-ready [Wallpaper] views of the favorites, newest first. Recomputes
   /// only when the favorites map changes — not on every unrelated signal tick.
   late final wallpapers = computed(
-    () => [
+    () => List<Wallpaper>.unmodifiable([
       for (final f in _favorites.value.values.toList().reversed)
         _asWallpaper(f),
-    ],
+    ]),
   );
 
   /// Adapts the persisted snapshot back into the domain model the grid

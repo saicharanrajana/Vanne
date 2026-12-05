@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -88,15 +89,30 @@ void main() {
     expect(find.byType(M3ERadio<AppThemeMode>), findsNWidgets(3));
 
     await app.persistTap(tester, find.text('Light'));
+    await app.settleUntil(
+      tester,
+      () => app.settings.themeMode.value == AppThemeMode.light,
+      reason: 'theme mode persisted',
+    );
     expect(app.settings.themeMode.value, AppThemeMode.light);
     expect(find.byType(M3EDialog), findsNothing);
     await reveal(tester, find.text('Theme mode'));
     expect(find.text('Light'), findsOneWidget);
     await app.tap(tester, find.text('Theme mode'));
     await app.persistTap(tester, find.text('Dark'));
+    await app.settleUntil(
+      tester,
+      () => app.settings.themeMode.value == AppThemeMode.dark,
+      reason: 'theme mode persisted',
+    );
     expect(app.settings.themeMode.value, AppThemeMode.dark);
     await app.tap(tester, find.text('Theme mode'));
     await app.persistTap(tester, find.text('System'));
+    await app.settleUntil(
+      tester,
+      () => app.settings.themeMode.value == AppThemeMode.system,
+      reason: 'theme mode persisted',
+    );
     expect(app.settings.themeMode.value, AppThemeMode.system);
 
     await reveal(tester, find.text('Downloads'));
@@ -195,6 +211,30 @@ void main() {
     expect(
       Theme.of(tester.element(find.text('Appearance'))).brightness,
       Brightness.dark,
+    );
+  });
+
+  appTest('a failed settings write reports it and keeps the old choice', (
+    tester,
+    app,
+  ) async {
+    await app.launch(tester);
+    await openSettings(tester);
+
+    // Simulate storage becoming unavailable after the screen is live. The
+    // toggle must not pretend the choice was saved.
+    await tester.runAsync(() => Hive.box<dynamic>('app_settings').close());
+    await app.persistTap(tester, find.text('Dynamic colors'));
+
+    expect(
+      app.settings.dynamicColor.value,
+      isTrue,
+      reason: 'the failed write did not publish the new value',
+    );
+    await pumpUntil(
+      tester,
+      find.text('Couldn’t save settings. Try again.'),
+      reason: 'settings failure snack',
     );
   });
 

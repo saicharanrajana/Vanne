@@ -18,13 +18,18 @@ final class SearchController extends FeedController {
   SearchController(super.repository);
 
   /// Live text-field content — mirrors typing only; never triggers I/O.
-  final queryText = signal('');
+  final _queryText = signal('');
+
+  late final ReadonlySignal<String> queryText = _queryText.readonly();
 
   /// Query actually committed by the user (submit key or chip change).
   final _committedQuery = signal('');
 
   /// Selected dominant-color filters.
-  final selectedColors = signal(const <FeedColor>{});
+  final _selectedColors = signal(const <FeedColor>{});
+
+  late final ReadonlySignal<Set<FeedColor>> selectedColors = _selectedColors
+      .readonly();
 
   /// Currently applied saved colour collection, or `null` for none.
   ///
@@ -33,14 +38,20 @@ final class SearchController extends FeedController {
   /// picking a swatch replaces it. The whole entry is kept so the row can
   /// match the selected card; [pruneMissingCollections] drops it as soon as
   /// its saved collection disappears.
-  final selectedColorCollection = signal<CollectionEntry?>(null);
+  final _selectedColorCollection = signal<CollectionEntry?>(null);
+
+  late final ReadonlySignal<CollectionEntry?> selectedColorCollection =
+      _selectedColorCollection.readonly();
 
   /// Currently applied tag collection, or `null` for none.
   ///
   /// Single-select like the colour row. The whole entry is kept so the row can
   /// match the selected card; [pruneMissingCollections] drops it as soon as
   /// its saved collection disappears.
-  final selectedTag = signal<CollectionEntry?>(null);
+  final _selectedTag = signal<CollectionEntry?>(null);
+
+  late final ReadonlySignal<CollectionEntry?> selectedTag = _selectedTag
+      .readonly();
 
   /// Trailing-edge debounce timer; null when no request is pending.
   Timer? _debounce;
@@ -53,9 +64,9 @@ final class SearchController extends FeedController {
   late final hasCommittedInput = computed(
     () =>
         _committedQuery.value.isNotEmpty ||
-        selectedColors.value.isNotEmpty ||
-        selectedColorCollection.value != null ||
-        selectedTag.value != null,
+        _selectedColors.value.isNotEmpty ||
+        _selectedColorCollection.value != null ||
+        _selectedTag.value != null,
   );
 
   /// Sort/filter for search results (session-only).
@@ -63,11 +74,13 @@ final class SearchController extends FeedController {
   // Settings. Currently session-only (signal local, not persisted). If a
   // global toggle is added it should apply to all locations (Discover,
   // Search, Collections/Filtered).
-  final filter = signal(const FeedFilter());
+  final _filter = signal(const FeedFilter());
+
+  late final ReadonlySignal<FeedFilter> filter = _filter.readonly();
 
   Future<void> applyFilter(FeedFilter newFilter) async {
-    if (newFilter == filter.value) return;
-    filter.set(newFilter);
+    if (newFilter == _filter.value) return;
+    _filter.set(newFilter);
     // A pristine search shows no results to re-filter; the filter applies to
     // whatever is committed next instead of refetching the generic feed.
     if (!hasCommittedInput.peek()) return;
@@ -78,7 +91,7 @@ final class SearchController extends FeedController {
   SearchRequestSpec buildSpec() {
     // A saved tag collection contributes the tag it stands for, composed with
     // the typed query the same way genre terms used to be.
-    final applied = selectedTag.value;
+    final applied = _selectedTag.value;
     final tagQuery = applied != null && applied.isTagCollection
         ? applied.query.trim()
         : '';
@@ -90,17 +103,17 @@ final class SearchController extends FeedController {
     return SearchRequestSpec(
       query: query,
       colors: {
-        for (final color in selectedColors.value)
+        for (final color in _selectedColors.value)
           WallhavenColor.values.firstWhere((wire) => wire.hex == color.hex),
         // A saved colour collection keeps the exact RGB the user saved, which
         // is usually not one of Wallhaven's documented values. Each hex is
         // mapped to its nearest wire colour, exactly as the collection's own
         // browsing page does, so the filter stays the search that was saved.
         for (final hex
-            in selectedColorCollection.value?.colors ?? const <String>[])
+            in _selectedColorCollection.value?.colors ?? const <String>[])
           if (wallhavenColorForHex(hex) case final WallhavenColor wire) wire,
       },
-      filter: filter.value,
+      filter: _filter.value,
     );
   }
 
@@ -109,22 +122,25 @@ final class SearchController extends FeedController {
   /// Submitting an empty field with no filters commits nothing, which returns
   /// the screen to its pristine state without a request.
   void submit() {
-    _committedQuery.set(queryText.value.trim());
+    _committedQuery.set(_queryText.value.trim());
     _commitChange();
   }
+
+  /// Updates the live text-field content without committing a search.
+  void setQueryText(String value) => _queryText.set(value);
 
   /// Toggles a color chip; single-select: tapping a color selects it
   /// exclusively (replacing any previous, including a saved colour
   /// collection), tapping the same again clears.
   /// Filter changes re-run the search (debounced).
   void toggleColor(FeedColor color) {
-    final current = selectedColors.peek();
-    if (current.contains(color) && selectedColorCollection.peek() == null) {
-      selectedColors.set(const {});
+    final current = _selectedColors.peek();
+    if (current.contains(color) && _selectedColorCollection.peek() == null) {
+      _selectedColors.set(const {});
     } else {
-      selectedColors.set({color});
+      _selectedColors.set(Set<FeedColor>.unmodifiable({color}));
       // One colour slot for the whole row: a swatch replaces a saved colour.
-      selectedColorCollection.set(null);
+      _selectedColorCollection.set(null);
     }
     _commitChange();
   }
@@ -134,12 +150,12 @@ final class SearchController extends FeedController {
   /// picking the selected card again clears the colour filter.
   /// Filter changes re-run the search (debounced).
   void toggleColorCollection(CollectionEntry entry) {
-    final current = selectedColorCollection.peek();
+    final current = _selectedColorCollection.peek();
     if (current?.id == entry.id) {
-      selectedColorCollection.set(null);
+      _selectedColorCollection.set(null);
     } else {
-      selectedColorCollection.set(entry);
-      selectedColors.set(const {});
+      _selectedColorCollection.set(entry);
+      _selectedColors.set(const {});
     }
     _commitChange();
   }
@@ -148,11 +164,11 @@ final class SearchController extends FeedController {
   /// replaces the applied tag, tapping the selected card clears it.
   /// Filter changes re-run the search (debounced).
   void toggleTag(CollectionEntry entry) {
-    final current = selectedTag.peek();
+    final current = _selectedTag.peek();
     if (current?.id == entry.id) {
-      selectedTag.set(null);
+      _selectedTag.set(null);
     } else {
-      selectedTag.set(entry);
+      _selectedTag.set(entry);
     }
     _commitChange();
   }
@@ -171,15 +187,15 @@ final class SearchController extends FeedController {
     final ids = savedIds.toSet();
     var changed = false;
 
-    final tag = selectedTag.peek();
+    final tag = _selectedTag.peek();
     if (tag != null && !ids.contains(tag.id)) {
-      selectedTag.set(null);
+      _selectedTag.set(null);
       changed = true;
     }
 
-    final color = selectedColorCollection.peek();
+    final color = _selectedColorCollection.peek();
     if (color != null && !ids.contains(color.id)) {
-      selectedColorCollection.set(null);
+      _selectedColorCollection.set(null);
       changed = true;
     }
 
@@ -240,13 +256,13 @@ final class SearchController extends FeedController {
   @override
   void dispose() {
     _debounce?.cancel();
-    queryText.dispose();
+    _queryText.dispose();
     _committedQuery.dispose();
-    selectedColors.dispose();
-    selectedColorCollection.dispose();
-    selectedTag.dispose();
+    _selectedColors.dispose();
+    _selectedColorCollection.dispose();
+    _selectedTag.dispose();
     hasCommittedInput.dispose();
-    filter.dispose();
+    _filter.dispose();
     super.dispose();
   }
 }

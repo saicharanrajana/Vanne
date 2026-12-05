@@ -24,19 +24,28 @@ final class DownloadDestinationController {
   final DownloadStoragePlatform _platform;
 
   /// Active destination; defaults to `Pictures/<app folder>`.
-  final destination = signal<DownloadDestination>(
+  final _destination = signal<DownloadDestination>(
     const DefaultDownloadDestination(),
   );
 
+  late final ReadonlySignal<DownloadDestination> destination = _destination
+      .readonly();
+
   /// Whether the chosen tree still grants access. Always
   /// [DestinationAccess.available] for the default destination.
-  final access = signal(DestinationAccess.available);
+  final _access = signal(DestinationAccess.available);
+
+  late final ReadonlySignal<DestinationAccess> access = _access.readonly();
 
   /// True while the system folder picker is open.
-  final picking = signal(false);
+  final _picking = signal(false);
+
+  late final ReadonlySignal<bool> picking = _picking.readonly();
 
   /// Last picker failure, already phrased for display.
-  final error = signal<String?>(null);
+  final _error = signal<String?>(null);
+
+  late final ReadonlySignal<String?> error = _error.readonly();
 
   int _activeSaves = 0;
   final _deferredReleases = <String>{};
@@ -47,7 +56,7 @@ final class DownloadDestinationController {
     final label = _store.downloadParentLabel;
     if (treeUri == null || label == null) return;
 
-    destination.set(
+    _destination.set(
       ChosenDownloadDestination(treeUri: treeUri, parentLabel: label),
     );
     final result = await _platform.checkParent(treeUri);
@@ -55,17 +64,17 @@ final class DownloadDestinationController {
       case ParentAccessAvailable(:final label):
         // Providers may rename a folder without invalidating the grant.
         if (label.isNotEmpty) {
-          destination.set(
+          _destination.set(
             ChosenDownloadDestination(treeUri: treeUri, parentLabel: label),
           );
         }
-        access.set(DestinationAccess.available);
+        _access.set(DestinationAccess.available);
       case ParentAccessLost():
-        access.set(DestinationAccess.lost);
+        _access.set(DestinationAccess.lost);
       case ParentAccessUnknown():
         // Cannot prove the grant is gone; keep it and let a save report the
         // concrete failure rather than silently redirecting.
-        access.set(DestinationAccess.available);
+        _access.set(DestinationAccess.available);
     }
   }
 
@@ -74,29 +83,29 @@ final class DownloadDestinationController {
   /// Cancelling leaves the previous destination untouched. A concurrent pick
   /// returns [DestinationPickOutcome.busy] without overwriting the pending one.
   Future<DestinationPickOutcome> chooseParent() async {
-    if (picking.value) return DestinationPickOutcome.busy;
-    picking.set(true);
-    error.set(null);
+    if (_picking.value) return DestinationPickOutcome.busy;
+    _picking.set(true);
+    _error.set(null);
     try {
       final result = await _platform.pickParent();
       switch (result) {
         case ParentPickCanceled():
           return DestinationPickOutcome.canceled;
         case ParentPickFailure(:final message):
-          error.set(message);
+          _error.set(message);
           return DestinationPickOutcome.failed;
         case ParentPicked(:final treeUri, :final label):
           // The native side validated read+write before returning, so the
           // new grant is safe to persist. Only now may the old one go.
-          final previous = destination.peek().treeUri;
+          final previous = _destination.peek().treeUri;
           await _store.setDownloadDestination(
             treeUri: treeUri,
             parentLabel: label,
           );
-          destination.set(
+          _destination.set(
             ChosenDownloadDestination(treeUri: treeUri, parentLabel: label),
           );
-          access.set(DestinationAccess.available);
+          _access.set(DestinationAccess.available);
           // Re-selecting a folder that was queued for release keeps it: it is
           // the live destination again, so its grant must survive.
           _deferredReleases.remove(treeUri);
@@ -106,18 +115,18 @@ final class DownloadDestinationController {
           return DestinationPickOutcome.picked;
       }
     } finally {
-      picking.set(false);
+      _picking.set(false);
     }
   }
 
   /// Returns to the default `Pictures/<app folder>` destination and releases the
   /// chosen folder's grant.
   Future<void> resetToDefault() async {
-    final previous = destination.peek();
+    final previous = _destination.peek();
     await _store.clearDownloadDestination();
-    destination.set(const DefaultDownloadDestination());
-    access.set(DestinationAccess.available);
-    error.set(null);
+    _destination.set(const DefaultDownloadDestination());
+    _access.set(DestinationAccess.available);
+    _error.set(null);
     final treeUri = previous.treeUri;
     if (treeUri != null) _release(treeUri);
   }
@@ -130,8 +139,8 @@ final class DownloadDestinationController {
   /// otherwise a stale failure would accuse a healthy destination.
   void markAccessLost(String? treeUri) {
     if (treeUri == null) return;
-    if (destination.peek().treeUri != treeUri) return;
-    access.set(DestinationAccess.lost);
+    if (_destination.peek().treeUri != treeUri) return;
+    _access.set(DestinationAccess.lost);
   }
 
   /// Called by [DownloadService] around a write so grants are never released
@@ -141,7 +150,7 @@ final class DownloadDestinationController {
   void endSave() {
     if (_activeSaves > 0) _activeSaves--;
     if (_activeSaves > 0 || _deferredReleases.isEmpty) return;
-    final current = destination.peek().treeUri;
+    final current = _destination.peek().treeUri;
     final pending = _deferredReleases.toList();
     _deferredReleases.clear();
     for (final treeUri in pending) {
@@ -160,9 +169,9 @@ final class DownloadDestinationController {
   }
 
   void dispose() {
-    destination.dispose();
-    access.dispose();
-    picking.dispose();
-    error.dispose();
+    _destination.dispose();
+    _access.dispose();
+    _picking.dispose();
+    _error.dispose();
   }
 }

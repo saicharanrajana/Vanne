@@ -20,7 +20,9 @@ final class FilteredWallpapersController extends FeedController {
   // Settings. Currently session-only (signal local, not persisted). If a
   // global toggle is added it should apply to all locations (Discover,
   // Search, Collections/Filtered).
-  final filter = signal(const FeedFilter());
+  final _filter = signal(const FeedFilter());
+
+  late final ReadonlySignal<FeedFilter> filter = _filter.readonly();
 
   FilteredWallpapersController({
     required this.title,
@@ -29,13 +31,13 @@ final class FilteredWallpapersController extends FeedController {
     FeedFilter initialFilter = const FeedFilter(),
     required WallpaperRepository repository,
   }) : super(repository) {
-    filter.value = initialFilter;
+    _filter.value = initialFilter;
     reload();
   }
 
   Future<void> applyFilter(FeedFilter newFilter) async {
-    if (newFilter == filter.value) return;
-    filter.value = newFilter;
+    if (newFilter == _filter.value) return;
+    _filter.value = newFilter;
     // TODO(settings-persist-filter): branch on settings toggle to persist
     // globally if enabled.
     await reload();
@@ -48,12 +50,12 @@ final class FilteredWallpapersController extends FeedController {
       for (final hex in colorHexes)
         if (wallhavenColorForHex(hex) case final WallhavenColor c) c,
     },
-    filter: filter.value,
+    filter: _filter.value,
   );
 
   @override
   void dispose() {
-    filter.dispose();
+    _filter.dispose();
     super.dispose();
   }
 }

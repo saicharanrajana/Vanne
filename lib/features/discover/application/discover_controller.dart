@@ -13,16 +13,18 @@ final class DiscoverController extends FeedController {
   }
 
   /// Current feed filter, surfaced on the filter-sheet trigger chip.
-  final filter = signal(FeedFilter.discoverDefault);
+  final _filter = signal(FeedFilter.discoverDefault);
+
+  late final ReadonlySignal<FeedFilter> filter = _filter.readonly();
 
   @override
-  SearchRequestSpec buildSpec() => SearchRequestSpec(filter: filter.value);
+  SearchRequestSpec buildSpec() => SearchRequestSpec(filter: _filter.value);
 
   /// Applies [newFilter] and restarts pagination. No-op when unchanged so
   /// dismissing the sheet never refetches.
   Future<void> applyFilter(FeedFilter newFilter) async {
-    if (newFilter == filter.value) return;
-    filter.set(newFilter);
+    if (newFilter == _filter.value) return;
+    _filter.set(newFilter);
     await reload();
   }
 }

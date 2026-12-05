@@ -21,22 +21,34 @@ final class WallpaperDetailController {
 
   /// The wallpaper being shown. Starts from whatever the grid already
   /// knows; enriched once `/w/{id}` responds.
-  final Signal<Wallpaper> wallpaper;
+  final Signal<Wallpaper> _wallpaper;
+
+  late final ReadonlySignal<Wallpaper> wallpaper = _wallpaper.readonly();
 
   /// Full metadata (uploader, tags) when the listing entry lacked them.
-  final details = signal<Wallpaper?>(null);
+  final _details = signal<Wallpaper?>(null);
+
+  late final ReadonlySignal<Wallpaper?> details = _details.readonly();
 
   /// Detail-fetch failure; the screen still renders listing data.
-  final detailsError = signal<String?>(null);
+  final _detailsError = signal<String?>(null);
+
+  late final ReadonlySignal<String?> detailsError = _detailsError.readonly();
 
   /// Download lifecycle for the action row.
-  final download = signal(const DownloadState.idle());
+  final _download = signal(const DownloadState.idle());
+
+  late final ReadonlySignal<DownloadState> download = _download.readonly();
 
   /// Preparation lifecycle for the "Set" flow (download to tmp before sheet).
-  final prepare = signal(const PrepareState.idle());
+  final _prepare = signal(const PrepareState.idle());
+
+  late final ReadonlySignal<PrepareState> prepare = _prepare.readonly();
 
   /// Apply-wallpaper lifecycle for the Set sheet (home/lock/both/Crop and set).
-  final apply = signal(const ApplyState.idle());
+  final _apply = signal(const ApplyState.idle());
+
+  late final ReadonlySignal<ApplyState> apply = _apply.readonly();
 
   /// Cache path produced by a previous "Set" attempt, reused when valid.
   String? _cachedTempPath;
@@ -52,7 +64,7 @@ final class WallpaperDetailController {
     required this._repository,
     required this._downloader,
     required this._applier,
-  }) : wallpaper = signal(initial);
+  }) : _wallpaper = signal(initial);
 
   /// Fetches uploader/tags when missing. Silent on failure — the screen
   /// degrades gracefully to listing-level information.
@@ -61,16 +73,16 @@ final class WallpaperDetailController {
     try {
       final full = await _repository.wallpaperDetails(wallpaper.value.id);
       if (_disposed) return;
-      details.set(full);
-      wallpaper.set(full);
+      _details.set(full);
+      _wallpaper.set(full);
     } on WallhavenUserException catch (error) {
       if (_disposed) return;
-      detailsError.set(error.message);
+      _detailsError.set(error.message);
     } catch (_) {
       // An untyped failure must not escape into the zone: the screen would
       // keep its listing data but never learn that details are unavailable.
       if (_disposed) return;
-      detailsError.set('Could not load wallpaper details.');
+      _detailsError.set('Could not load wallpaper details.');
     }
   }
 
@@ -81,20 +93,20 @@ final class WallpaperDetailController {
   /// Downloads the full-resolution file into the user's download folder.
   Future<void> saveDownload() async {
     if (download.value.isBusy) return;
-    download.set(const DownloadState.downloading());
+    _download.set(const DownloadState.downloading());
     try {
       final savedPath = await _downloader.saveDownload(
         wallpaper.value,
         onProgress: (progress) {
-          if (!_disposed) download.set(DownloadState.downloading(progress));
+          if (!_disposed) _download.set(DownloadState.downloading(progress));
         },
         cancelToken: _lifecycle,
       );
       if (_disposed) return;
-      download.set(DownloadState.done(folderPath: savedPath));
+      _download.set(DownloadState.done(folderPath: savedPath));
     } on DownloadException catch (error) {
       if (_disposed) return; // screen gone — nothing left to report to
-      download.set(DownloadState.failed(error.message));
+      _download.set(DownloadState.failed(error.message));
     }
   }
 
@@ -112,15 +124,15 @@ final class WallpaperDetailController {
       if (_cachedTempPath != null) return _cachedTempPath!;
       throw const DownloadException('Wallpaper is already being prepared.');
     }
-    prepare.set(const PrepareState.resolving());
+    _prepare.set(const PrepareState.resolving());
     try {
       final path = await _ensureLocalFile();
       if (_disposed) return path;
-      prepare.set(PrepareState.ready(path));
+      _prepare.set(PrepareState.ready(path));
       return path;
     } on DownloadException catch (error) {
       if (_disposed) rethrow;
-      prepare.set(PrepareState.failed(error.message));
+      _prepare.set(PrepareState.failed(error.message));
       rethrow;
     } on FileSystemException {
       if (_disposed) rethrow;
@@ -128,7 +140,7 @@ final class WallpaperDetailController {
       // drop the path so the next attempt downloads a fresh copy.
       _cachedTempPath = null;
       const msg = 'Could not prepare the wallpaper file.';
-      prepare.set(const PrepareState.failed(msg));
+      _prepare.set(const PrepareState.failed(msg));
       throw const DownloadException(msg);
     }
   }
@@ -139,19 +151,19 @@ final class WallpaperDetailController {
   /// back to ensuring the file if called directly.
   Future<void> applyAsWallpaper(ApplyTarget target) async {
     if (apply.value.isBusy) return;
-    apply.set(ApplyState.applying(target));
+    _apply.set(ApplyState.applying(target));
     try {
       final file = File(await _ensureLocalFile());
       final outcome = await _applier.apply(file: file, target: target);
       if (_disposed) return;
-      apply.set(ApplyState.fromOutcome(outcome));
+      _apply.set(ApplyState.fromOutcome(outcome));
     } on DownloadException catch (error) {
       if (_disposed) return;
-      apply.set(ApplyState.failed(error.message));
+      _apply.set(ApplyState.failed(error.message));
     } on FileSystemException {
       if (_disposed) return;
       _cachedTempPath = null;
-      apply.set(ApplyState.failed('Could not prepare the wallpaper file.'));
+      _apply.set(ApplyState.failed('Could not prepare the wallpaper file.'));
     }
   }
 
@@ -159,19 +171,19 @@ final class WallpaperDetailController {
   /// Requires a cached file (call [prepareForSet] first for the intended UX).
   Future<void> setWithSystemPicker() async {
     if (apply.value.isBusy) return;
-    apply.set(const ApplyState.applyingSystemPicker());
+    _apply.set(const ApplyState.applyingSystemPicker());
     try {
       final file = File(await _ensureLocalFile());
       final outcome = await _applier.setWithSystemPicker(file: file);
       if (_disposed) return;
-      apply.set(ApplyState.fromOutcome(outcome));
+      _apply.set(ApplyState.fromOutcome(outcome));
     } on DownloadException catch (error) {
       if (_disposed) return;
-      apply.set(ApplyState.failed(error.message));
+      _apply.set(ApplyState.failed(error.message));
     } on FileSystemException {
       if (_disposed) return;
       _cachedTempPath = null;
-      apply.set(ApplyState.failed('Could not prepare the wallpaper file.'));
+      _apply.set(ApplyState.failed('Could not prepare the wallpaper file.'));
     }
   }
 
@@ -227,12 +239,12 @@ final class WallpaperDetailController {
   void dispose() {
     _disposed = true;
     _lifecycle.cancel();
-    download.dispose();
-    prepare.dispose();
-    apply.dispose();
-    details.dispose();
-    detailsError.dispose();
-    wallpaper.dispose();
+    _download.dispose();
+    _prepare.dispose();
+    _apply.dispose();
+    _details.dispose();
+    _detailsError.dispose();
+    _wallpaper.dispose();
   }
 }
 

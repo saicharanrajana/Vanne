@@ -49,7 +49,9 @@ bool _isAnimating(WidgetTester tester) =>
     tester.binding.transientCallbackCount > 0;
 
 void main() {
-  testWidgets('idle grid schedules no frames', (tester) async {
+  testWidgets('progress animates only during loading, never while idle', (
+    tester,
+  ) async {
     await tester.pumpWidget(_grid(isLoadingMore: false));
     await tester.pump();
 
@@ -63,11 +65,6 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(_isAnimating(tester), isFalse);
     expect(tester.binding.hasScheduledFrame, isFalse);
-  });
-
-  testWidgets('footer shows progress only while a page is loading', (
-    tester,
-  ) async {
     await tester.pumpWidget(_grid(isLoadingMore: true));
     await tester.pump();
 
@@ -84,6 +81,8 @@ void main() {
 
     expect(find.bySemanticsLabel('Loading more wallpapers'), findsNothing);
     expect(_isAnimating(tester), isFalse);
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
   testWidgets('exhausted feed shows a static end marker', (tester) async {

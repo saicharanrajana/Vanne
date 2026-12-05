@@ -47,6 +47,7 @@ import 'package:vanne/features/favorites/application/favorites_controller.dart';
 import 'package:vanne/features/search/application/search_controller.dart';
 import 'package:vanne/features/settings/application/settings_controller.dart';
 import 'package:vanne/features/wallpaper_detail/application/wallpaper_detail_controller.dart';
+import 'package:vanne/shared/widgets/app_toast.dart';
 import 'package:vanne/shared/widgets/smart_network_image.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
 
@@ -82,6 +83,11 @@ final class TestApp {
   /// Survives [restart], like the device keystore would.
   final Map<String, String> secureStorage;
 
+  /// Messages shown through the native toast channel, in order. Toasts are
+  /// best-effort OS surfaces with no widget presence, so the mock channel
+  /// records them here for assertions instead.
+  final List<String> toasts = [];
+
   Directory? _dataDir;
 
   late SettingsStore settingsStore;
@@ -103,6 +109,8 @@ final class TestApp {
 
     final dir = _dataDir ??= Directory.systemTemp.createTempSync('vanne_');
     _installPathProvider(dir.path);
+    _installToastChannel(toasts);
+    AppToast.debugReset();
 
     Hive.init(dir.path);
     settingsStore = SettingsStore();
@@ -292,7 +300,7 @@ final class TestApp {
     WidgetTester tester,
     bool Function() done, {
     required String reason,
-    int maxRounds = 40,
+    int maxRounds = 120,
   }) async {
     for (var i = 0; i < maxRounds; i++) {
       if (done()) return;
@@ -312,6 +320,7 @@ final class TestApp {
   /// Deletes the temp directory; called by [appTest] after [shutdown].
   void deleteData() {
     _clearPathProvider();
+    _clearToastChannel();
     try {
       _dataDir?.deleteSync(recursive: true);
     } on FileSystemException {
@@ -424,6 +433,26 @@ String _visibleTexts(WidgetTester tester) => tester
 // ---------------------------------------------------------------------------
 // Path provider channel
 // ---------------------------------------------------------------------------
+
+const _toastChannel = MethodChannel('com.saicharanrajana.vanne/toast');
+
+void _installToastChannel(List<String> toasts) {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(_toastChannel, (call) async {
+        if (call.method != 'show') return null;
+        final arguments = call.arguments;
+        if (arguments is Map) {
+          final message = arguments['message'];
+          if (message is String) toasts.add(message);
+        }
+        return null;
+      });
+}
+
+void _clearToastChannel() {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(_toastChannel, null);
+}
 
 const _pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
 

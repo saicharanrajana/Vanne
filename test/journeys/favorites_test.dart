@@ -59,4 +59,24 @@ void main() {
     expect(find.text('No favorites yet'), findsOneWidget);
     expect(find.text("You've reached the end"), findsNothing);
   });
+
+  appTest('the empty state is centered below the Favorites header', (
+    tester,
+    app,
+  ) async {
+    await app.launch(tester);
+    await app.tap(tester, shellDestination('favorites'));
+    await pumpFrames(tester, 10);
+
+    final emptyState = tester.getRect(find.text('No favorites yet'));
+    final viewport = tester.getRect(find.byType(CustomScrollView).last);
+    const headerExtent = 80.0;
+    final expectedCenter =
+        viewport.top + headerExtent + (viewport.height - headerExtent) / 2;
+    expect(
+      emptyState.center.dy,
+      closeTo(expectedCenter, 20),
+      reason: 'empty content should center in the space below the header',
+    );
+  });
 }

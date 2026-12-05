@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:collection/collection.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
@@ -21,6 +23,7 @@ import '../../core/domain/feed_filter.dart';
 import '../../shared/widgets/bottom_padding.dart';
 import '../../shared/widgets/feed_filter_sheet.dart';
 import '../../shared/widgets/spring_sheet.dart';
+import '../../shared/widgets/wallpaper_hero_return.dart';
 import 'shell_filter_action.dart';
 import 'shell_navigation.dart';
 import 'tab_scroll_coordinator.dart';
@@ -406,6 +409,8 @@ final class WallpaperDetailPage extends StatefulWidget {
 
 final class _WallpaperDetailPageState extends State<WallpaperDetailPage> {
   late final WallpaperDetailController _controller;
+  bool _returnRequested = false;
+  bool _canPopAfterPreparation = false;
 
   @override
   void initState() {
@@ -418,29 +423,49 @@ final class _WallpaperDetailPageState extends State<WallpaperDetailPage> {
 
   @override
   void dispose() {
+    WallpaperHeroReturn.forget(_heroTag);
     _controller.dispose();
     super.dispose();
   }
 
+  String get _heroTag => 'wallpaper-${widget.heroScope}${widget.wallpaperId}';
+
+  Future<void> _requestPop() async {
+    if (_returnRequested) return;
+    _returnRequested = true;
+    await WallpaperHeroReturn.prepare(_heroTag);
+    if (!mounted) return;
+    setState(() => _canPopAfterPreparation = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    return WallpaperDetailScreen(
-      controller: _controller,
-      onBack: () => context.router.root.pop(),
-      heroScope: widget.heroScope,
-      onColorTap: (hex) {
-        final normalized = hex.startsWith('#')
-            ? hex.toUpperCase()
-            : '#${hex.toUpperCase()}';
-        context.router.root.push(
-          FilteredWallpapersRoute(title: normalized, colors: normalized),
-        );
+    return PopScope<void>(
+      canPop: _canPopAfterPreparation,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_requestPop());
       },
-      onTagTap: (tag) {
-        context.router.root.push(
-          FilteredWallpapersRoute(title: tag, query: tag),
-        );
-      },
+      child: WallpaperDetailScreen(
+        controller: _controller,
+        onBack: () => unawaited(_requestPop()),
+        heroScope: widget.heroScope,
+        onColorTap: (hex) {
+          final normalized = hex.startsWith('#')
+              ? hex.toUpperCase()
+              : '#${hex.toUpperCase()}';
+          context.router.root.push(
+            FilteredWallpapersRoute(title: normalized, colors: normalized),
+          );
+        },
+        onTagTap: (tag) {
+          context.router.root.push(
+            FilteredWallpapersRoute(title: tag, query: tag),
+          );
+        },
+      ),
     );
   }
 }

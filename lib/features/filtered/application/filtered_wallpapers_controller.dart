@@ -43,13 +43,13 @@ final class FilteredWallpapersController extends FeedController {
 
   @override
   SearchRequestSpec buildSpec() => SearchRequestSpec(
-        query: query,
-        colors: {
-          for (final hex in colorHexes)
-            if (wallhavenColorForHex(hex) case final WallhavenColor c) c,
-        },
-        filter: filter.value,
-      );
+    query: query,
+    colors: {
+      for (final hex in colorHexes)
+        if (wallhavenColorForHex(hex) case final WallhavenColor c) c,
+    },
+    filter: filter.value,
+  );
 
   @override
   void dispose() {

@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:vanne/app/router/app_route.dart';
 import 'package:vanne/app/router/shell_navigation.dart';
@@ -356,12 +355,13 @@ void main() {
     await app.launch(tester);
     await pumpUntil(tester, tile('alpha'), reason: 'discover feed');
 
-    // The M3E search bar can report one physical tap twice. Both events are
-    // delivered before any frame, so the route guard must recognise that a
-    // Search page is already on the stack and collapse the duplicate.
+    // The shell search action can report one physical tap twice. Both events
+    // are delivered before any frame, so the route guard must recognise that
+    // a Search page is already on the stack and collapse the duplicate.
+    final searchTrigger = find.byKey(const ValueKey('search-trigger-discover'));
     await app.act(tester, () async {
-      await tester.tap(find.byType(M3ESearchBar).first);
-      await tester.tap(find.byType(M3ESearchBar).first);
+      await tester.tap(searchTrigger);
+      await tester.tap(searchTrigger);
     });
     await pumpFrames(tester, 10);
     expect(find.byType(SearchPage), findsOneWidget);

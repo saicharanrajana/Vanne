@@ -81,8 +81,10 @@ abstract final class AppSnack {
     final now = DateTime.now();
     final isDuplicate =
         message == history.message &&
+        type == history.type &&
         now.difference(history.shownAt) < _dedupeWindow;
     history.message = message;
+    history.type = type;
     history.shownAt = now;
     if (isDuplicate) return;
 
@@ -155,5 +157,6 @@ abstract final class AppSnack {
 /// Last snack shown by one messenger; see [AppSnack._history].
 final class _SnackHistory {
   String? message;
+  AppSnackType? type;
   DateTime shownAt = DateTime.fromMillisecondsSinceEpoch(0);
 }

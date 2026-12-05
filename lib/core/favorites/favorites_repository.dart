@@ -54,5 +54,6 @@ class FavoritesRepository {
 
 /// Isolate entry point: decode every snapshot; corrupt entries are
 /// skipped rather than failing the whole restore.
-List<FavoriteWallpaper> _decodeFavorites(List<String> raws) =>
-    [for (final raw in raws) ?FavoriteWallpaper.decode(raw)];
+List<FavoriteWallpaper> _decodeFavorites(List<String> raws) => [
+  for (final raw in raws) ?FavoriteWallpaper.decode(raw),
+];

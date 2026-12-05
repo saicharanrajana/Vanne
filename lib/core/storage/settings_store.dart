@@ -52,16 +52,13 @@ final class SettingsStore {
   }
 
   set blockedTags(Set<String> value) {
-    final normalized = value
-        .map(_normalizeBlockedTag)
-        .where((s) => s.isNotEmpty)
-        .toList()
-      ..sort();
+    final normalized =
+        value.map(_normalizeBlockedTag).where((s) => s.isNotEmpty).toList()
+          ..sort();
     _writeStringList(_blockedTagsKey, normalized);
   }
 
-  static String _normalizeBlockedTag(String tag) =>
-      tag.trim().toLowerCase();
+  static String _normalizeBlockedTag(String tag) => tag.trim().toLowerCase();
 
   // -- Appearance -----------------------------------------------------------
 

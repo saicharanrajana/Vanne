@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,9 +11,8 @@ import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_shapes.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../shared/extensions/gap_extensions.dart';
-import '../../../shared/widgets/bottom_padding.dart';
+import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/favorite_toggle_button.dart';
-import '../../../shared/widgets/image_overlay_control.dart';
 import '../../../shared/widgets/smart_network_image.dart';
 import '../../../shared/utils/hex_color.dart';
 import '../../favorites/application/favorites_controller.dart';
@@ -21,7 +22,6 @@ import '../application/wallpaper_metadata.dart';
 import 'wallpaper_theme.dart';
 import 'widgets/wallpaper_action_bar.dart';
 import 'widgets/wallpaper_color_palette.dart';
-import 'widgets/wallpaper_info_card.dart';
 import 'widgets/wallpaper_tags_section.dart';
 
 /// Wallpaper detail: a full-bleed hero image that extends under the status
@@ -29,9 +29,8 @@ import 'widgets/wallpaper_tags_section.dart';
 ///
 /// Layout is a [Stack]:
 /// * background → the wallpaper itself (cover, edge-to-edge),
-/// * middle     → back / favorite controls, SafeArea-padded,
-/// * bottom     → the opaque info panel whose rounded top corners reveal the
-///   wallpaper behind them; metadata, tags and actions live inside it.
+/// * top        → back control over the image,
+/// * bottom     → an inset, rounded information dock.
 final class WallpaperDetailScreen extends StatefulWidget {
   final WallpaperDetailController controller;
   final VoidCallback onBack;
@@ -55,11 +54,8 @@ final class WallpaperDetailScreen extends StatefulWidget {
   State<WallpaperDetailScreen> createState() => _WallpaperDetailScreenState();
 }
 
-/// Peek height of the collapsed sheet — only the drag handle stays visible.
-const double _sheetMinExtent = 0.1;
-
-/// Height the sheet rests at when the route opens.
-const double _sheetRestExtent = 0.3;
+/// Fallback anchor before natural content and footer have completed layout.
+const double _initialRestExtent = 0.3;
 
 /// Upper bound for the expanded sheet, leaving the wallpaper visible.
 const double _sheetCeilingExtent = 0.8;
@@ -70,23 +66,7 @@ const double _sheetRoundSlackPx = 1;
 
 /// Tolerance, in pixels, for treating the sheet as resting on a snap anchor.
 const double _sheetAnchorTolerancePx = 1;
-
-/// The sheet's interior snap anchors, as one constant list.
-///
-/// `DraggableScrollableSheet` re-snaps the sheet from a post-frame callback
-/// whenever `snapSizes` changes *identity*, and that snap can dispose the
-/// scroll position's in-flight drag/hold out from under a finger. A single
-/// constant list never changes identity, so the interior anchor survives every
-/// content change while the expanded cap moves (see [_expandedExtent]).
-const List<double> _sheetSnapSizes = <double>[_sheetRestExtent];
-
-/// Square face for the controls drawn on the wallpaper.
-///
-/// The button targets stay 48 dp; only the visible circle grows, so the
-/// controls read as primary actions instead of incidental chips without
-/// changing the touch contract.
-const Size _overlayControlFace = Size.square(48);
-const double _overlayControlGlyph = 26;
+const double _detailMaxWidth = 560;
 
 final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
   /// Memoized wallpaper-derived scheme; scheme generation is too
@@ -96,38 +76,103 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
 
   final _sheetController = DraggableScrollableController();
 
-  /// Measures the sheet's natural content height so the expanded anchor can
-  /// stop where the content ends instead of always opening to 80 % of the
-  /// screen and leaving dead surface under the action group.
+  /// These render boxes measure natural scroll content, the resting details,
+  /// and the laid-out footer.
   final _sheetContentKey = GlobalKey();
+  final _restingContentKey = GlobalKey();
+  final _footerKey = GlobalKey();
+  final _backButtonHitTestKey = GlobalKey();
+  final _dockHitTestKey = GlobalKey();
   double _sheetAvailableHeight = 0;
   double? _measuredContentHeight;
+  double? _measuredRestingContentHeight;
+  double? _measuredFooterHeight;
+  double _restExtent = _initialRestExtent;
+  double _previousRestExtent = _initialRestExtent;
   bool _measureScheduled = false;
+  bool _sheetStateSyncScheduled = false;
+  bool _immersivePreview = false;
+  int? _previewPointer;
+  Offset? _previewPointerOrigin;
+  Timer? _previewHoldTimer;
 
   /// Expanded anchor the sheet was last built with, so a content-driven cap
   /// change can re-anchor a sheet left behind at the old one.
   double? _lastExpandedExtent;
   bool _reanchorScheduled = false;
+  bool _showExpandedDetails = false;
 
-  Future<void> _collapseSheet() async {
-    if (!_sheetController.isAttached) return;
-    try {
-      await _sheetController.animateTo(
-        _sheetMinExtent,
-        duration: AppMotion.transition,
-        curve: AppMotion.arrivalCurve,
-      );
-    } catch (_) {}
+  void _handleSheetChanged() {
+    if (!_sheetController.isAttached || _sheetStateSyncScheduled) return;
+    _sheetStateSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _sheetStateSyncScheduled = false;
+      if (!mounted || !_sheetController.isAttached) return;
+      final size = _sheetController.size;
+      final expanded = size > _restExtent + 0.01;
+      if (expanded != _showExpandedDetails) {
+        setState(() => _showExpandedDetails = expanded);
+      }
+    });
+  }
+
+  void _setImmersivePreview(bool enabled) {
+    if (_immersivePreview == enabled || !mounted) return;
+    setState(() => _immersivePreview = enabled);
+  }
+
+  void _handlePreviewPointerDown(PointerDownEvent event) {
+    if (_previewPointer != null ||
+        _containsGlobalPoint(_backButtonHitTestKey, event.position) ||
+        _containsGlobalPoint(_dockHitTestKey, event.position)) {
+      return;
+    }
+    _previewPointer = event.pointer;
+    _previewPointerOrigin = event.position;
+    _previewHoldTimer?.cancel();
+    _previewHoldTimer = Timer(const Duration(milliseconds: 500), () {
+      _setImmersivePreview(true);
+    });
+  }
+
+  bool _containsGlobalPoint(GlobalKey key, Offset point) {
+    final renderObject = key.currentContext?.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) return false;
+    final origin = renderObject.localToGlobal(Offset.zero);
+    return (origin & renderObject.size).contains(point);
+  }
+
+  void _handlePreviewPointerMove(PointerMoveEvent event) {
+    if (event.pointer != _previewPointer || _previewPointerOrigin == null) {
+      return;
+    }
+    if ((event.position - _previewPointerOrigin!).distance > 18) {
+      _previewHoldTimer?.cancel();
+      _previewPointer = null;
+      _previewPointerOrigin = null;
+      _setImmersivePreview(false);
+    }
+  }
+
+  void _handlePreviewPointerEnd(PointerEvent event) {
+    if (event.pointer != _previewPointer) return;
+    _previewHoldTimer?.cancel();
+    _previewPointer = null;
+    _previewPointerOrigin = null;
+    _setImmersivePreview(false);
   }
 
   @override
   void initState() {
     super.initState();
+    _sheetController.addListener(_handleSheetChanged);
     widget.controller.loadDetails();
   }
 
   @override
   void dispose() {
+    _previewHoldTimer?.cancel();
+    _sheetController.removeListener(_handleSheetChanged);
     _sheetController.dispose();
     super.dispose();
   }
@@ -143,32 +188,66 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _measureScheduled = false;
       if (!mounted) return;
-      final renderObject = _sheetContentKey.currentContext?.findRenderObject();
-      final height = renderObject is RenderBox && renderObject.hasSize
-          ? renderObject.size.height
-          : null;
-      final measured = _measuredContentHeight;
-      if (height != null &&
-          measured != null &&
-          (height - measured).abs() < 0.5) {
-        return;
+      double? measure(GlobalKey key) {
+        final object = key.currentContext?.findRenderObject();
+        return object is RenderBox && object.hasSize
+            ? object.size.height
+            : null;
       }
-      if (height == null && measured == null) return;
-      setState(() => _measuredContentHeight = height);
+
+      final content = measure(_sheetContentKey);
+      final restingContent = measure(_restingContentKey);
+      final footer = measure(_footerKey);
+      final restHeight = restingContent == null || footer == null
+          ? null
+          : restingContent + footer;
+      final newRest = restHeight == null || _sheetAvailableHeight <= 0
+          ? _restExtent
+          : (restHeight / _sheetAvailableHeight).clamp(
+              0.05,
+              _sheetCeilingExtent,
+            );
+      final changed =
+          (content != null &&
+              (_measuredContentHeight == null ||
+                  (content - _measuredContentHeight!).abs() >= 0.5)) ||
+          (restingContent != null &&
+              (_measuredRestingContentHeight == null ||
+                  (restingContent - _measuredRestingContentHeight!).abs() >=
+                      0.5)) ||
+          (footer != null &&
+              (_measuredFooterHeight == null ||
+                  (footer - _measuredFooterHeight!).abs() >= 0.5)) ||
+          (newRest - _restExtent).abs() >= 0.0005;
+      if (!changed) return;
+      setState(() {
+        if (content != null) _measuredContentHeight = content;
+        if (restingContent != null) {
+          _measuredRestingContentHeight = restingContent;
+        }
+        if (footer != null) _measuredFooterHeight = footer;
+        if ((newRest - _restExtent).abs() >= 0.0005) {
+          _previousRestExtent = _restExtent;
+          _restExtent = newRest;
+        }
+      });
+      _handleSheetChanged();
+      _scheduleSheetReanchor();
     });
   }
 
   /// Expanded anchor: the content's own height, capped by the ceiling.
   ///
-  /// Never below [_sheetRestExtent], so the resting anchor is always a valid
-  /// snap size and [_sheetSnapSizes] can stay a constant.
+  /// Never below the measured resting anchor.
   double _expandedExtent() {
     final content = _measuredContentHeight;
-    if (content == null || _sheetAvailableHeight <= 0) {
+    final footer = _measuredFooterHeight;
+    if (content == null || footer == null || _sheetAvailableHeight <= 0) {
       return _sheetCeilingExtent;
     }
-    final fitted = (content + _sheetRoundSlackPx) / _sheetAvailableHeight;
-    return fitted.clamp(_sheetRestExtent, _sheetCeilingExtent);
+    final fitted =
+        (content + footer + _sheetRoundSlackPx) / _sheetAvailableHeight;
+    return fitted.clamp(_restExtent, _sheetCeilingExtent);
   }
 
   /// Re-anchors the sheet after a content-driven cap change.
@@ -178,7 +257,7 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
   /// beginning a new scroll activity, which leaves the scrollable's pointer
   /// hold undisposed; the next tap inside the sheet then trips Flutter's
   /// `ScrollableState._handleDragCancel` assertion (`_hold == null`). Following
-  /// the cap keeps every resting position on an anchor.
+  /// the cap keeps the sheet on one of its two anchors.
   void _scheduleSheetReanchor() {
     if (_reanchorScheduled) return;
     _reanchorScheduled = true;
@@ -191,11 +270,34 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
           : 0.001;
       final size = _sheetController.size;
       final onAnchor =
-          size <= _sheetMinExtent + tolerance ||
-          (size - _sheetRestExtent).abs() <= tolerance ||
+          (size - _restExtent).abs() <= tolerance ||
           (size - expanded).abs() <= tolerance;
-      if (!onAnchor) _sheetController.jumpTo(expanded);
+      if ((size - _previousRestExtent).abs() <= tolerance) {
+        _sheetController.jumpTo(_restExtent);
+      } else if (!onAnchor) {
+        _sheetController.jumpTo(expanded);
+      }
+      _previousRestExtent = _restExtent;
     });
+  }
+
+  Future<void> _expandSheet() async {
+    if (!_sheetController.isAttached) return;
+    await _sheetController.animateTo(
+      _expandedExtent(),
+      duration: AppMotion.transition,
+      curve: AppMotion.arrivalCurve,
+    );
+  }
+
+  Future<void> _hideForSetPopup() async {
+    _setImmersivePreview(true);
+    await Future<void>.delayed(AppMotion.transition);
+  }
+
+  Future<void> _showAfterSetPopup() {
+    _setImmersivePreview(false);
+    return Future<void>.value();
   }
 
   @override
@@ -244,108 +346,145 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
           data: wallpaperTheme,
           duration: AppMotion.transition,
           curve: AppMotion.arrivalCurve,
-          child: Scaffold(
-            backgroundColor: wallpaperTheme.colorScheme.surface,
-            body: Stack(
-              fit: StackFit.expand,
-              children: [
-                // Full-bleed wallpaper behind every other layer.
-                Positioned.fill(
-                  child: _FullBleedImage(
-                    controller: widget.controller,
-                    heroScope: widget.heroScope,
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: _handlePreviewPointerDown,
+            onPointerMove: _handlePreviewPointerMove,
+            onPointerUp: _handlePreviewPointerEnd,
+            onPointerCancel: _handlePreviewPointerEnd,
+            child: Scaffold(
+              backgroundColor: wallpaperTheme.colorScheme.surface,
+              body: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Full-bleed wallpaper behind every other layer.
+                  Positioned.fill(
+                    child: _FullBleedImage(
+                      controller: widget.controller,
+                      heroScope: widget.heroScope,
+                    ),
                   ),
-                ),
-                // Top controls — explicitly positioned at top, not relying on
-                // Stack's default non-positioned layout which can center.
-                Positioned(
-                  top: 0,
-                  left: 4,
-                  right: 4,
-                  child: SafeArea(
-                    bottom: false,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          M3EIconButton(
-                            onPressed: widget.onBack,
-                            tooltip: 'Back',
-                            // Sits on the full-bleed wallpaper, not on a
-                            // surface: a translucent scrim keeps contrast
-                            // without a bright chip over the photo.
-                            variant: M3EIconButtonVariant.standard,
-                            decoration: imageOverlayIconButtonDecoration,
-                            visualSize: _overlayControlFace,
-                            icon: const Icon(
-                              PhosphorIconsBold.arrowLeft,
-                              size: _overlayControlGlyph,
+                  // Top controls — explicitly positioned at top, not relying on
+                  // Stack's default non-positioned layout which can center.
+                  Positioned(
+                    top: 0,
+                    left: 4,
+                    right: 4,
+                    child: IgnorePointer(
+                      ignoring: _immersivePreview,
+                      child: AnimatedOpacity(
+                        opacity: _immersivePreview ? 0 : 1,
+                        duration: AppMotion.transition,
+                        curve: AppMotion.arrivalCurve,
+                        child: SafeArea(
+                          bottom: false,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                AppBackButton(
+                                  key: _backButtonHitTestKey,
+                                  onPressed: widget.onBack,
+                                  backgroundColor: wallpaperTheme
+                                      .colorScheme
+                                      .primaryContainer,
+                                  foregroundColor: wallpaperTheme
+                                      .colorScheme
+                                      .onPrimaryContainer,
+                                ),
+                              ],
                             ),
                           ),
-                          SignalBuilder(
-                            builder: (context) => FavoriteToggleButton(
-                              selected: favorites.favoriteIds.value.contains(
-                                wallpaper.id,
-                              ),
-                              onPressed: () => favorites.toggle(wallpaper),
-                              visualSize: _overlayControlFace,
-                              iconSize: _overlayControlGlyph,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                // Draggable info sheet — snaps between a collapsed peek, a
-                // resting height and an expanded anchor capped at the content
-                // height (max 0.8) so no dead surface is left below the
-                // actions. Content scrolls once it exceeds the sheet.
-                Positioned.fill(
-                  child: NotificationListener<SizeChangedLayoutNotification>(
-                    onNotification: (_) {
-                      _scheduleContentMeasure();
-                      return true;
-                    },
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        _sheetAvailableHeight = constraints.maxHeight;
-                        final expanded = _expandedExtent();
-                        if (_lastExpandedExtent != null &&
-                            expanded != _lastExpandedExtent) {
-                          _scheduleSheetReanchor();
-                        }
-                        _lastExpandedExtent = expanded;
-                        return DraggableScrollableSheet(
-                          controller: _sheetController,
-                          initialChildSize: _sheetRestExtent,
-                          minChildSize: _sheetMinExtent,
-                          maxChildSize: expanded,
-                          snap: true,
-                          snapSizes: _sheetSnapSizes,
-                          builder: (context, scrollController) {
-                            return ClipRRect(
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(28),
-                              ),
-                              child: _DraggableInfoSheet(
-                                controller: widget.controller,
-                                scrollController: scrollController,
-                                contentKey: _sheetContentKey,
-                                onContentLaidOut: _scheduleContentMeasure,
-                                onColorTap: widget.onColorTap,
-                                onTagTap: widget.onTagTap,
-                                onCollapseForSet: _collapseSheet,
-                              ),
-                            );
-                          },
-                        );
-                      },
+                  // Draggable info sheet — snaps between its measured resting
+                  // anchor and an expanded anchor capped at 0.8. Content scrolls
+                  // once it exceeds the sheet.
+                  Positioned(
+                    left: AppSpacing.lg + AppSpacing.xs,
+                    right: AppSpacing.lg + AppSpacing.xs,
+                    top: 0,
+                    bottom:
+                        MediaQuery.viewPaddingOf(context).bottom +
+                        AppSpacing.sm,
+                    child: IgnorePointer(
+                      ignoring: _immersivePreview,
+                      child: AnimatedOpacity(
+                        opacity: _immersivePreview ? 0 : 1,
+                        duration: AppMotion.transition,
+                        curve: AppMotion.arrivalCurve,
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxWidth: _detailMaxWidth,
+                            ),
+                            child:
+                                NotificationListener<
+                                  SizeChangedLayoutNotification
+                                >(
+                                  onNotification: (_) {
+                                    _scheduleContentMeasure();
+                                    return true;
+                                  },
+                                  child: LayoutBuilder(
+                                    builder: (context, constraints) {
+                                      _sheetAvailableHeight =
+                                          constraints.maxHeight;
+                                      final expanded = _expandedExtent();
+                                      if (_lastExpandedExtent != null &&
+                                          expanded != _lastExpandedExtent) {
+                                        _scheduleSheetReanchor();
+                                      }
+                                      _lastExpandedExtent = expanded;
+                                      return DraggableScrollableSheet(
+                                        controller: _sheetController,
+                                        initialChildSize: _restExtent,
+                                        minChildSize: _restExtent,
+                                        maxChildSize: expanded,
+                                        snap: true,
+                                        builder: (context, scrollController) {
+                                          return ClipRRect(
+                                            key: _dockHitTestKey,
+                                            borderRadius: BorderRadius.circular(
+                                              AppShapes.extraLarge,
+                                            ),
+                                            child: _DraggableInfoSheet(
+                                              controller: widget.controller,
+                                              favorites: favorites,
+                                              scrollController:
+                                                  scrollController,
+                                              contentKey: _sheetContentKey,
+                                              restingContentKey:
+                                                  _restingContentKey,
+                                              footerKey: _footerKey,
+                                              onContentLaidOut:
+                                                  _scheduleContentMeasure,
+                                              onBeforeSetPopup:
+                                                  _hideForSetPopup,
+                                              onAfterSetPopup:
+                                                  _showAfterSetPopup,
+                                              onExpand: _expandSheet,
+                                              onColorTap: widget.onColorTap,
+                                              onTagTap: widget.onTagTap,
+                                              showExpandedDetails:
+                                                  _showExpandedDetails,
+                                            ),
+                                          );
+                                        },
+                                      );
+                                    },
+                                  ),
+                                ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -354,23 +493,23 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
   }
 }
 
-/// Draggable, scrollable info sheet over the wallpaper: a 2×2 metadata
-/// card grid, Colors and Tags sections, and the action group. Colors are
-/// derived from the wallpaper's dominant colors for a vibrant but readable
-/// look in both light/dark. Shows a plain circular indicator until details
-/// are fetched.
+/// Draggable info sheet. The compact header and expanded details share the
+/// supplied scroll view; actions remain fixed in the dock footer.
 ///
 /// The outer [DraggableScrollableSheet] in the screen owns the sheet height;
 /// this widget provides the wallpaper-derived surface, drag handle, and
 /// scrollable content using the sheet's [scrollController] so drag and
 /// scroll are unified (native iOS/Android physics).
 ///
-/// Loaded content is wrapped in a [SizeChangedLayoutNotifier] and keyed by
-/// [contentKey] so the screen can cap the expanded sheet to its real height.
+/// Loaded scroll content is keyed by [contentKey] so the screen can cap the
+/// expanded sheet to its real height.
 final class _DraggableInfoSheet extends StatelessWidget {
   final WallpaperDetailController controller;
+  final FavoritesController favorites;
   final ScrollController scrollController;
   final GlobalKey contentKey;
+  final GlobalKey restingContentKey;
+  final GlobalKey footerKey;
 
   /// Called whenever loaded content is about to lay out.
   ///
@@ -380,19 +519,28 @@ final class _DraggableInfoSheet extends StatelessWidget {
   /// the route opened. Without this hook that first real content is never
   /// measured and the expanded sheet stays at its 80 % ceiling.
   final VoidCallback onContentLaidOut;
+  final VoidCallback onExpand;
+  final Future<void> Function() onBeforeSetPopup;
+  final Future<void> Function() onAfterSetPopup;
 
   final ValueChanged<String>? onColorTap;
   final ValueChanged<String>? onTagTap;
-  final Future<void> Function()? onCollapseForSet;
+  final bool showExpandedDetails;
 
   const _DraggableInfoSheet({
     required this.controller,
+    required this.favorites,
     required this.scrollController,
     required this.contentKey,
+    required this.restingContentKey,
+    required this.footerKey,
     required this.onContentLaidOut,
+    required this.onBeforeSetPopup,
+    required this.onAfterSetPopup,
+    required this.onExpand,
     this.onColorTap,
     this.onTagTap,
-    this.onCollapseForSet,
+    required this.showExpandedDetails,
   });
 
   @override
@@ -409,85 +557,155 @@ final class _DraggableInfoSheet extends StatelessWidget {
             controller.detailsError.value == null;
         // Chain into the screen's debounced post-frame measure: this rebuild
         // is triggered by a signal, not by the screen's own build.
-        if (!isLoading) onContentLaidOut();
-        return Container(
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerLow,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(AppShapes.extraLarge),
-            ),
-          ),
-          child: CustomScrollView(
-            controller: scrollController,
-            slivers: [
-              if (isLoading) ...[
-                SliverToBoxAdapter(
-                  child: _SheetDragHandle(
-                    color: scheme.onSurfaceVariant.withValues(alpha: 0.4),
-                  ),
-                ),
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: M3ELoadingIndicator(
-                      size: 60,
-                      semanticLabel: 'Loading wallpaper details',
-                    ),
-                  ),
-                ),
-              ] else
-                SliverToBoxAdapter(
-                  child: SizeChangedLayoutNotifier(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.xl,
-                      ),
-                      child: Column(
-                        key: contentKey,
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _SheetDragHandle(
-                            color: scheme.onSurfaceVariant.withValues(
-                              alpha: 0.4,
-                            ),
-                          ),
-                          AppSpacing.sm.gap,
-                          Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 520),
+        onContentLaidOut();
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            return Container(
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(AppShapes.extraLarge),
+              ),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: CustomScrollView(
+                      controller: scrollController,
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: SizeChangedLayoutNotifier(
+                            child: Padding(
+                              key: contentKey,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.lg,
+                              ),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  _MetadataGrid(wallpaper: wallpaper),
-                                  AppSpacing.lg.gap,
-                                  WallpaperColorPalette(
-                                    controller: controller,
-                                    onColorTap: onColorTap,
+                                  Padding(
+                                    key: restingContentKey,
+                                    padding: const EdgeInsets.only(
+                                      bottom: AppSpacing.md,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _SheetDragHandle(
+                                          color: scheme.onSurfaceVariant
+                                              .withValues(alpha: 0.4),
+                                          onTap: onExpand,
+                                        ),
+                                        Stack(
+                                          alignment: Alignment.center,
+                                          children: [
+                                            ExcludeSemantics(
+                                              excluding: isLoading,
+                                              child: IgnorePointer(
+                                                ignoring: isLoading,
+                                                child: Opacity(
+                                                  opacity: isLoading ? 0 : 1,
+                                                  child: _DetailHeader(
+                                                    key: const ValueKey(
+                                                      'wallpaper-detail-header',
+                                                    ),
+                                                    wallpaper: wallpaper,
+                                                    favorites: favorites,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            if (isLoading)
+                                              const M3ELoadingIndicator(
+                                                size: 40,
+                                                semanticLabel:
+                                                    'Loading wallpaper details',
+                                              ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  AppSpacing.lg.gap,
-                                  WallpaperTagsSection(
-                                    controller: controller,
-                                    onTagTap: onTagTap,
-                                  ),
-                                  AppSpacing.lg.gap,
-                                  WallpaperActionBar(
-                                    controller: controller,
-                                    onBeforeSetPopup: onCollapseForSet,
-                                  ),
-                                  BottomPadding(),
+                                  if (!isLoading)
+                                    ExcludeSemantics(
+                                      excluding: !showExpandedDetails,
+                                      child: IgnorePointer(
+                                        ignoring: !showExpandedDetails,
+                                        child: AnimatedOpacity(
+                                          opacity: showExpandedDetails ? 1 : 0,
+                                          duration: AppMotion.transition,
+                                          curve: AppMotion.arrivalCurve,
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: AppSpacing.xs,
+                                            ),
+                                            child: Center(
+                                              child: ConstrainedBox(
+                                                constraints:
+                                                    const BoxConstraints(
+                                                      maxWidth: 520,
+                                                    ),
+                                                child: Column(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment
+                                                          .stretch,
+                                                  children: [
+                                                    WallpaperColorPalette(
+                                                      controller: controller,
+                                                      onColorTap: onColorTap,
+                                                    ),
+                                                    AppSpacing.md.gap,
+                                                    WallpaperTagsSection(
+                                                      controller: controller,
+                                                      onTagTap: onTagTap,
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
                           ),
-                        ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizeChangedLayoutNotifier(
+                    child: Container(
+                      key: footerKey,
+                      color: scheme.surfaceContainerLow,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.lg,
+                          AppSpacing.sm,
+                          AppSpacing.lg,
+                          AppSpacing.xl,
+                        ),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxWidth: _detailMaxWidth,
+                            ),
+                            child: WallpaperActionBar(
+                              controller: controller,
+                              onBeforeSetPopup: onBeforeSetPopup,
+                              onAfterSetPopup: onAfterSetPopup,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
+                ],
+              ),
+            );
+          },
         );
       },
     );
@@ -497,20 +715,38 @@ final class _DraggableInfoSheet extends StatelessWidget {
 /// Rounded drag affordance at the top of the info sheet.
 final class _SheetDragHandle extends StatelessWidget {
   final Color color;
+  final VoidCallback onTap;
 
-  const _SheetDragHandle({required this.color});
+  const _SheetDragHandle({required this.color, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 8),
-      child: Center(
-        child: Container(
-          width: 36,
-          height: 4,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(2),
+    return Semantics(
+      button: true,
+      label: 'Expand wallpaper details',
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              width: double.infinity,
+              height: 40,
+              child: Transform.translate(
+                offset: const Offset(0, AppSpacing.xs),
+                child: Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -599,64 +835,171 @@ final class _FullBleedImage extends StatelessWidget {
   }
 }
 
-/// 2-column metadata grid: Resolution · File size / Favorites · Uploader.
-///
-/// Aspect ratio and upload date are deliberately not shown: they added two
-/// cards without changing how anyone chooses a wallpaper. Values come from
-/// the pure [WallpaperMetadata] formatters; cards render with the ambient
-/// wallpaper-derived theme.
-final class _MetadataGrid extends StatelessWidget {
+final class _DetailHeader extends StatelessWidget {
   final Wallpaper wallpaper;
+  final FavoritesController favorites;
 
-  const _MetadataGrid({required this.wallpaper});
+  const _DetailHeader({
+    super.key,
+    required this.wallpaper,
+    required this.favorites,
+  });
 
   @override
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final size = WallpaperMetadata.fileSize(wallpaper.fileSizeBytes, locale);
+    final uploadedAge = WallpaperMetadata.relativeUploadAge(
+      wallpaper.createdAt,
+    );
 
-    final cells = <({IconData icon, String label, String value})>[
-      (
-        icon: PhosphorIconsFill.frameCorners,
-        label: 'Resolution',
-        value: wallpaper.resolution.isNotEmpty ? wallpaper.resolution : '-',
-      ),
-      (icon: PhosphorIconsFill.file, label: 'File size', value: size ?? '-'),
-      (
-        icon: PhosphorIconsFill.heart,
-        label: 'Favorites',
-        value: WallpaperMetadata.count(wallpaper.favorites, locale),
-      ),
-      (
-        icon: PhosphorIconsFill.user,
-        label: 'Uploader',
-        value: wallpaper.uploader?.username ?? '-',
-      ),
-    ];
-
-    return Column(
-      children: [
-        for (var row = 0; row < cells.length; row += 2) ...[
-          if (row > 0) const SizedBox(height: AppSpacing.md),
-          // IntrinsicHeight equalizes the two cards' heights without
-          // stretching into the scroll view's unbounded constraints.
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SignalBuilder(
+      builder: (context) {
+        final theme = Theme.of(context);
+        final scheme = theme.colorScheme;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
               children: [
-                Expanded(child: cells[row].toCard()),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(child: cells[row + 1].toCard()),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xs,
+                    ),
+                    child: Wrap(
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        _SummaryFact(
+                          icon: PhosphorIconsBold.frameCorners,
+                          value: wallpaper.resolution.isNotEmpty
+                              ? wallpaper.resolution
+                              : '-',
+                        ),
+                        _SummaryFact(
+                          icon: PhosphorIconsBold.file,
+                          value: size ?? '-',
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                FavoriteToggleButton(
+                  selected: favorites.favoriteIds.value.contains(wallpaper.id),
+                  onPressed: () => favorites.toggle(wallpaper),
+                  size: M3EIconButtonSize.sm,
+                  visualSize: const Size.square(40),
+                  iconSize: 22,
+                  surface: FavoriteToggleSurface.subtle,
+                ),
+                const SizedBox(width: AppSpacing.xs),
               ],
             ),
-          ),
-        ],
-      ],
+            const SizedBox(height: AppSpacing.xs),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final uploader = Text.rich(
+                    TextSpan(
+                      children: [
+                        const TextSpan(text: 'by '),
+                        TextSpan(
+                          text: wallpaper.uploader?.username ?? '-',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.tertiary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    key: const ValueKey('wallpaper-uploader'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  );
+                  if (uploadedAge == null) return uploader;
+
+                  final uploadLabel = 'Uploaded $uploadedAge';
+                  final uploadAge = Semantics(
+                    label: uploadLabel,
+                    child: ExcludeSemantics(
+                      child: Text(
+                        uploadLabel,
+                        key: const ValueKey('wallpaper-upload-age'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  );
+                  if (constraints.maxWidth < 240) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        uploader,
+                        const SizedBox(height: AppSpacing.xs),
+                        uploadAge,
+                      ],
+                    );
+                  }
+
+                  return Row(
+                    children: [
+                      Expanded(child: uploader),
+                      const SizedBox(width: AppSpacing.sm),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth * 0.55,
+                        ),
+                        child: uploadAge,
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
 
-extension on ({IconData icon, String label, String value}) {
-  WallpaperInfoCard toCard() =>
-      WallpaperInfoCard(icon: icon, label: label, value: value);
+final class _SummaryFact extends StatelessWidget {
+  final IconData icon;
+  final String value;
+  const _SummaryFact({required this.icon, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 18, color: scheme.primary),
+        const SizedBox(width: AppSpacing.sm),
+        Flexible(
+          fit: FlexFit.loose,
+          child: Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: scheme.onSurface,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

@@ -33,6 +33,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:system_wallpaper/system_wallpaper.dart';
 import 'package:vanne/core/downloads/download_service.dart';
 import 'package:vanne/features/wallpaper_detail/application/wallpaper_detail_controller.dart';
+import 'package:vanne/features/wallpaper_detail/presentation/widgets/wallpaper_action_bar.dart';
 import 'package:vanne/shared/widgets/app_snack.dart';
 
 import '../support/test_app.dart';
@@ -84,16 +85,18 @@ final class _ImageHost implements HttpClientAdapter {
       case _HostMode.stall:
         final body = StreamController<Uint8List>();
         // A real adapter surfaces cancellation as an error on the body.
-        unawaited(cancelFuture?.then((_) {
-          if (body.isClosed) return;
-          body.addError(
-            DioException(
-              requestOptions: options,
-              type: DioExceptionType.cancel,
-            ),
-          );
-          body.close();
-        }));
+        unawaited(
+          cancelFuture?.then((_) {
+            if (body.isClosed) return;
+            body.addError(
+              DioException(
+                requestOptions: options,
+                type: DioExceptionType.cancel,
+              ),
+            );
+            body.close();
+          }),
+        );
         return ResponseBody(body.stream, 200);
     }
   }
@@ -104,10 +107,13 @@ final class _ImageHost implements HttpClientAdapter {
 
 void main() {
   Finder tile(String id) => find.byKey(ValueKey('wallpaper-tile-$id'));
+  Finder setAction() => find.descendant(
+    of: find.byType(WallpaperActionBar),
+    matching: find.bySemanticsLabel('Set wallpaper'),
+  );
   final back = find.byIcon(PhosphorIconsBold.arrowLeft).first;
 
-  /// The action row lives inside a draggable sheet; scroll it into view first,
-  /// exactly like a user reaching for it.
+  /// Expand detail content for controls below the resting peek.
   Future<void> revealSheet(WidgetTester tester, Finder finder) async {
     await tester.drag(
       find.byType(CustomScrollView).last,
@@ -119,7 +125,18 @@ void main() {
   }
 
   Future<void> tapSheet(WidgetTester tester, TestApp app, Finder finder) async {
-    await revealSheet(tester, finder);
+    if (finder.hitTestable().evaluate().isEmpty) {
+      await revealSheet(tester, finder);
+    }
+    // After a set-popup closes, the dock restores from its immersive
+    // preview over a few frames; on slow runners a tap can land inside
+    // that window and miss. Wait until the action accepts hits again.
+    await app.settleUntil(
+      tester,
+      () => finder.hitTestable().evaluate().isNotEmpty,
+      reason: 'sheet action actionable',
+      maxRounds: 120,
+    );
     await app.persistTap(tester, finder);
   }
 
@@ -149,7 +166,7 @@ void main() {
     );
     await pumpUntil(tester, tile('alpha'), reason: 'discover tile');
     await app.tap(tester, tile('alpha'));
-    await pumpUntil(tester, find.text('Set'), reason: 'detail actions');
+    await pumpUntil(tester, setAction(), reason: 'detail actions');
     return host;
   }
 
@@ -192,11 +209,12 @@ void main() {
     }))!;
     expect(await exists(tester, legacy), isTrue);
 
-    await tapSheet(tester, app, find.text('Set'));
+    await tapSheet(tester, app, setAction());
     await app.settleUntil(
       tester,
-      () => find.text('Set wallpaper').evaluate().isNotEmpty,
+      () => find.text('Home Screen').evaluate().isNotEmpty,
       reason: 'set-wallpaper sheet after a fresh download',
+      maxRounds: 300,
     );
     expect(host.transfers, 1, reason: 'the stale prefix was never reused');
 
@@ -220,11 +238,12 @@ void main() {
 
     // A second option reuses the preparation from a moment ago.
     await clearSnack(tester);
-    await tapSheet(tester, app, find.text('Set'));
+    await tapSheet(tester, app, setAction());
     await app.settleUntil(
       tester,
-      () => find.text('Set wallpaper').evaluate().isNotEmpty,
+      () => find.text('Home Screen').evaluate().isNotEmpty,
       reason: 'second sheet',
+      maxRounds: 300,
     );
     expect(host.transfers, 1, reason: 'a prepared file is not refetched');
 
@@ -234,11 +253,9 @@ void main() {
       () => app.wallpaperPlatform.appliedPaths.length == 2,
       reason: 'second apply reached platform',
     );
-    expect(
-      await preparedFiles(tester),
-      ['wallhaven_alpha.jpg'],
-      reason: 'one published file, no scratch leftovers',
-    );
+    expect(await preparedFiles(tester), [
+      'wallhaven_alpha.jpg',
+    ], reason: 'one published file, no scratch leftovers');
   });
 
   appTest('a failed preparation reports, keeps nothing, and retries', (
@@ -248,14 +265,17 @@ void main() {
     final host = await openDetail(tester, app);
     host.mode = _HostMode.offline;
 
-    await tapSheet(tester, app, find.text('Set'));
-    await pumpUntil(
+    await tapSheet(tester, app, setAction());
+    await app.settleUntil(
       tester,
-      find.text('Network unavailable. Check your connection.'),
+      () => find
+          .text('Network unavailable. Check your connection.')
+          .evaluate()
+          .isNotEmpty,
       reason: 'offline message for a failed preparation',
     );
     expect(
-      find.text('Set wallpaper'),
+      find.text('Home Screen'),
       findsNothing,
       reason: 'no sheet is offered for a file that does not exist',
     );
@@ -268,11 +288,12 @@ void main() {
     // The user fixes their connection and taps again.
     host.mode = _HostMode.serve;
     await clearSnack(tester);
-    await tapSheet(tester, app, find.text('Set'));
+    await tapSheet(tester, app, setAction());
     await app.settleUntil(
       tester,
-      () => find.text('Set wallpaper').evaluate().isNotEmpty,
+      () => find.text('Home Screen').evaluate().isNotEmpty,
       reason: 'retry after the network came back',
+      maxRounds: 300,
     );
     expect(host.transfers, 2, reason: 'the retry did a real transfer');
 
@@ -298,8 +319,8 @@ void main() {
     );
     host.mode = _HostMode.stall;
 
-    await revealSheet(tester, find.text('Set'));
-    await tester.runAsync(() => tester.tap(find.text('Set')));
+    expect(setAction().hitTestable(), findsOneWidget);
+    await tester.runAsync(() => tester.tap(setAction()));
     // The transfer runs in the real zone, so let real time pass.
     await app.settle(tester, rounds: 4);
     expect(host.transfers, 1, reason: 'the transfer started');

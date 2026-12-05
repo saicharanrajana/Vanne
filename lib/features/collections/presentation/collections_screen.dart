@@ -9,6 +9,7 @@ import 'package:signals/signals_flutter.dart';
 
 import '../../../app/dependencies.dart';
 import '../../../app/router/tab_scroll_coordinator.dart';
+import '../../../app/theme/app_shapes.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/collections/collection_entry.dart';
 import '../../../core/collections/seed_collections.dart';
@@ -438,22 +439,24 @@ final class _CollectionCard extends StatelessWidget {
     };
 
     if (preview) {
-      return M3EShapeContainer(
-        kind: M3EShapeKind.square,
-        color: background,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (hasCover) _cover(context, coverAsset: coverAsset),
-            if (hasCover) ..._coverScrims(),
-            _label(
-              context: context,
-              title: title,
-              subtitle: subtitle,
-              foreground: foreground,
-              hasCover: hasCover,
-            ),
-          ],
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(AppShapes.largeIncreased),
+        child: ColoredBox(
+          color: background,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (hasCover) _cover(context, coverAsset: coverAsset),
+              if (hasCover) ..._coverScrims(),
+              _label(
+                context: context,
+                title: title,
+                subtitle: subtitle,
+                foreground: foreground,
+                hasCover: hasCover,
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -464,42 +467,44 @@ final class _CollectionCard extends StatelessWidget {
           ? 'Open $title collection'
           : 'Open $title collection, $subtitle',
       customSemanticsActions: reorderActions.isEmpty ? null : reorderActions,
-      child: M3EShapeContainer(
+      child: ClipRRect(
         key: ValueKey('collection-surface-${entry.id}'),
-        kind: M3EShapeKind.square,
-        color: background,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (hasCover) _cover(context, coverAsset: coverAsset),
-            if (hasCover) ..._coverScrims(),
-            Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                onTap: onTap,
-                child: _label(
-                  context: context,
-                  title: title,
-                  subtitle: subtitle,
-                  foreground: foreground,
-                  hasCover: hasCover,
+        borderRadius: BorderRadius.circular(AppShapes.largeIncreased),
+        child: ColoredBox(
+          color: background,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (hasCover) _cover(context, coverAsset: coverAsset),
+              if (hasCover) ..._coverScrims(),
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: onTap,
+                  child: _label(
+                    context: context,
+                    title: title,
+                    subtitle: subtitle,
+                    foreground: foreground,
+                    hasCover: hasCover,
+                  ),
                 ),
               ),
-            ),
-            // Reorder actions live in the corner so they are reachable
-            // without a drag gesture (keyboard, switch access, small precise
-            // targets) and without a long press the card itself consumes.
-            if (onMoveToStart != null || onMoveToEnd != null)
-              PositionedDirectional(
-                end: AppSpacing.sm,
-                bottom: AppSpacing.sm,
-                child: _ReorderMenu(
-                  onMoveToStart: onMoveToStart,
-                  onMoveToEnd: onMoveToEnd,
-                  hasCover: hasCover,
+              // Reorder actions live in the corner so they are reachable
+              // without a drag gesture (keyboard, switch access, small precise
+              // targets) and without a long press the card itself consumes.
+              if (onMoveToStart != null || onMoveToEnd != null)
+                PositionedDirectional(
+                  end: AppSpacing.sm,
+                  bottom: AppSpacing.sm,
+                  child: _ReorderMenu(
+                    onMoveToStart: onMoveToStart,
+                    onMoveToEnd: onMoveToEnd,
+                    hasCover: hasCover,
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -681,12 +686,20 @@ final class _ReorderMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return M3EMenu.entries(
       position: M3EMenuAnchorPosition.topEnd,
       anchorBuilder: (context, open) => M3EIconButton(
         variant: M3EIconButtonVariant.standard,
         size: M3EIconButtonSize.xs,
-        decoration: hasCover ? imageOverlayIconButtonDecoration : null,
+        decoration: hasCover
+            ? imageOverlayIconButtonDecoration
+            : M3EIconButtonDecoration(
+                backgroundColor: WidgetStatePropertyAll(
+                  scheme.onSurface.withValues(alpha: 0.12),
+                ),
+                foregroundColor: WidgetStatePropertyAll(scheme.surface),
+              ),
         onPressed: open,
         tooltip: 'Reorder collection',
         semanticLabel: 'Reorder collection',

@@ -69,7 +69,10 @@ final class SettingsController {
   /// feeds restart exactly once per real change. Writing the store directly
   /// would persist the choice but leave every mounted feed on the old one.
   void setBlockedTags(Set<String> value) {
-    final normalized = value.map(_normalizeTag).where((s) => s.isNotEmpty).toSet();
+    final normalized = value
+        .map(_normalizeTag)
+        .where((s) => s.isNotEmpty)
+        .toSet();
     _repository.setBlockedTags(normalized);
     blockedTags.set(_repository.blockedTags);
   }

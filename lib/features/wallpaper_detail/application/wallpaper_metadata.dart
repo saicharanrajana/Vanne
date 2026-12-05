@@ -33,14 +33,27 @@ abstract final class WallpaperMetadata {
     return ratio.isNotEmpty ? ratio : '-';
   }
 
-  /// Short localized calendar date, e.g. `Jun 12, 2023` (en) or
-  /// `12. Juni 2023` (de). Null when the listing carried no `created_at`.
-  static String? uploadedDate(DateTime? createdAt, String locale) {
+  /// Relative upload age for the detail header, e.g. `4 hours ago` or
+  /// `3 months ago`. Future timestamps and ages under one minute read as
+  /// `just now`; missing listing metadata returns null.
+  static String? relativeUploadAge(DateTime? createdAt, {DateTime? now}) {
     if (createdAt == null) return null;
-    return DateFormat.yMMMd(Intl.canonicalizedLocale(locale)).format(createdAt);
+
+    final elapsed = (now ?? DateTime.now()).difference(createdAt);
+    if (elapsed.isNegative || elapsed.inMinutes < 1) return 'just now';
+    if (elapsed.inHours < 1) return _relativeUnit(elapsed.inMinutes, 'minute');
+    if (elapsed.inDays < 1) return _relativeUnit(elapsed.inHours, 'hour');
+    if (elapsed.inDays < 30) return _relativeUnit(elapsed.inDays, 'day');
+    if (elapsed.inDays < 365) {
+      return _relativeUnit(elapsed.inDays ~/ 30, 'month');
+    }
+    return _relativeUnit(elapsed.inDays ~/ 365, 'year');
   }
 
   /// Locale-aware grouping for large counts, e.g. `1,234` / `1.234`.
   static String count(int value, String locale) =>
       NumberFormat.decimalPattern(locale).format(value);
+
+  static String _relativeUnit(int value, String unit) =>
+      '$value $unit${value == 1 ? '' : 's'} ago';
 }

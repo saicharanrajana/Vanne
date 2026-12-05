@@ -5,6 +5,7 @@ import 'package:wallhaven_client/wallhaven_client.dart';
 
 import '../../../core/domain/favorite_wallpaper.dart';
 import '../../../core/favorites/favorites_repository.dart';
+import '../../../shared/widgets/app_toast.dart';
 
 /// Reactive favorites state shared by grids, detail screens and the
 /// Favorites tab. Toggling updates every visible instance instantly.
@@ -109,7 +110,15 @@ final class FavoritesController {
 
     _setEntry(id, before == null ? _snapshotOf(wallpaper) : null);
 
-    return _serialize(id, () => _sync(id, revision: revision));
+    return _serialize(id, () async {
+      final succeeded = await _sync(id, revision: revision);
+      if (succeeded && _revisions[id] == revision) {
+        await AppToast.show(
+          before == null ? 'Added to favorites' : 'Removed from favorites',
+        );
+      }
+      return succeeded;
+    });
   }
 
   /// Makes storage match the current state for [id].
@@ -164,17 +173,18 @@ final class FavoritesController {
     return result;
   }
 
-  static FavoriteWallpaper _snapshotOf(Wallpaper wallpaper) => FavoriteWallpaper(
-    id: wallpaper.id,
-    pageUrl: wallpaper.url,
-    imageUrl: wallpaper.path,
-    thumbnailUrl: wallpaper.thumbnails.bestForGrid,
-    width: wallpaper.width,
-    height: wallpaper.height,
-    resolution: wallpaper.resolution,
-    ratio: wallpaper.ratio,
-    fileSizeBytes: wallpaper.fileSizeBytes,
-    fileType: wallpaper.fileType,
-    createdAt: wallpaper.createdAt,
-  );
+  static FavoriteWallpaper _snapshotOf(Wallpaper wallpaper) =>
+      FavoriteWallpaper(
+        id: wallpaper.id,
+        pageUrl: wallpaper.url,
+        imageUrl: wallpaper.path,
+        thumbnailUrl: wallpaper.thumbnails.bestForGrid,
+        width: wallpaper.width,
+        height: wallpaper.height,
+        resolution: wallpaper.resolution,
+        ratio: wallpaper.ratio,
+        fileSizeBytes: wallpaper.fileSizeBytes,
+        fileType: wallpaper.fileType,
+        createdAt: wallpaper.createdAt,
+      );
 }

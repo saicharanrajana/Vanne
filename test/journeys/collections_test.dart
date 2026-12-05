@@ -64,7 +64,7 @@ void main() {
     );
     await pumpUntil(
       tester,
-      find.text('fixture-user'),
+      find.textContaining('fixture-user', findRichText: true),
       reason: 'detail metadata loaded',
     );
 
@@ -110,6 +110,10 @@ void main() {
         reason: 'seeded covers carry a palette sampled from the asset',
       );
     }
+    expect(
+      tester.widget<ClipRRect>(surface('seed-art')).borderRadius,
+      BorderRadius.circular(20),
+    );
     // Creation lives in the tag/color grid's bookmark, not this screen.
     expect(find.text('New collection'), findsNothing);
 
@@ -451,14 +455,19 @@ void main() {
       (e) => e.name == '#663399',
     );
     final background = tester
-        .widget<M3EShapeContainer>(surface(entry.id))
+        .widget<ColoredBox>(
+          find.descendant(
+            of: surface(entry.id),
+            matching: find.byType(ColoredBox),
+          ),
+        )
         .color;
     expect(background, const Color(0xFF663399));
 
     final title = tester.widget<Text>(find.text('Vivid Purple'));
     final subtitle = tester.widget<Text>(find.text('#663399'));
     expect(
-      ColorDisplay.contrastRatio(title.style!.color!, background!),
+      ColorDisplay.contrastRatio(title.style!.color!, background),
       greaterThanOrEqualTo(ColorDisplay.minimumContrast),
     );
     expect(
@@ -481,7 +490,7 @@ void main() {
     );
     await pumpUntil(
       tester,
-      find.text('fixture-user'),
+      find.textContaining('fixture-user', findRichText: true),
       reason: 'detail metadata loaded',
     );
 
@@ -490,6 +499,11 @@ void main() {
           widget is Semantics &&
           widget.properties.label == 'View #123456 wallpapers',
     );
+    await tester.drag(
+      find.byType(CustomScrollView).last,
+      const Offset(0, -300),
+    );
+    await pumpFrames(tester, 6, const Duration(milliseconds: 100));
     await tester.ensureVisible(swatch);
     await pumpFrames(tester, 6, const Duration(milliseconds: 100));
     await app.tap(tester, swatch);
@@ -542,7 +556,14 @@ void main() {
     );
     expect(find.text('#123456'), findsOneWidget);
     expect(
-      tester.widget<M3EShapeContainer>(surface(entry.id)).color,
+      tester
+          .widget<ColoredBox>(
+            find.descendant(
+              of: surface(entry.id),
+              matching: find.byType(ColoredBox),
+            ),
+          )
+          .color,
       const Color(0xFF123456),
     );
 
@@ -679,24 +700,26 @@ void main() {
         reason: 'Add and Added keep the same footprint',
       );
 
-      // The confirmation snackbar must not cover the filter FAB; Scaffold owns
-      // both so it can lift the FAB above its floating snackbar.
-      await pumpUntil(tester, find.byType(SnackBar), reason: 'Added snackbar');
+      // The confirmation is a native toast, not a snackbar laid over the
+      // results, and the filter FAB stays usable immediately after saving.
+      await app.settleUntil(
+        tester,
+        () => app.toasts.contains('Added to Collections'),
+        reason: 'added confirmation toast',
+      );
+      expect(
+        find.byType(SnackBar),
+        findsNothing,
+        reason: 'no snackbar covers the results',
+      );
       final filterFab = find.byKey(
         const ValueKey('feed-filter-trigger-filtered'),
-      );
-      final snackRect = tester.getRect(find.byType(SnackBar));
-      final fabRect = tester.getRect(filterFab);
-      expect(
-        snackRect.bottom,
-        lessThanOrEqualTo(fabRect.top),
-        reason: 'the snackbar sits above, not over, the filter FAB',
       );
       await app.tap(tester, filterFab);
       await pumpUntil(
         tester,
         find.text('Sort & Filter'),
-        reason: 'filter FAB remains usable while the snackbar is visible',
+        reason: 'filter FAB remains usable after saving',
       );
       await app.tap(tester, find.text('Apply'));
       await app.settleUntil(
@@ -965,7 +988,7 @@ void main() {
     );
   });
 
-  appTest('a saved collection opens its filters from a floating trigger', (
+  appTest('a saved collection opens its filters from the filter strip', (
     tester,
     app,
   ) async {
@@ -976,12 +999,10 @@ void main() {
     expect(
       find.text('Newest'),
       findsNothing,
-      reason: 'no filter chip row above the grid',
+      reason: 'no sort chip row above the grid',
     );
-    final trigger = find.byKey(
-      const ValueKey('feed-filter-trigger-collection'),
-    );
-    expect(trigger, findsOneWidget, reason: 'collection offers a filter FAB');
+    final trigger = find.bySemanticsLabel('Sort and filter');
+    expect(trigger, findsOneWidget, reason: 'collection offers a filter strip');
 
     final searchesBefore = app.network.searches.length;
     await app.tap(tester, trigger);

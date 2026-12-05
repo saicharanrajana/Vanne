@@ -16,7 +16,7 @@ import 'wallpaper_section_card.dart';
 ///
 /// * Collapsed: the first two tags plus a `+N` pill (only when more exist).
 /// * Expanded: every tag in a wrapping chip layout (never a horizontal
-///   scroll) and a chevron collapse affordance in the header.
+///   scroll) and a chevron affordance inside the tonal section container.
 /// * Expansion animates via [AnimatedSize] — no nested-scroll concerns.
 /// * Hidden entirely when the wallpaper has no tags (listings before the
 ///   detail fetch resolves).
@@ -64,11 +64,14 @@ final class _WallpaperTagsSectionState extends State<WallpaperTagsSection> {
             curve: AppMotion.arrivalCurve,
             alignment: Alignment.topCenter,
             child: Wrap(
+              alignment: _expanded
+                  ? WrapAlignment.center
+                  : WrapAlignment.start,
               spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
+              runSpacing: _expanded ? AppSpacing.xs : AppSpacing.sm,
               children: [
                 for (final tag in _visibleTags(tags))
-                  _TagChip(
+                  _TagPill(
                     name: tag.name,
                     onTap: widget.onTagTap == null
                         ? null
@@ -92,8 +95,7 @@ final class _WallpaperTagsSectionState extends State<WallpaperTagsSection> {
       _expanded ? tags : tags.take(WallpaperTagsSection.collapsedPreviewCount);
 }
 
-/// Tappable rotating chevron affordance — down when collapsible, up when
-/// expanded.
+/// Plain tappable rotating chevron — down to expand and up to collapse.
 final class _Chevron extends StatelessWidget {
   final bool expanded;
   final VoidCallback onTap;
@@ -127,28 +129,28 @@ final class _Chevron extends StatelessWidget {
 
 /// Stadium tag chip on the wallpaper-derived secondary container. Tappable
 /// when [onTap] is provided.
-final class _TagChip extends StatelessWidget {
+final class _TagPill extends StatelessWidget {
   final String name;
   final VoidCallback? onTap;
 
-  const _TagChip({required this.name, this.onTap});
+  const _TagPill({required this.name, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final chip = Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
+        horizontal: AppSpacing.md,
         vertical: AppSpacing.sm,
       ),
       decoration: BoxDecoration(
-        color: scheme.tertiary,
+        color: scheme.secondaryContainer,
         borderRadius: BorderRadius.circular(AppShapes.full),
       ),
       child: Text(
         name,
         style: Theme.of(context).textTheme.labelLarge
-            ?.copyWith(color: scheme.onTertiary),
+            ?.copyWith(color: scheme.onSecondaryContainer),
       ),
     );
     if (onTap == null) return chip;
@@ -157,13 +159,13 @@ final class _TagChip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppShapes.full),
-        child: chip,
+        child: SizedBox(height: 48, child: Center(widthFactor: 1, child: chip)),
       ),
     );
   }
 }
 
-/// Tappable `+N` pill that expands the section.
+/// Tappable, distinct `+N` control that expands the section.
 final class _OverflowChip extends StatelessWidget {
   final int count;
   final VoidCallback onTap;
@@ -172,11 +174,42 @@ final class _OverflowChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return M3EChip(
-      label: '+$count',
-      type: M3EChipType.assist,
-      elevated: true,
-      onPressed: onTap,
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final radius = BorderRadius.circular(AppShapes.medium);
+
+    return Semantics(
+      button: true,
+      label: 'Show $count more tags',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: SizedBox(
+            height: 48,
+            child: Center(
+              widthFactor: 1,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.tertiaryContainer,
+                  borderRadius: radius,
+                ),
+                child: Text(
+                  '+$count',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: scheme.onTertiaryContainer,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

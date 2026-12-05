@@ -64,7 +64,7 @@ void main() {
     );
     await pumpUntil(
       tester,
-      find.text('fixture-user'),
+      find.textContaining('fixture-user', findRichText: true),
       reason: 'detail metadata loaded',
     );
 
@@ -490,7 +490,7 @@ void main() {
     );
     await pumpUntil(
       tester,
-      find.text('fixture-user'),
+      find.textContaining('fixture-user', findRichText: true),
       reason: 'detail metadata loaded',
     );
 
@@ -499,6 +499,11 @@ void main() {
           widget is Semantics &&
           widget.properties.label == 'View #123456 wallpapers',
     );
+    await tester.drag(
+      find.byType(CustomScrollView).last,
+      const Offset(0, -300),
+    );
+    await pumpFrames(tester, 6, const Duration(milliseconds: 100));
     await tester.ensureVisible(swatch);
     await pumpFrames(tester, 6, const Duration(milliseconds: 100));
     await app.tap(tester, swatch);

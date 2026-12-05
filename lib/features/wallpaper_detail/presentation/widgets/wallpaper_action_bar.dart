@@ -12,27 +12,25 @@ import '../../../../shared/widgets/app_snack.dart';
 import '../../application/wallpaper_detail_controller.dart';
 import 'set_wallpaper_sheet.dart';
 
-const double _setButtonTextSize = 20;
-const double _actionSpacing = 4;
-const int _primaryActionFlex = 3;
-const int _totalActionFlex = _primaryActionFlex + 2;
-const double _minimumActionHeight = 48;
-const double _maximumActionHeight = 80;
-const double _outerActionOpticalInsetFraction = 0.06;
+const double _actionSpacing = 8;
+const double _minimumActionHeight = 56;
+const double _regularActionHeight = 64;
 
-/// The detail sheet's cohesive action group:
-/// `[ ↓ ] [   Set   ] [ ↗ ]` — tonal squares flanking a filled primary action.
+/// The detail sheet's action dock: rounded-square secondary actions flank the
+/// independent filled "Set wallpaper" action.
 ///
 /// "Set" now follows: tap → wavy indicator while tmp file resolves →
 /// then 4-option sheet (Home/Lock/Both/Crop and set via ATTACH_DATA).
 final class WallpaperActionBar extends StatelessWidget {
   final WallpaperDetailController controller;
   final Future<void> Function()? onBeforeSetPopup;
+  final Future<void> Function()? onAfterSetPopup;
 
   const WallpaperActionBar({
     super.key,
     required this.controller,
     this.onBeforeSetPopup,
+    this.onAfterSetPopup,
   });
 
   @override
@@ -52,54 +50,38 @@ final class WallpaperActionBar extends StatelessWidget {
         final scheme = theme.colorScheme;
         return LayoutBuilder(
           builder: (context, constraints) {
-            final sideWidth =
-                (constraints.maxWidth - 2 * _actionSpacing) / _totalActionFlex;
-            final height = sideWidth
-                .clamp(_minimumActionHeight, _maximumActionHeight)
-                .toDouble();
+            final height = constraints.maxWidth < 300
+                ? _minimumActionHeight
+                : _regularActionHeight;
             final size = M3EButtonSize.custom(height: height);
-            final innerRadius = M3ETheme.of(context).buttonGroupTheme
-                .connectedInnerRadiusFor(size);
-            // The D-shaped end segments have more visual weight toward their
-            // flat edge; inset their contents slightly for optical centering.
-            final opticalInset = sideWidth * _outerActionOpticalInsetFraction;
-            final direction = Directionality.of(context) == TextDirection.ltr
-                ? 1.0
-                : -1.0;
-            return M3EButtonGroup(
-              type: M3EButtonGroupType.connected,
-              shape: M3EButtonShape.round,
-              size: size,
-              spacing: _actionSpacing,
-              style: M3EButtonStyle.tonal,
-              overflowStrategy: const _WallpaperActionLayout(),
-              // These are commands, not mutually exclusive selections. Keep the
-              // controlled selection empty so repeated taps invoke the same action.
-              selectedIndex: null,
-              onSelectedIndexChanged: (index) {
-                switch (index) {
-                  case 0:
-                    _download(context, controller);
-                  case 1:
-                    _prepareAndShowSheet(
-                      context,
-                      controller,
-                      onBeforeSetPopup: onBeforeSetPopup,
-                    );
-                  case 2:
-                    _openSource(context, controller);
-                }
-              },
-              actions: [
-                M3EButtonGroupAction(
-                  tooltip: 'Download wallpaper',
-                  semanticLabel: isBusy
-                      ? 'Downloading wallpaper'
-                      : 'Download wallpaper',
-                  enabled: !isBusy,
-                  icon: Transform.translate(
-                    offset: Offset(opticalInset * direction, 0),
-                    child: isBusy
+            final narrow = constraints.maxWidth < 300;
+            final sideDecoration = M3EIconButtonDecoration(
+              backgroundColor: WidgetStatePropertyAll(
+                scheme.secondaryContainer,
+              ),
+              foregroundColor: WidgetStatePropertyAll(
+                scheme.onSecondaryContainer,
+              ),
+            );
+            return Row(
+              children: [
+                SizedBox(
+                  width: height,
+                  height: height,
+                  child: M3EIconButton(
+                    onPressed: isBusy
+                        ? null
+                        : () => _download(context, controller),
+                    tooltip: 'Download wallpaper',
+                    semanticLabel: isBusy
+                        ? 'Downloading wallpaper'
+                        : 'Download wallpaper',
+                    variant: M3EIconButtonVariant.tonal,
+                    size: M3EIconButtonSize.md,
+                    shape: M3EIconButtonShapeVariant.square,
+                    visualSize: Size.square(height),
+                    decoration: sideDecoration,
+                    icon: isBusy
                         ? ExcludeSemantics(
                             child: M3EProgressIndicator.circularWavy(
                               value: downloadProgress,
@@ -112,48 +94,72 @@ final class WallpaperActionBar extends StatelessWidget {
                           ),
                   ),
                 ),
-                M3EButtonGroupAction(
-                  semanticLabel: isPreparing
-                      ? 'Preparing wallpaper'
-                      : 'Set wallpaper',
-                  enabled: !isPreparing,
-                  decoration: M3EButtonDecoration.styleFrom(
-                    // A tap immediately disables Set for preparation. Keep its
-                    // corners stable instead of starting then reversing a morph.
-                    pressedRadius: innerRadius,
-                    backgroundColor: scheme.primary,
-                    foregroundColor: scheme.onPrimary,
-                    // Preparation disables repeat taps but is not an
-                    // unavailable action; retain the primary loading surface.
-                    disabledBackgroundColor: scheme.primary,
-                    disabledForegroundColor: scheme.onPrimary,
-                  ),
-                  // All three actions use the content/icon slot deliberately.
-                  // A label makes the package remeasure on enabled changes and
-                  // briefly replace our proportional layout with equal widths.
-                  // The explicit semanticLabel still names this text action.
-                  icon: isPreparing
-                      ? ExcludeSemantics(
-                          child: M3EProgressIndicator.circularWavy(
-                            size: 28,
-                            color: scheme.onPrimary,
-                          ),
-                        )
-                      : Text(
-                          'Set',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontSize: _setButtonTextSize,
-                            fontWeight: FontWeight.w700,
-                            color: scheme.onPrimary,
-                          ),
+                const SizedBox(width: _actionSpacing),
+                Expanded(
+                  child: SizedBox(
+                    height: height,
+                    child: M3EButton(
+                      onPressed: isPreparing
+                          ? null
+                          : () => _prepareAndShowSheet(
+                              context,
+                              controller,
+                              onBeforeSetPopup: onBeforeSetPopup,
+                              onAfterSetPopup: onAfterSetPopup,
+                            ),
+                      enabled: !isPreparing,
+                      semanticLabel: isPreparing
+                          ? 'Preparing wallpaper'
+                          : 'Set wallpaper',
+                      style: M3EButtonStyle.filled,
+                      size: size,
+                      shape: M3EButtonShape.round,
+                      decoration: M3EButtonDecoration.styleFrom(
+                        backgroundColor: scheme.primary,
+                        foregroundColor: scheme.onPrimary,
+                        disabledBackgroundColor: scheme.primary,
+                        disabledForegroundColor: scheme.onPrimary,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: narrow ? 8 : 16,
                         ),
+                        // Keep the resting pill radius through the pressed
+                        // state and into preparation's disabled state.
+                        pressedRadius: height / 2,
+                      ),
+                      child: isPreparing
+                          ? ExcludeSemantics(
+                              child: M3EProgressIndicator.circularWavy(
+                                size: 28,
+                                color: scheme.onPrimary,
+                              ),
+                            )
+                          : Text(
+                              'Set wallpaper',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontSize: narrow ? 16 : 18,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onPrimary,
+                              ),
+                            ),
+                    ),
+                  ),
                 ),
-                M3EButtonGroupAction(
-                  tooltip: 'Open on Wallhaven',
-                  semanticLabel: 'Open on Wallhaven',
-                  icon: Transform.translate(
-                    offset: Offset(-opticalInset * direction, 0),
-                    child: const Icon(PhosphorIconsBold.linkSimple, size: 24),
+                const SizedBox(width: _actionSpacing),
+                SizedBox(
+                  width: height,
+                  height: height,
+                  child: M3EIconButton(
+                    onPressed: () => _openSource(context, controller),
+                    tooltip: 'Open on Wallhaven',
+                    semanticLabel: 'Open on Wallhaven',
+                    variant: M3EIconButtonVariant.tonal,
+                    size: M3EIconButtonSize.md,
+                    shape: M3EIconButtonShapeVariant.square,
+                    visualSize: Size.square(height),
+                    decoration: sideDecoration,
+                    icon: const Icon(PhosphorIconsBold.linkSimple, size: 24),
                   ),
                 ),
               ],
@@ -168,6 +174,7 @@ final class WallpaperActionBar extends StatelessWidget {
     BuildContext context,
     WallpaperDetailController controller, {
     Future<void> Function()? onBeforeSetPopup,
+    Future<void> Function()? onAfterSetPopup,
   }) async {
     try {
       await controller.prepareForSet();
@@ -196,7 +203,13 @@ final class WallpaperActionBar extends StatelessWidget {
       } catch (_) {}
     }
     if (!context.mounted) return;
-    await showSetWallpaperPopup(context, controller: controller);
+    try {
+      await showSetWallpaperPopup(context, controller: controller);
+    } finally {
+      if (context.mounted && onAfterSetPopup != null) {
+        await onAfterSetPopup();
+      }
+    }
   }
 
   /// Runs the download and reports the terminal outcome. All
@@ -246,52 +259,5 @@ final class WallpaperActionBar extends StatelessWidget {
     if (!ok && context.mounted) {
       AppSnack.show(context, 'No browser available.', type: AppSnackType.error);
     }
-  }
-}
-
-// The built-in connected layout expands every segment equally. Constrain the
-// actual button surfaces here instead of action.width, which the package's
-// generated minimum-size decoration overrides.
-final class _WallpaperActionLayout extends M3ENoOverflowStrategy {
-  const _WallpaperActionLayout();
-
-  @override
-  String get id => 'wallpaper-actions';
-
-  @override
-  Widget buildLayout({
-    required BuildContext context,
-    required List<M3EButtonGroupAction> actions,
-    required int visibleCount,
-    required double spacing,
-    required Axis direction,
-    required M3EButtonStyle style,
-    required M3EButtonSize size,
-    required M3EButtonDecoration? decoration,
-    required bool connected,
-    required bool isRtl,
-    required Widget Function(
-      int index, {
-      required bool isFirst,
-      required bool isLast,
-    })
-    buildButton,
-  }) {
-    return Row(
-      children: [
-        Expanded(
-          child: buildButton(0, isFirst: !isRtl, isLast: isRtl),
-        ),
-        SizedBox(width: spacing),
-        Expanded(
-          flex: _primaryActionFlex,
-          child: buildButton(1, isFirst: false, isLast: false),
-        ),
-        SizedBox(width: spacing),
-        Expanded(
-          child: buildButton(2, isFirst: isRtl, isLast: !isRtl),
-        ),
-      ],
-    );
   }
 }

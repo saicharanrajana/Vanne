@@ -10,6 +10,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../theme/app_spacing.dart';
 import '../../shared/utils/motion_preferences.dart';
+import '../../shared/widgets/wallpaper_hero_return.dart';
 import '../theme/app_motion.dart';
 
 /// Horizontal breathing room inside the selection indicator, either side of
@@ -137,6 +138,7 @@ final class ShellNavigationToolbar extends StatelessWidget {
     return _ToolbarHorizontalCentering(
       filterVisible: showFilter,
       child: M3EToolbar(
+        key: wallpaperReturnToolbarKey,
         safeArea: true,
         screenOffset: screenOffset,
         alignment: Alignment.bottomCenter,
@@ -154,10 +156,13 @@ final class ShellNavigationToolbar extends StatelessWidget {
         fabCollapseIcon: const _FilterFabGlyph(),
         fabExpandsToolbar: false,
         // The slot's surface animates in and out; the slot itself never moves.
-        floatingActionButton: _FilterFabSurface(
-          key: const ValueKey('shell-filter-fab'),
-          colorStyle: _toolbarColorStyle,
-          onPressed: showFilter ? filter : null,
+        floatingActionButton: KeyedSubtree(
+          key: wallpaperReturnFabKey,
+          child: _FilterFabSurface(
+            key: const ValueKey('shell-filter-fab'),
+            colorStyle: _toolbarColorStyle,
+            onPressed: showFilter ? filter : null,
+          ),
         ),
         actions: [
           M3EToolbarWidget(

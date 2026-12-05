@@ -8,6 +8,7 @@ import 'package:wallhaven_client/wallhaven_client.dart';
 
 import 'pressable_scale.dart';
 import 'favorite_toggle_button.dart';
+import 'wallpaper_hero_return.dart';
 import 'smart_network_image.dart';
 import '../utils/hex_color.dart';
 
@@ -76,71 +77,85 @@ final class WallpaperTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    return Builder(
+      builder: (tileContext) {
+        final scheme = Theme.of(tileContext).colorScheme;
 
-    final image = Hero(
-      tag: heroTag,
-      // Use a transparent flight to keep the scaffold's surface (including
-      // pitch-black) visible; the default white Material would flash.
-      flightShuttleBuilder:
-          (
-            flightContext,
-            animation,
-            direction,
-            fromHeroContext,
-            toHeroContext,
-          ) {
-            final hero = direction == HeroFlightDirection.push
-                ? toHeroContext.widget as Hero
-                : fromHeroContext.widget as Hero;
-            return Material(color: Colors.transparent, child: hero.child);
-          },
-      placeholderBuilder: (context, size, child) =>
-          SizedBox.fromSize(size: size, child: child),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppShapes.largeIncreased),
-        child: AspectRatio(
-          aspectRatio: _aspectRatio,
-          child: SmartNetworkImage(
-            _imageUrl,
-            fit: BoxFit.cover,
-            memCacheWidth: memCacheWidth,
-            placeholderColor: _placeholderColor,
-          ),
-        ),
-      ),
-    );
-
-    return Semantics(
-      button: true,
-      label: 'Wallpaper ${wallpaper.resolution}, open details',
-      child: Stack(
-        children: [
-          // Tactile press feedback: spring scale (ripples are disabled
-          // app-wide, so this is the tile's only pressed response).
-          PressableScale(
-            child: Material(
-              color: scheme.surfaceContainerHigh,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppShapes.largeIncreased),
+        final image = Hero(
+          tag: heroTag,
+          // Use a transparent flight to keep the scaffold's surface (including
+          // pitch-black) visible; the default white Material would flash.
+          flightShuttleBuilder:
+              (
+                flightContext,
+                animation,
+                direction,
+                fromHeroContext,
+                toHeroContext,
+              ) {
+                final hero = direction == HeroFlightDirection.push
+                    ? toHeroContext.widget as Hero
+                    : fromHeroContext.widget as Hero;
+                return Material(color: Colors.transparent, child: hero.child);
+              },
+          placeholderBuilder: (context, size, child) =>
+              SizedBox.fromSize(size: size, child: child),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppShapes.largeIncreased),
+            child: AspectRatio(
+              aspectRatio: _aspectRatio,
+              child: SmartNetworkImage(
+                _imageUrl,
+                fit: BoxFit.cover,
+                memCacheWidth: memCacheWidth,
+                placeholderColor: _placeholderColor,
               ),
-              clipBehavior: Clip.antiAlias,
-              elevation: 0,
-              child: InkWell(onTap: onOpen, child: image),
             ),
           ),
-          // Favorite affordance — bottom-right, heart outline/filled, opaque.
-          PositionedDirectional(
-            bottom: AppSpacing.sm,
-            end: AppSpacing.sm,
-            child: _FavoriteButton(
-              wallpaperId: wallpaper.id,
-              favoriteIds: favoriteIds,
-              onPressed: onToggleFavorite,
-            ),
+        );
+
+        return Semantics(
+          button: true,
+          label: 'Wallpaper ${wallpaper.resolution}, open details',
+          child: Stack(
+            children: [
+              // Tactile press feedback: spring scale (ripples are disabled
+              // app-wide, so this is the tile's only pressed response).
+              PressableScale(
+                child: Material(
+                  color: scheme.surfaceContainerHigh,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(
+                      AppShapes.largeIncreased,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  elevation: 0,
+                  child: InkWell(
+                    onTap: onOpen == null
+                        ? null
+                        : () {
+                            WallpaperHeroReturn.register(heroTag, tileContext);
+                            onOpen!();
+                          },
+                    child: image,
+                  ),
+                ),
+              ),
+              // Favorite affordance — bottom-right, heart outline/filled, opaque.
+              PositionedDirectional(
+                bottom: AppSpacing.sm,
+                end: AppSpacing.sm,
+                child: _FavoriteButton(
+                  wallpaperId: wallpaper.id,
+                  favoriteIds: favoriteIds,
+                  onPressed: onToggleFavorite,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

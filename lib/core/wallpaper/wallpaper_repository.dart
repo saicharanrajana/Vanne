@@ -69,27 +69,95 @@ class WallpaperRepository {
   /// NSFW is disabled here rather than by the caller: no request may ever ask
   /// for it unauthenticated, and doing both in one step means live feeds
   /// restart once instead of twice.
+  ///
+  /// The preference is written before the key is deleted so a failed write
+  /// leaves the key and the policy untouched. If deleting the key itself
+  /// fails, the preference is restored; if that restore also fails, the
+  /// preference stays off and the policy is bumped, which is the safe
+  /// direction while the key remains active.
   Future<void> removeApiKey() async {
     final hadKey = client.apiKeyManager.apiKey != null;
     final hadNsfw = settingsStore.nsfwEnabled;
-    await keyStore.delete();
+
+    if (hadNsfw) await _writeNsfw(false);
+    try {
+      await keyStore.delete();
+    } catch (error, stackTrace) {
+      if (hadNsfw) {
+        try {
+          await _writeNsfw(true);
+        } catch (_) {
+          // The key is still active but its preference is now off. Make live
+          // feeds restart under the persisted policy rather than keep NSFW
+          // results the store no longer grants.
+          _bumpPolicy();
+        }
+      }
+      Error.throwWithStackTrace(error, stackTrace);
+    }
     client.apiKeyManager.setApiKey(null);
-    if (hadNsfw) settingsStore.nsfwEnabled = false;
     if (hadKey || hadNsfw) _bumpPolicy();
   }
 
-  void setNsfwEnabled(bool enabled) {
+  /// Persists [enabled] and bumps the policy only after it reached storage.
+  Future<void> setNsfwEnabled(bool enabled) async {
     if (settingsStore.nsfwEnabled == enabled) return;
-    settingsStore.nsfwEnabled = enabled;
+    await _writeNsfw(enabled);
     _bumpPolicy();
   }
 
-  void setBlockedTags(Set<String> tags) {
-    final current = settingsStore.blockedTags;
-    if (current.length == tags.length && current.containsAll(tags)) return;
-    settingsStore.blockedTags = tags;
+  /// Persists [tags] and bumps the policy only after they reached storage.
+  Future<void> setBlockedTags(Set<String> tags) async {
+    if (_sameTags(settingsStore.blockedTags, tags)) return;
+    await _writeBlockedTags(tags);
     _bumpPolicy();
   }
+
+  /// Writes the NSFW flag, tolerating a failure that actually landed.
+  ///
+  /// Hive commits the in-memory write before compaction, so a put future can
+  /// fail while the box already holds the new value. Reading it back keeps the
+  /// policy aligned with what a restart would restore instead of treating a
+  /// completed write as a failure.
+  Future<void> _writeNsfw(bool enabled) async {
+    try {
+      await settingsStore.setNsfwEnabled(enabled);
+    } catch (error, stackTrace) {
+      if (!_storedNsfwIs(enabled)) {
+        Error.throwWithStackTrace(error, stackTrace);
+      }
+    }
+  }
+
+  /// Writes blocked tags, tolerating a failure that actually landed.
+  Future<void> _writeBlockedTags(Set<String> tags) async {
+    try {
+      await settingsStore.setBlockedTags(tags);
+    } catch (error, stackTrace) {
+      if (!_storedTagsAre(tags)) {
+        Error.throwWithStackTrace(error, stackTrace);
+      }
+    }
+  }
+
+  bool _storedNsfwIs(bool enabled) {
+    try {
+      return settingsStore.nsfwEnabled == enabled;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool _storedTagsAre(Set<String> tags) {
+    try {
+      return _sameTags(settingsStore.blockedTags, tags);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static bool _sameTags(Set<String> a, Set<String> b) =>
+      a.length == b.length && a.containsAll(b);
 
   Set<String> _excludedTagsForRequest() => settingsStore.blockedTags;
 

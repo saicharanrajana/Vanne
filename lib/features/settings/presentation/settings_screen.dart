@@ -19,6 +19,28 @@ import '../../../core/storage/settings_store.dart';
 
 import 'package:intl/intl.dart';
 
+/// Persists a settings mutation and reports a storage failure consistently.
+///
+/// The controller keeps the previous choice when the write fails, so the
+/// visible toggle snaps back and the snack explains why.
+Future<void> _persistSetting(
+  BuildContext context,
+  Future<bool> Function() write,
+) async {
+  bool saved;
+  try {
+    saved = await write();
+  } catch (_) {
+    saved = false;
+  }
+  if (saved || !context.mounted) return;
+  AppSnack.show(
+    context,
+    'Couldn’t save settings. Try again.',
+    type: AppSnackType.error,
+  );
+}
+
 /// Grouped, expressive settings screen. Every toggle mutates a
 /// [SettingsController] signal which persists immediately.
 final class SettingsScreen extends StatelessWidget {
@@ -86,7 +108,10 @@ final class SettingsScreen extends StatelessWidget {
                         title: 'Dynamic colors',
                         subtitle: 'Use wallpaper colors',
                         value: settings.dynamicColor.value,
-                        onChanged: settings.setDynamicColor,
+                        onChanged: (value) => _persistSetting(
+                          context,
+                          () => settings.setDynamicColor(value),
+                        ),
                       ),
                     ),
                     SignalBuilder(
@@ -95,7 +120,10 @@ final class SettingsScreen extends StatelessWidget {
                         title: 'Pure Black',
                         subtitle: 'True black in dark mode.',
                         value: settings.pitchBlack.value,
-                        onChanged: settings.setPitchBlack,
+                        onChanged: (value) => _persistSetting(
+                          context,
+                          () => settings.setPitchBlack(value),
+                        ),
                       ),
                     ),
                     _ThemeModeSelector(settings: settings),
@@ -115,7 +143,12 @@ final class SettingsScreen extends StatelessWidget {
                               ? '18+ content, purity-filtered'
                               : 'API key required',
                           value: hasKey && settings.nsfwEnabled.value,
-                          onChanged: hasKey ? settings.setNsfwEnabled : null,
+                          onChanged: hasKey
+                              ? (value) => _persistSetting(
+                                  context,
+                                  () => settings.setNsfwEnabled(value),
+                                )
+                              : null,
                           onTapOverride: hasKey ? null : onOpenApiKey,
                         );
                       },
@@ -337,7 +370,9 @@ Future<void> _chooseThemeMode(
       ),
     ),
   );
-  if (mode != null) settings.setThemeMode(mode);
+  if (mode != null && context.mounted) {
+    await _persistSetting(context, () => settings.setThemeMode(mode));
+  }
 }
 
 final class _ActionTile extends StatelessWidget {

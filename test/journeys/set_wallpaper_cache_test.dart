@@ -128,6 +128,15 @@ void main() {
     if (finder.hitTestable().evaluate().isEmpty) {
       await revealSheet(tester, finder);
     }
+    // After a set-popup closes, the dock restores from its immersive
+    // preview over a few frames; on slow runners a tap can land inside
+    // that window and miss. Wait until the action accepts hits again.
+    await app.settleUntil(
+      tester,
+      () => finder.hitTestable().evaluate().isNotEmpty,
+      reason: 'sheet action actionable',
+      maxRounds: 120,
+    );
     await app.persistTap(tester, finder);
   }
 

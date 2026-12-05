@@ -13,7 +13,7 @@ import '../../../../app/theme/app_shapes.dart';
 /// Geometry shared by the two Search filter carousels.
 abstract final class SearchFilterCarouselSpec {
   /// Leading gutter matching the search bar and section headings.
-  static const double gutter = 20;
+  static const double gutter = 16;
 
   /// The card surface the user sees: slightly wider than it is tall.
   static const double cardWidth = 120;

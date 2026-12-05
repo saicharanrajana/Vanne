@@ -152,8 +152,8 @@ final class ShellNavigationToolbar extends StatelessWidget {
         // `fabExpandsToolbar: false` keeps the pill permanently open and gives
         // the FAB a single job — run [onFabPressed] — instead of expanding it.
         onFabPressed: showFilter ? filter : null,
-        fabExpandIcon: const _FilterFabGlyph(),
-        fabCollapseIcon: const _FilterFabGlyph(),
+        fabExpandIcon: const _SearchFabGlyph(),
+        fabCollapseIcon: const _SearchFabGlyph(),
         fabExpandsToolbar: false,
         // The slot's surface animates in and out; the slot itself never moves.
         floatingActionButton: KeyedSubtree(
@@ -222,26 +222,29 @@ final class _ToolbarHorizontalCentering extends StatelessWidget {
   }
 }
 
-/// The Discover filter glyph, worn by the bar's own adjacent FAB.
+/// The Search glyph, worn by the bar's own adjacent FAB.
 ///
 /// Split out as a widget so the FAB's icon — the only interactive part of it
 /// that the shell owns — keeps the trigger key journeys tap, and so the glyph
 /// still carries a tooltip and a semantic name. M3E builds the default FAB
 /// from an icon only, so the name has to travel with the icon.
-final class _FilterFabGlyph extends StatelessWidget {
-  const _FilterFabGlyph();
+final class _SearchFabGlyph extends StatelessWidget {
+  const _SearchFabGlyph();
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: 'Filters',
+      message: 'Search',
       excludeFromSemantics: true,
       child: Semantics(
-        key: const ValueKey('feed-filter-trigger-discover'),
+        key: const ValueKey('search-trigger-discover'),
         container: true,
         button: true,
-        label: 'Filters',
-        child: const Icon(PhosphorIconsBold.slidersHorizontal, size: 24),
+        label: 'Search',
+        child: const Hero(
+          tag: 'search-bar-hero',
+          child: Icon(PhosphorIconsBold.magnifyingGlass, size: 24),
+        ),
       ),
     );
   }
@@ -287,7 +290,7 @@ final class _FilterFabSurface extends StatelessWidget {
               scale: _filterFabDiameter / M3EToolbarTokens.fabBaseline,
               child: ClipOval(
                 child: M3EFab(
-                  icon: const _FilterFabGlyph(),
+                  icon: const _SearchFabGlyph(),
                   cornerRadius: M3EToolbarTokens.fabBaseline / 2,
                   color: colorStyle == M3EToolbarColorStyle.vibrant
                       ? M3EFabColor.tertiary

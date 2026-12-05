@@ -1,19 +1,15 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:signals/signals_flutter.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
 
 import '../../../app/dependencies.dart';
 import '../../../app/router/shell_filter_action.dart';
 import '../../../app/router/tab_scroll_coordinator.dart';
-import '../../../shared/widgets/app_search_bar_spec.dart';
 import '../../../shared/widgets/feed_filter_strip.dart';
 import '../../../shared/widgets/wallpaper_grid.dart';
 import '../../favorites/application/favorites_controller.dart';
 import '../application/discover_controller.dart';
 import 'widgets/discover_filter_sheet.dart';
-
-const _searchHeroTag = 'search-bar-hero';
 
 /// The primary screen: large heading, prominent (tappable) search bar,
 /// feed-filter trigger and the infinite staggered wallpaper feed — all as
@@ -52,15 +48,13 @@ final class _DiscoverScreenState extends State<DiscoverScreen> {
     // appears on the next one instead.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      binding.value = _keepToolbarFab;
+      binding.value = widget.onOpenSearch;
     });
   }
 
-  void _keepToolbarFab() {}
-
   void _unbindShellFilter() {
     final binding = _shellFilterBinding;
-    if (binding != null && binding.value == _keepToolbarFab) {
+    if (binding != null && binding.value == widget.onOpenSearch) {
       binding.value = null;
     }
   }
@@ -92,10 +86,9 @@ final class _DiscoverScreenState extends State<DiscoverScreen> {
       scrolledUnderElevation: 0,
       toolbarHeight: 0,
       collapsedHeight: 0,
-      // Heading, search bar, and their gaps. The filter trigger used to add a
-      // chip row here (8dp gap + 4dp pad + 32dp chip); it now lives in the
-      // shell toolbar.
-      expandedHeight: 136,
+      // Leave only the Discover heading in the floating header; Search opens
+      // from the toolbar FAB.
+      expandedHeight: 80,
       flexibleSpace: FlexibleSpaceBar(
         background: SafeArea(
           bottom: false,
@@ -104,39 +97,7 @@ final class _DiscoverScreenState extends State<DiscoverScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Discover', style: theme.textTheme.displaySmall),
-                const SizedBox(height: 12),
-                Hero(
-                  tag: _searchHeroTag,
-                  flightShuttleBuilder:
-                      (
-                        flightContext,
-                        animation,
-                        direction,
-                        fromHeroContext,
-                        toHeroContext,
-                      ) {
-                        final hero = direction == HeroFlightDirection.push
-                            ? toHeroContext.widget as Hero
-                            : fromHeroContext.widget as Hero;
-                        return Material(
-                          color: Colors.transparent,
-                          child: hero.child,
-                        );
-                      },
-                  placeholderBuilder: (context, size, child) =>
-                      SizedBox.fromSize(size: size, child: child),
-                  child: AppSearchBarSpec.buildBar(
-                    hintText: 'Search wallpapers',
-                    glyph: PhosphorIconsBold.magnifyingGlass,
-                    tooltip: 'Search',
-                    onLeadingPressed: widget.onOpenSearch,
-                    readOnly: true,
-                    onTap: widget.onOpenSearch,
-                  ),
-                ),
-              ],
+              children: [Text('Discover', style: theme.textTheme.displaySmall)],
             ),
           ),
         ),

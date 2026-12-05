@@ -11,6 +11,7 @@ import '../../../core/wallpaper/wallpaper_repository.dart';
 import '../../../shared/utils/color_display.dart';
 import '../../../shared/utils/display_title.dart';
 import '../../../shared/widgets/app_snack.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/collection_membership_button.dart';
 import '../../../shared/widgets/feed_filter_fab.dart';
@@ -154,10 +155,7 @@ final class _FilteredWallpapersScreenState
         final removed = await collections.remove(saved.id);
         if (!mounted) return;
         if (removed) {
-          AppSnack.showRoot(
-            'Removed from Collections',
-            type: AppSnackType.removal,
-          );
+          AppToast.show('Removed from Collections');
         } else {
           AppSnack.show(
             context,
@@ -194,7 +192,7 @@ final class _FilteredWallpapersScreenState
               ),
             )
             ?.id;
-        AppSnack.showRoot('Added to Collections', type: AppSnackType.success);
+        AppToast.show('Added to Collections');
       }
     } finally {
       if (mounted) {

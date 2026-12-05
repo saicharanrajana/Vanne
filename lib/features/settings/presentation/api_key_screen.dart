@@ -8,6 +8,7 @@ import '../../../app/dependencies.dart';
 import '../../../app/router/app_route.dart';
 import '../../../app/theme/app_shapes.dart';
 import '../../../shared/widgets/app_snack.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/bottom_padding.dart';
 import '../application/settings_controller.dart';
@@ -66,7 +67,7 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
       _keyField.clear();
       _replacing = false;
       FocusManager.instance.primaryFocus?.unfocus();
-      AppSnack.showRoot('API key saved securely.', type: AppSnackType.success);
+      AppToast.show('API key saved securely.');
     } catch (_) {
       if (mounted) {
         AppSnack.show(
@@ -91,7 +92,7 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
       await settings.removeApiKey();
       // Signal-driven rebuild may have replaced this screen's subtree by the
       // time the future resolves — never touch `context` past this point.
-      AppSnack.showRoot('API key removed.', type: AppSnackType.success);
+      AppToast.show('API key removed.');
       _keyField.clear();
       _replacing = false;
     } catch (_) {

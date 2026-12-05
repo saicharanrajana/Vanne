@@ -10,7 +10,7 @@ import '../../../../app/theme/app_motion.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../core/services/wallpaper_applier.dart';
 import '../../../../features/settings/application/settings_controller.dart';
-import '../../../../shared/widgets/app_snack.dart';
+import '../../../../shared/widgets/app_toast.dart';
 import '../../application/wallpaper_detail_controller.dart';
 import '../wallpaper_theme.dart';
 
@@ -111,11 +111,11 @@ final class _SetWallpaperDialogState extends State<SetWallpaperDialog> {
     final state = widget.controller.apply.peek();
     if (!mounted) return;
     if (state.succeeded) {
-      AppSnack.showRoot(switch (target) {
+      AppToast.show(switch (target) {
         ApplyTarget.home => 'Wallpaper set for your home screen',
         ApplyTarget.lock => 'Wallpaper set for your lock screen',
         ApplyTarget.both => 'Wallpaper set for home and lock screens',
-      }, type: AppSnackType.success);
+      });
       context.router.root.pop();
     }
     // On failure, error is shown inline; dialog stays open for retry.
@@ -127,10 +127,7 @@ final class _SetWallpaperDialogState extends State<SetWallpaperDialog> {
     final state = widget.controller.apply.peek();
     if (!mounted) return;
     if (state.succeeded) {
-      AppSnack.showRoot(
-        'Opened system wallpaper picker',
-        type: AppSnackType.success,
-      );
+      AppToast.show('Opened system wallpaper picker');
       context.router.root.pop();
     }
   }

@@ -7,7 +7,7 @@ import 'package:signals/signals_flutter.dart';
 
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../shared/utils/hex_color.dart';
-import '../../../../shared/widgets/app_snack.dart';
+import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/pressable_scale.dart';
 import '../../application/wallpaper_detail_controller.dart';
 import 'wallpaper_section_card.dart';
@@ -124,10 +124,6 @@ final class _Swatch extends StatelessWidget {
     // Copy the wire value verbatim — `#` included — so what lands on the
     // clipboard is exactly what Wallhaven published.
     Clipboard.setData(ClipboardData(text: hex));
-    AppSnack.show(
-      context,
-      '$hex copied to clipboard',
-      type: AppSnackType.success,
-    );
+    AppToast.show('$hex copied to clipboard');
   }
 }

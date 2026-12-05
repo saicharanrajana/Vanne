@@ -12,6 +12,7 @@ import '../../../core/downloads/app_identity.dart';
 import '../../../core/downloads/download_destination.dart';
 import '../../../core/downloads/download_destination_controller.dart';
 import '../../../shared/widgets/app_snack.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/bottom_padding.dart';
 import '../application/settings_controller.dart';
 import '../../../core/storage/settings_store.dart';
@@ -460,10 +461,8 @@ Future<void> showDownloadFolderDialog(
   } else {
     await controller.resetToDefault();
     if (!context.mounted) return;
-    AppSnack.show(
-      context,
+    AppToast.show(
       'Saving downloads to ${controller.destination.peek().folderPath}',
-      type: AppSnackType.success,
     );
   }
 }
@@ -476,10 +475,8 @@ Future<void> _chooseFolder(
   if (!context.mounted) return;
   switch (outcome) {
     case DestinationPickOutcome.picked:
-      AppSnack.show(
-        context,
+      AppToast.show(
         'Saving downloads to ${controller.destination.peek().folderPath}',
-        type: AppSnackType.success,
       );
     case DestinationPickOutcome.canceled:
     case DestinationPickOutcome.busy:
@@ -671,11 +668,15 @@ final class _CacheTileState extends State<_CacheTile> {
       final ok = await ImageCacheService.clearCache();
       await _refresh();
       if (!mounted) return;
-      AppSnack.show(
-        context,
-        ok ? 'Image cache cleared' : 'Failed to clear cache',
-        type: ok ? AppSnackType.success : AppSnackType.error,
-      );
+      if (ok) {
+        AppToast.show('Image cache cleared');
+      } else {
+        AppSnack.show(
+          context,
+          'Failed to clear cache',
+          type: AppSnackType.error,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       AppSnack.show(

@@ -9,6 +9,7 @@ import '../../../app/dependencies.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/collections/collection_entry.dart';
 import '../../../shared/widgets/app_snack.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/collection_membership_button.dart';
 import '../../../shared/widgets/feed_filter_fab.dart';
@@ -90,7 +91,7 @@ final class _CollectionExploreScreenState
       );
       return;
     }
-    AppSnack.showRoot('Removed from Collections', type: AppSnackType.removal);
+    AppToast.show('Removed from Collections');
     final router = context.router.root;
     if (router.canPop()) {
       router.maybePop();

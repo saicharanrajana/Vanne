@@ -9,6 +9,7 @@ import '../../../../app/dependencies.dart';
 import '../../../../core/downloads/download_service.dart';
 import '../../../../core/services/url_launcher_service.dart';
 import '../../../../shared/widgets/app_snack.dart';
+import '../../../../shared/widgets/app_toast.dart';
 import '../../application/wallpaper_detail_controller.dart';
 import 'set_wallpaper_sheet.dart';
 
@@ -240,10 +241,8 @@ final class WallpaperActionBar extends StatelessWidget {
     if (state.done) {
       // Report the folder that actually received the file, not whatever is
       // selected now (the user may have changed it mid-transfer).
-      AppSnack.show(
-        context,
+      AppToast.show(
         'Saved to ${state.folderPath ?? controller.downloadFolderPath}',
-        type: AppSnackType.success,
       );
     } else if (state.error != null) {
       AppSnack.show(context, state.error!, type: AppSnackType.error);

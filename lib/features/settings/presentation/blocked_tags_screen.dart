@@ -4,7 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:vanne/app/theme/app_spacing.dart';
 
 import '../../../app/dependencies.dart';
-import '../../../shared/widgets/app_snack.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/bottom_padding.dart';
 import '../application/settings_controller.dart';
@@ -58,7 +58,7 @@ final class _BlockedTagsScreenState extends State<BlockedTagsScreen> {
     try {
       settings.saveBlockedTagsFromRaw(_field.text);
       FocusManager.instance.primaryFocus?.unfocus();
-      AppSnack.showRoot('Blocked tags saved.', type: AppSnackType.success);
+      AppToast.show('Blocked tags saved.');
       if (mounted) setState(() {});
     } finally {
       if (mounted) setState(() => _saving = false);

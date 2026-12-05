@@ -560,8 +560,6 @@ final class _DraggableInfoSheet extends StatelessWidget {
         onContentLaidOut();
         return LayoutBuilder(
           builder: (context, constraints) {
-            final actionWidth = constraints.maxWidth - 2 * AppSpacing.lg;
-            final actionHeight = actionWidth < 300 ? 56.0 : 64.0;
             return Container(
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerLow,
@@ -719,7 +717,7 @@ final class _SheetDragHandle extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;
 
-  const _SheetDragHandle({super.key, required this.color, required this.onTap});
+  const _SheetDragHandle({required this.color, required this.onTap});
 
   @override
   Widget build(BuildContext context) {

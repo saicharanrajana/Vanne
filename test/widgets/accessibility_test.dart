@@ -108,7 +108,7 @@ void main() {
     expect(tester.takeException(), isNull, reason: 'no layout overflow');
   });
 
-  appTest('the Discover filter action fits beside the destinations', (
+  appTest('the Discover search action fits beside the destinations', (
     tester,
     app,
   ) async {
@@ -123,7 +123,7 @@ void main() {
       reason: 'discover feed at large text',
     );
 
-    final trigger = find.byKey(const ValueKey('feed-filter-trigger-discover'));
+    final trigger = find.byKey(const ValueKey('search-trigger-discover'));
     expect(trigger, findsOneWidget, reason: 'the action is available');
     // The trigger springs in; measure it at rest.
     await tester.pumpAndSettle();
@@ -133,8 +133,8 @@ void main() {
     final target = tester.getRect(
       find.ancestor(of: trigger, matching: find.byType(M3EFab)),
     );
-    expect(target.width, greaterThanOrEqualTo(48), reason: 'filter target');
-    expect(target.height, greaterThanOrEqualTo(48), reason: 'filter height');
+    expect(target.width, greaterThanOrEqualTo(48), reason: 'search target');
+    expect(target.height, greaterThanOrEqualTo(48), reason: 'search height');
 
     // The visible destination band and actionable FAB stay within the narrow
     // viewport; M3E's full-width positioning wrapper may extend beyond it while
@@ -148,7 +148,7 @@ void main() {
     expect(
       target.right,
       lessThanOrEqualTo(320.5),
-      reason: 'filter FAB stays on screen',
+      reason: 'search FAB stays on screen',
     );
     expect(tester.takeException(), isNull, reason: 'no layout overflow');
   });

@@ -697,9 +697,9 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
       reason: 'platform save invoked',
     );
     await app.settle(tester, rounds: 4);
-    await pumpUntil(
+    await app.settleUntil(
       tester,
-      find.text('Saved to Camera/VanneWallpapers'),
+      () => app.toasts.contains('Saved to Camera/VanneWallpapers'),
       reason: 'destination-specific save confirmation',
     );
 
@@ -744,9 +744,9 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
     );
     // Let the save continuation (real zone) publish its snack.
     await app.settle(tester, rounds: 4);
-    await pumpUntil(
+    await app.settleUntil(
       tester,
-      find.text('Saved to Pictures/VanneWallpapers'),
+      () => app.toasts.contains('Saved to Pictures/VanneWallpapers'),
       reason: 'retry confirmation',
     );
 
@@ -806,9 +806,9 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
       reason: 'download button idle again',
     );
     expect(app.storagePlatform.savedDownloads, hasLength(1));
-    await pumpUntil(
+    await app.settleUntil(
       tester,
-      find.text('Saved to Pictures/VanneWallpapers'),
+      () => app.toasts.contains('Saved to Pictures/VanneWallpapers'),
       reason: 'single success confirmation',
     );
     expect(app.storagePlatform.savedDownloads, hasLength(1));
@@ -832,9 +832,9 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
       reason: 'home apply',
     );
     await app.settle(tester, rounds: 4);
-    await pumpUntil(
+    await app.settleUntil(
       tester,
-      find.text('Wallpaper set for your home screen'),
+      () => app.toasts.contains('Wallpaper set for your home screen'),
       reason: 'home confirmation',
     );
     expect(app.wallpaperPlatform.appliedTargets, [WallpaperTarget.home]);
@@ -942,8 +942,11 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
       () => app.wallpaperPlatform.appliedTargets.length == 2,
       reason: 'retried apply',
     );
-    await pumpFrames(tester, 8);
-    expect(find.text('Wallpaper set for your lock screen'), findsOneWidget);
+    await app.settleUntil(
+      tester,
+      () => app.toasts.contains('Wallpaper set for your lock screen'),
+      reason: 'lock confirmation toast',
+    );
     expect(
       find.text('Set wallpaper'),
       findsOneWidget,
@@ -971,10 +974,10 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
     await pumpFrames(tester, 8);
     expect(find.byType(WallpaperDetailPage), findsNothing);
 
-    // Completing after disposal must not throw or show a snack.
+    // Completing after disposal must not throw or confirm the save.
     await tester.runAsync(() async => gate.complete());
     await app.settle(tester);
-    expect(find.text('Saved to Pictures/VanneWallpapers'), findsNothing);
+    expect(app.toasts, isNot(contains('Saved to Pictures/VanneWallpapers')));
     // Only the in-flight attempt exists; no retry was triggered by disposal.
     expect(app.storagePlatform.savedDownloads, hasLength(1));
   });

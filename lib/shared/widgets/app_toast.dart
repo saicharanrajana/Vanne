@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
 /// Short, coalesced confirmations for routine actions.
@@ -21,5 +22,13 @@ abstract final class AppToast {
     } on MissingPluginException {
       // The application targets Android; tolerate non-Android previews/tests.
     }
+  }
+
+  /// Clears coalescing state so widget tests in one isolate cannot suppress
+  /// each other's identical confirmations.
+  @visibleForTesting
+  static void debugReset() {
+    _lastMessage = null;
+    _lastShown = DateTime.fromMillisecondsSinceEpoch(0);
   }
 }

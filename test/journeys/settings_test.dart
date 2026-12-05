@@ -326,7 +326,10 @@ void main() {
       reason: 'Discover becomes the active destination',
     );
     semantics.dispose();
-    await app.tap(tester, find.byType(M3ESearchBar).first);
+    await app.tap(
+      tester,
+      find.byKey(const ValueKey('search-trigger-discover')),
+    );
     await pumpUntil(tester, find.byType(SearchPage), reason: 'Search page');
     // The expressive search bar edits through EditableText, not TextField.
     await app.enterText(tester, find.byType(EditableText), 'sky');

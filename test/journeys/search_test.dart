@@ -503,7 +503,7 @@ void main() {
     await pumpUntil(tester, _tile('alpha'), reason: 'retried results');
   });
 
-  appTest('filters live behind a floating trigger, not a chip row', (
+  appTest('filters live behind the strip button, not a chip row', (
     tester,
     app,
   ) async {
@@ -514,10 +514,10 @@ void main() {
     expect(
       find.text('Newest'),
       findsNothing,
-      reason: 'the header no longer carries a filter chip',
+      reason: 'the header no longer carries a sort chip',
     );
-    final trigger = find.byKey(const ValueKey('feed-filter-trigger-search'));
-    expect(trigger, findsOneWidget, reason: 'search offers a filter FAB');
+    final trigger = find.bySemanticsLabel('Sort and filter');
+    expect(trigger, findsOneWidget, reason: 'search offers a filter strip');
 
     final before = app.network.searches.length;
     await app.tap(tester, trigger);
@@ -535,7 +535,7 @@ void main() {
     expect(applied.sorting, 'views');
   });
 
-  appTest('the filter trigger never covers the end of the results', (
+  appTest('the filter strip sits above, not over, the results', (
     tester,
     app,
   ) async {
@@ -553,16 +553,21 @@ void main() {
     await _submit(tester, app, 'nature');
     await pumpUntil(tester, _tile('alpha'), reason: 'search results');
 
+    // The strip flows in the scroll content directly above the grid; it
+    // never overlays the results the way the old floating trigger could.
+    expect(
+      tester.getRect(find.bySemanticsLabel('Sort and filter')).bottom,
+      lessThanOrEqualTo(tester.getRect(_tile('alpha')).top),
+      reason: 'strip rests above the first tile',
+    );
+
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -1200));
     await pumpFrames(tester, 10, const Duration(milliseconds: 100));
 
-    final last = _tile('theta');
-    expect(last, findsOneWidget, reason: 'last result reachable by scrolling');
-    final trigger = find.byKey(const ValueKey('feed-filter-trigger-search'));
     expect(
-      tester.getRect(last).bottom,
-      lessThanOrEqualTo(tester.getRect(trigger).top),
-      reason: 'the last tile can rest clear of the floating trigger',
+      _tile('theta'),
+      findsOneWidget,
+      reason: 'last result reachable by scrolling',
     );
   });
 

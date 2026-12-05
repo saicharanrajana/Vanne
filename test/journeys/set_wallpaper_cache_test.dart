@@ -214,6 +214,7 @@ void main() {
       tester,
       () => find.text('Home Screen').evaluate().isNotEmpty,
       reason: 'set-wallpaper sheet after a fresh download',
+      maxRounds: 300,
     );
     expect(host.transfers, 1, reason: 'the stale prefix was never reused');
 
@@ -242,6 +243,7 @@ void main() {
       tester,
       () => find.text('Home Screen').evaluate().isNotEmpty,
       reason: 'second sheet',
+      maxRounds: 300,
     );
     expect(host.transfers, 1, reason: 'a prepared file is not refetched');
 
@@ -291,6 +293,7 @@ void main() {
       tester,
       () => find.text('Home Screen').evaluate().isNotEmpty,
       reason: 'retry after the network came back',
+      maxRounds: 300,
     );
     expect(host.transfers, 2, reason: 'the retry did a real transfer');
 

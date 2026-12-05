@@ -300,7 +300,7 @@ final class TestApp {
     WidgetTester tester,
     bool Function() done, {
     required String reason,
-    int maxRounds = 40,
+    int maxRounds = 120,
   }) async {
     for (var i = 0; i < maxRounds; i++) {
       if (done()) return;

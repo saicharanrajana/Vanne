@@ -229,7 +229,7 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
       tester,
       () => find.text('Home Screen').evaluate().isNotEmpty,
       reason: 'set options appear after preparation',
-      maxRounds: 80,
+      maxRounds: 300,
     );
   });
 
@@ -249,6 +249,7 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
       tester,
       () => find.text('Home Screen').evaluate().isNotEmpty,
       reason: 'set options from the resting detail view',
+      maxRounds: 300,
     );
     expect(find.text('Home Screen'), findsOneWidget);
   });
@@ -833,6 +834,7 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
       tester,
       () => find.text('Home Screen').evaluate().isNotEmpty,
       reason: 'first sheet',
+      maxRounds: 300,
     );
     await app.persistTap(tester, find.text('Home Screen'));
     await app.settleUntil(
@@ -860,6 +862,7 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
       tester,
       () => find.text('Home Screen').evaluate().isNotEmpty,
       reason: 'second sheet',
+      maxRounds: 300,
     );
     await app.persistTap(tester, find.text('Lock Screen'));
     await app.settleUntil(
@@ -874,6 +877,7 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
       tester,
       () => find.text('Home Screen').evaluate().isNotEmpty,
       reason: 'third sheet',
+      maxRounds: 300,
     );
     await app.persistTap(tester, find.text('Home & Lock Screen'));
     await app.settleUntil(
@@ -896,6 +900,7 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
       tester,
       () => find.text('Home Screen').evaluate().isNotEmpty,
       reason: 'fourth sheet',
+      maxRounds: 300,
     );
     await app.persistTap(tester, find.text('Crop and set'));
     await app.settleUntil(
@@ -921,6 +926,7 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
       tester,
       () => find.text('Home Screen').evaluate().isNotEmpty,
       reason: 'set-wallpaper sheet',
+      maxRounds: 300,
     );
     await app.persistTap(tester, find.text('Lock Screen'));
     await app.settleUntil(

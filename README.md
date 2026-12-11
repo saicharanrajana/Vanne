@@ -40,9 +40,9 @@ Screens, saving data, downloads, and the Android gotchas:
 ## Releases
 
 Fully automated via release-please on `dev`; `CHANGELOG.md` is generated —
-do not hand-edit it. `main` is only a mirror: sync `dev` into it with a PR
-whenever you like — no CI or CD runs on `main`, and it has no required
-checks.
+do not hand-edit it. CI runs only on PRs to `dev` (not again on merge).
+`main` is only a mirror: sync `dev` into it with a PR whenever you like —
+no CI or CD runs on `main`, and it has no required checks.
 
 - Conventional commits, header ≤72 chars. Work lands via merge-commit PRs
   (`feature -> dev`) so each commit becomes its own changelog entry. Put a

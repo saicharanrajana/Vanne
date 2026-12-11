@@ -1,9 +1,5 @@
-/// Minimal cache seam for API responses.
-///
-/// The default [InMemoryCacheStore] keeps decoded JSON bodies with a TTL.
-/// A future persistent implementation can replace it without touching the
-/// `WallhavenClient` abstraction — swap the store passed into the
-/// [CacheInterceptor].
+/// Cache for API responses. The default store keeps decoded JSON in
+/// memory with a TTL; a persistent store can replace it.
 library;
 
 /// A cached response payload with its expiry instant.
@@ -32,36 +28,27 @@ abstract interface class CacheStore {
   /// Stores [entry] under [key], replacing any previous value.
   Future<void> put(String key, CacheEntry entry);
 
-  /// Drops the entry for [key], if any.
-  ///
-  /// Used to discard a response the caller rejected on validation: replaying
-  /// a body the client cannot decode would make every retry fail until the
-  /// TTL expires.
+  /// Drops [key]. Used for rejected responses, so retries do not replay
+  /// them until the TTL ends.
   Future<void> remove(String key);
 
   /// Removes all entries (used by `close()`).
   Future<void> clear();
 }
 
-/// Default cap on distinct cached responses; guards long sessions against
-/// unbounded growth.
+/// Default cap on cached responses.
 const int _defaultMaxEntries = 100;
 
-/// Simple in-memory store; dio calls within one isolate are serialized by
-/// the event loop between awaits.
-///
-/// Entries expire lazily (on [get]) and the store holds at most
-/// [maxEntries] entries — when full, the least-recently-used entry is
-/// evicted to make room.
+/// In-memory store. Entries expire on [get]; beyond [maxEntries], the
+/// least recently used entry is evicted.
 final class InMemoryCacheStore implements CacheStore {
   InMemoryCacheStore({int maxEntries = _defaultMaxEntries})
-      : maxEntries = maxEntries < 1 ? 1 : maxEntries;
+    : maxEntries = maxEntries < 1 ? 1 : maxEntries;
 
   /// Maximum number of entries retained; LRU-evicted beyond this.
   final int maxEntries;
 
-  // Insertion-ordered map used as an LRU: reads re-insert the key at the
-  // end, so the first key is always the least recently used.
+  // Insertion-ordered LRU: reads move a key to the end, so the first is LRU.
   final Map<String, CacheEntry> _entries = <String, CacheEntry>{};
 
   @override

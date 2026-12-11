@@ -21,17 +21,9 @@ import 'models/tag_dto.dart';
 import 'models/wallpaper_dto.dart';
 import 'search/search_request.dart';
 
-/// The Wallhaven API v1 client.
-///
-/// - Never requires an API key for SFW usage; authentication is optional
-///   and provided via [ApiKeyManager].
-/// - Throws only [WallhavenException] subtypes; never raw dio errors and
-///   never generic exceptions.
-/// - Pagination is explicit: callers drive pages via [search]/[nextPage];
-///   nothing is prefetched or crawled automatically.
-///
-/// The client owns its transport (see `buildDio`); tests inject a Dio
-/// instance through the [dio] parameter instead.
+/// The Wallhaven API v1 client. The API key is optional (see
+/// [ApiKeyManager]). Throws only [WallhavenException] subtypes.
+/// Pagination is explicit: callers drive pages via [search]/[nextPage].
 final class WallhavenClient {
   final ApiKeyManager apiKeyManager;
   final WallhavenConfig config;
@@ -39,15 +31,12 @@ final class WallhavenClient {
 
   /// Injectable clock, forwarded to rate limiting/caching (tests).
   final DateTime Function() clock;
-  late final Dio _dio;
-  final RequestDeduper _deduper = RequestDeduper();
+  late final Dio _httpClient;
+  final RequestDeduper _requestDeduper = RequestDeduper();
 
-  /// Creates a client. When [dio] is omitted one is built from [config]
-  /// with the standard interceptor chain.
-  ///
-  /// When [cache] is omitted a single [InMemoryCacheStore] is created and
-  /// used for both [cacheStore] and the transport interceptor, so callers
-  /// inspecting/clearing [cacheStore] see exactly what the transport caches.
+  /// Creates a client. If [dio] is omitted, one is built from [config].
+  /// If [cache] is omitted, one store is shared by [cacheStore] and the
+  /// transport, so clearing [cacheStore] clears what the transport cached.
   factory WallhavenClient({
     required ApiKeyManager apiKeyManager,
     WallhavenConfig config = const WallhavenConfig(),
@@ -64,7 +53,7 @@ final class WallhavenClient {
         cacheStore: effectiveCache,
         clock: effectiveClock,
       )
-      .._dio =
+      .._httpClient =
           dio ??
           buildDio(
             config,
@@ -84,15 +73,9 @@ final class WallhavenClient {
 
   AuthenticationState get authState => apiKeyManager.state;
 
-  // -------------------------------------------------------------------------
-  // Endpoints
-  // -------------------------------------------------------------------------
-
   /// Searches wallpapers: `GET /search`.
-  ///
-  /// Throws [NsfwAuthenticationRequiredException] immediately when
-  /// [WallhavenSearchRequest.purity] includes NSFW while unauthenticated —
-  /// the request is not sent at all.
+  /// Throws [NsfwAuthenticationRequiredException] before sending when
+  /// [WallhavenSearchRequest.purity] includes NSFW and there is no API key.
   Future<PaginatedResult<Wallpaper>> search(
     WallhavenSearchRequest request, {
     CancelToken? cancelToken,
@@ -103,29 +86,27 @@ final class WallhavenClient {
       query: request.toQueryParameters(),
       cancelToken: cancelToken,
     );
-    return _decode(httpRequest, () => _parseListing('/search', body));
+    return _decodeAndEvictIfInvalid(
+      httpRequest,
+      () => _parseListing('/search', body),
+    );
   }
 
-  /// Requests the page following [current] by re-issuing [used] at
-  /// `currentPage + 1`.
-  ///
-  /// Seed semantics: when [used] carried no explicit seed but the server
-  /// returned one (random sorting), the server seed is propagated into the
-  /// follow-up request so consecutive random pages never repeat results.
-  /// When [current] has no next page, no request is made and the returned
-  /// future completes with [current].
+  /// Requests the page after [current] using [used].
+  /// If [used] has no seed but the server returned one, it is passed on so
+  /// random pages do not repeat. Returns [current] if there is no next page.
   Future<PaginatedResult<Wallpaper>> nextPage(
     WallhavenSearchRequest used,
     PaginatedResult<Wallpaper> current, {
     CancelToken? cancelToken,
   }) {
     if (!current.hasNextPage) return Future.value(current);
-    final next = used.withPage(current.currentPage + 1);
+    final nextRequest = used.withPage(current.currentPage + 1);
     return search(
-      // Propagate the server seed unless the caller already pinned one;
-      // a caller-supplied seed wins because they may be replaying a
-      // specific random sequence deliberately.
-      next.seed != null ? next : _withSeed(next, current.meta.seed),
+      // A caller-supplied seed wins; otherwise use the server seed.
+      nextRequest.seed != null
+          ? nextRequest
+          : _withSeed(nextRequest, current.meta.seed),
       cancelToken: cancelToken,
     );
   }
@@ -136,15 +117,13 @@ final class WallhavenClient {
       '/w/$id',
       cancelToken: cancelToken,
     );
-    return _decode(httpRequest, () {
-      final dto = WallpaperDto.fromJson(_castObject(data));
-      // An id is the wallpaper's identity: without it the payload cannot be
-      // opened, deduped or favorited, so it is a broken response rather than
-      // a partially-filled wallpaper.
+    return _decodeAndEvictIfInvalid(httpRequest, () {
+      final dto = WallpaperDto.fromJson(_requireJsonObject(data));
+      // No id means it cannot be opened or matched, so the response is broken.
       if (dto.id.isEmpty) {
         throw WallhavenInvalidResponseException(
           'Wallpaper payload is missing its "id".',
-          uri: _uri('/w/$id'),
+          uri: _endpointUri('/w/$id'),
         );
       }
       return wallpaperFromDto(dto);
@@ -157,23 +136,20 @@ final class WallhavenClient {
       '/tag/$id',
       cancelToken: cancelToken,
     );
-    return _decode(httpRequest, () {
-      final dto = TagDto.fromJson(_castObject(data));
+    return _decodeAndEvictIfInvalid(httpRequest, () {
+      final dto = TagDto.fromJson(_requireJsonObject(data));
       // Tag ids are 1-based at the API; 0 means the field was absent/unusable.
       if (dto.id <= 0) {
         throw WallhavenInvalidResponseException(
           'Tag payload is missing its "id".',
-          uri: _uri('/tag/$id'),
+          uri: _endpointUri('/tag/$id'),
         );
       }
       return tagFromDto(dto);
     });
   }
 
-  /// Reads authenticated user settings: `GET /settings`.
-  ///
-  /// Requires an API key; throws [AuthenticationRequiredException]
-  /// otherwise. The rest of the application never needs to call this.
+  /// Reads authenticated user settings: `GET /settings`. Requires an API key.
   Future<UserSettings> settings({CancelToken? cancelToken}) async {
     if (!apiKeyManager.isAuthenticated) {
       throw const AuthenticationRequiredException();
@@ -182,15 +158,16 @@ final class WallhavenClient {
       '/settings',
       cancelToken: cancelToken,
     );
-    return _decode(
+    return _decodeAndEvictIfInvalid(
       httpRequest,
-      () => userSettingsFromDto(UserSettingsDto.fromJson(_castObject(data))),
+      () => userSettingsFromDto(
+        UserSettingsDto.fromJson(_requireJsonObject(data)),
+      ),
     );
   }
 
-  /// Lists collections. Without [username] lists the authenticated user's
-  /// own collections (including private ones) and requires an API key;
-  /// with [username] lists that user's public collections without a key.
+  /// Lists collections. Without [username], lists the signed-in user's
+  /// collections and requires an API key; with [username], lists public ones.
   Future<List<WallpaperCollection>> collections({
     String? username,
     CancelToken? cancelToken,
@@ -203,18 +180,17 @@ final class WallhavenClient {
       path,
       cancelToken: cancelToken,
     );
-    return _decode(httpRequest, () {
+    return _decodeAndEvictIfInvalid(httpRequest, () {
       final collections = <WallpaperCollection>[];
       for (final item in data) {
-        collections.add(_collectionFromPayload(item, path));
+        collections.add(_parseCollectionPayload(item, path));
       }
       return collections;
     });
   }
 
-  /// Lists the wallpapers in [username]'s collection [collectionId]:
-  /// `GET /collections/{username}/{id}`. Only the purity filter applies on
-  /// this endpoint; viewing private collections requires owning them.
+  /// Lists wallpapers in a collection: `GET /collections/{username}/{id}`.
+  /// Private collections require owning them.
   Future<PaginatedResult<Wallpaper>> collectionWallpapers({
     required String username,
     required int collectionId,
@@ -236,19 +212,17 @@ final class WallhavenClient {
       cancelToken: cancelToken,
     );
     final listingPath = '/collections/$username/$collectionId';
-    return _decode(httpRequest, () => _parseListing(listingPath, body));
+    return _decodeAndEvictIfInvalid(
+      httpRequest,
+      () => _parseListing(listingPath, body),
+    );
   }
 
-  /// Releases the underlying HTTP resources and drops all cached
-  /// responses.
+  /// Closes HTTP and clears the cache.
   void close() {
-    _dio.close(force: true);
+    _httpClient.close(force: true);
     cacheStore.clear();
   }
-
-  // -------------------------------------------------------------------------
-  // Internals
-  // -------------------------------------------------------------------------
 
   void _assertNsfwAllowed(Set<WallhavenPurity> purity) {
     if (purity.contains(WallhavenPurity.nsfw) &&
@@ -258,31 +232,25 @@ final class WallhavenClient {
     }
   }
 
-  /// Runs [parse] over a response and discards the cached copy when [parse]
-  /// rejects the payload.
-  ///
-  /// The transport caches any `200` before its body is understood, so without
-  /// this a structurally broken response would be replayed from the cache on
-  /// every retry until the TTL expired — the user could not recover by
-  /// retrying. Only validation failures evict: a network failure has nothing
-  /// cached to discard.
-  Future<T> _decode<T>(RequestOptions request, T Function() parse) async {
+  /// Runs [parse]. If it rejects the payload, drops the cached copy first:
+  /// the transport caches a 200 before parsing, so a broken response must
+  /// not be replayed from cache on retry.
+  Future<T> _decodeAndEvictIfInvalid<T>(
+    RequestOptions request,
+    T Function() parse,
+  ) async {
     try {
       return parse();
     } on WallhavenInvalidResponseException {
-      await _discardCached(request);
+      await _discardCachedResponse(request);
       rethrow;
     }
   }
 
-  /// Best-effort removal of the cached response for [request].
-  ///
-  /// The interceptor that owns the cache is asked directly rather than going
-  /// through [cacheStore]: an injected Dio may have been wired to a different
-  /// store instance, and the entry to drop is always the one the transport
-  /// actually wrote.
-  Future<void> _discardCached(RequestOptions request) async {
-    for (final interceptor in _dio.interceptors) {
+  /// Drops the cached response for [request] via the transport's cache
+  /// interceptor (an injected Dio may use a different store than [cacheStore]).
+  Future<void> _discardCachedResponse(RequestOptions request) async {
+    for (final interceptor in _httpClient.interceptors) {
       if (interceptor is CacheInterceptor) {
         await interceptor.discard(request);
         return;
@@ -302,10 +270,10 @@ final class WallhavenClient {
       cancelToken: cancelToken,
     );
     if (!body.containsKey('data')) {
-      await _discardCached(httpRequest);
+      await _discardCachedResponse(httpRequest);
       throw WallhavenInvalidResponseException(
         'Expected a JSON object with a "data" field.',
-        uri: _uri(path),
+        uri: _endpointUri(path),
       );
     }
     return (data: body['data'], request: httpRequest);
@@ -323,18 +291,16 @@ final class WallhavenClient {
       cancelToken: cancelToken,
     );
     if (data is! List<dynamic>) {
-      await _discardCached(httpRequest);
+      await _discardCachedResponse(httpRequest);
       throw WallhavenInvalidResponseException(
         'Expected a JSON array in "data".',
-        uri: _uri(path),
+        uri: _endpointUri(path),
       );
     }
     return (data: List<Object?>.from(data), request: httpRequest);
   }
 
-  /// GET returning the FULL decoded JSON body as a map — used by listing
-  /// endpoints (`/search`, collection wallpapers) whose shape is
-  /// `{"data": [...], "meta": {...}}` with no additional envelope.
+  /// GET returning the full decoded JSON body map (listing endpoints).
   Future<({Map<String, dynamic> body, RequestOptions request})> _getBody(
     String path, {
     Map<String, String> query = const {},
@@ -343,66 +309,57 @@ final class WallhavenClient {
     Object? body;
     final RequestOptions request;
     try {
-      final response = await _dedupeGet(path, query, cancelToken);
+      final response = await _getDeduped(path, query, cancelToken);
       request = response.requestOptions;
       body = response.data;
     } on DioException catch (error) {
       throw mapDioError(error, clock: clock);
     } on Exception catch (error) {
-      // Transport/adapter/isolate failures must not leak raw exceptions;
-      // the client's contract is typed errors only.
+      // Only typed errors may escape this client.
       throw WallhavenNetworkException(
         'Request failed: $error',
-        uri: _uri(path),
+        uri: _endpointUri(path),
       );
     }
     if (body is String && body.isNotEmpty) {
-      // dio leaves undecodable bodies as raw strings instead of throwing;
-      // decode here so the failure surfaces as the typed error. Decoding
-      // runs in a separate isolate via compute, like every other JSON
-      // path in the client.
+      // Dio may leave an undecodable body as a string; decode it here (in
+      // an isolate) so failures become typed errors.
       try {
-        body = await compute<String, Object?>(_decodeJsonBody, body);
+        body = await compute<String, Object?>(_decodeJsonBodyInIsolate, body);
       } on FormatException catch (error) {
-        await _discardCached(request);
-        throw WallhavenMalformedJsonException(error.message, uri: _uri(path));
+        await _discardCachedResponse(request);
+        throw WallhavenMalformedJsonException(
+          error.message,
+          uri: _endpointUri(path),
+        );
       }
     }
     if (body is! Map<String, dynamic>) {
-      await _discardCached(request);
+      await _discardCachedResponse(request);
       throw WallhavenInvalidResponseException(
         'Expected a JSON object body.',
-        uri: _uri(path),
+        uri: _endpointUri(path),
       );
     }
     return (body: body, request: request);
   }
 
-  /// Deduplicates concurrent identical GETs so widget rebuilds never fire
-  /// duplicate network calls.
-  ///
-  /// The target URI is built with [Uri.replace] and sent via `getUri`:
-  /// dio's own query encoder would leave `+` inside values unencoded, and
-  /// Wallhaven decodes `+` as a space — which would silently corrupt the
-  /// `+requiredTag` operator. `Uri` encodes it as `%2B` exactly once.
-  ///
-  /// The credential is captured here, in one synchronous step, and pinned
-  /// onto the request: the dedupe key, the cache scope and the `X-API-Key`
-  /// header all describe the same identity even if the key changes before
-  /// the interceptor chain runs.
-  Future<Response<dynamic>> _dedupeGet(
+  /// Runs a GET, sharing one in-flight call for identical requests.
+  /// [Uri.replace] encodes `+` as `%2B` once (a raw `+` breaks `+tag`).
+  /// Key/scope are captured now, so request, cache and dedupe key stay matched.
+  Future<Response<dynamic>> _getDeduped(
     String path,
     Map<String, String> query,
     CancelToken? cancelToken,
   ) {
-    final scope = apiKeyManager.authScope;
+    final authScope = apiKeyManager.authScope;
     final apiKey = apiKeyManager.apiKey;
-    final key = '$scope GET $path?${_normalizedQuery(query)}';
-    return _deduper.run(key, () {
-      final target = Uri.parse('${config.baseUrl}$path')
+    final dedupeKey = '$authScope GET $path?${_sortedEncodedQuery(query)}';
+    return _requestDeduper.run(dedupeKey, () {
+      final requestUri = Uri.parse('${config.baseUrl}$path')
           .replace(queryParameters: query);
-      return _dio.getUri(
-        target,
+      return _httpClient.getUri(
+        requestUri,
         cancelToken: cancelToken,
         options: Options(
           headers: <String, dynamic>{
@@ -410,7 +367,7 @@ final class WallhavenClient {
               ApiKeyInterceptor.headerName: apiKey,
           },
           extra: <String, dynamic>{
-            CacheInterceptor.authScopeExtra: scope,
+            CacheInterceptor.authScopeExtra: authScope,
             ApiKeyInterceptor.credentialCapturedExtra: true,
           },
         ),
@@ -422,30 +379,24 @@ final class WallhavenClient {
     String path,
     Map<String, dynamic> listing,
   ) {
-    // Listing envelope shape: {"data": [...], "meta": {...}}.
     final metaDto = SearchMetaDto.fromJson(
-      _castObject(listing['meta'] ?? const <String, dynamic>{}),
+      _requireJsonObject(listing['meta'] ?? const <String, dynamic>{}),
     );
     final rawItems = listing['data'];
-    // A listing with no "data" at all is an empty page; a listing whose
-    // "data" is present but not an array violates the endpoint's shape, and
-    // reporting it as "no results" would silently hide results the user
-    // asked for.
+    // Present but not an array is a broken response, not an empty page.
     if (rawItems != null && rawItems is! List<dynamic>) {
       throw WallhavenInvalidResponseException(
         'Expected a JSON array in "data".',
-        uri: _uri(path),
+        uri: _endpointUri(path),
       );
     }
-    final candidates = rawItems as List<dynamic>? ?? const <dynamic>[];
+    final rawEntries = rawItems as List<dynamic>? ?? const <dynamic>[];
     final items = <Wallpaper>[];
-    // Skip malformed entries instead of rejecting the whole page: one bad
-    // row must never cost the user the other 23.
-    for (final item in candidates) {
+    // Skip bad entries instead of losing the whole page.
+    for (final item in rawEntries) {
       if (item is! Map<String, dynamic>) continue;
       final wallpaper = wallpaperFromDto(WallpaperDto.fromJson(item));
-      // An entry without an id cannot be deduped by the feed or opened by
-      // the detail screen, so it is malformed even though it parsed.
+      // No id: cannot be matched in the feed or opened. Skip it.
       if (wallpaper.id.isEmpty) continue;
       items.add(wallpaper);
     }
@@ -455,17 +406,14 @@ final class WallhavenClient {
     );
   }
 
-  /// Builds one collection, rejecting an entry with no usable identity.
-  ///
-  /// Unlike a wallpaper listing, a collection list is a small set the user
-  /// navigates by id; silently dropping one would hide saved collections, so
-  /// an unusable entry fails the whole response as a typed error.
-  WallpaperCollection _collectionFromPayload(Object? payload, String path) {
-    final dto = CollectionDto.fromJson(_castObject(payload));
+  /// Parses one collection. Unlike listings, a bad entry fails the whole
+  /// response instead of being silently dropped.
+  WallpaperCollection _parseCollectionPayload(Object? payload, String path) {
+    final dto = CollectionDto.fromJson(_requireJsonObject(payload));
     if (dto.id <= 0) {
       throw WallhavenInvalidResponseException(
         'Collection payload is missing its "id".',
-        uri: _uri(path),
+        uri: _endpointUri(path),
       );
     }
     return collectionFromDto(dto);
@@ -478,17 +426,16 @@ final class WallhavenClient {
     String? seed,
   ) => seed == null || seed.isEmpty ? request : request.withSeed(seed);
 
-  Uri _uri(String path) => Uri.parse('${config.baseUrl}$path');
+  Uri _endpointUri(String path) => Uri.parse('${config.baseUrl}$path');
 
-  static String _normalizedQuery(Map<String, String> query) =>
+  static String _sortedEncodedQuery(Map<String, String> query) =>
       CacheInterceptor.normalizedQuery(query);
 }
 
-Map<String, dynamic> _castObject(Object? value) {
+Map<String, dynamic> _requireJsonObject(Object? value) {
   if (value is Map<String, dynamic>) return value;
   throw const WallhavenInvalidResponseException('Expected a JSON object.');
 }
 
-/// Isolate entry point for [compute]: `jsonDecode`'s optional parameters
-/// do not fit [compute]'s single-argument callback shape.
-Object? _decodeJsonBody(String body) => jsonDecode(body);
+/// Isolate entry point for [compute]; `jsonDecode` does not fit its shape.
+Object? _decodeJsonBodyInIsolate(String body) => jsonDecode(body);

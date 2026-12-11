@@ -1,7 +1,6 @@
 /// A user collection (own or another user's public ones).
 library;
 
-/// Public collection model.
 final class WallpaperCollection {
   final int id;
   final String label;

@@ -1,10 +1,6 @@
 import 'json_fields.dart';
 
-/// Tag JSON payload, embedded in wallpaper details and returned by
-/// `/tag/{id}`.
-///
-/// Every field except [id]/[name] is nullable: Wallhaven has historically
-/// served tags with incomplete metadata.
+/// Tag JSON. Fields other than id/name are nullable on partial data.
 final class TagDto {
   final int id;
   final String name;

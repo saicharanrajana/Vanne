@@ -1,7 +1,6 @@
 /// A tag attached to a wallpaper, or fetched from `/tag/{id}`.
 library;
 
-/// Public tag model.
 final class Tag {
   final int id;
   final String name;

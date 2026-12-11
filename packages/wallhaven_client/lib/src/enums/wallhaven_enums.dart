@@ -1,12 +1,8 @@
-/// Wire-format enums for Wallhaven search parameters.
-///
-/// Each enum carries the exact string Wallhaven's API expects so that
-/// call sites never hard-code wire values.
+/// Wire-format enums for search parameters. Each carries the exact
+/// string the API expects.
 library;
 
-
-/// Wallpaper categories. Encoded as a fixed-order bitfield string
-/// ordered [general, anime, people] (see [encodeCategories]).
+/// Categories, encoded in this fixed order (see [encodeCategories]).
 enum WallhavenCategory {
   general(0),
   anime(1),
@@ -18,10 +14,8 @@ enum WallhavenCategory {
   final int bitIndex;
 }
 
-/// Content purities. Encoded as a fixed-order bitfield string
-/// ordered [sfw, sketchy, nsfw] (see [encodePurities]).
-///
-/// Note: `nsfw` requires an authenticated request server-side.
+/// Purities, encoded in this fixed order (see [encodePurities]).
+/// `nsfw` needs an authenticated request.
 enum WallhavenPurity {
   sfw(0),
   sketchy(1),
@@ -43,13 +37,14 @@ String encodeCategories(Set<WallhavenCategory> categories) =>
 String encodePurities(Set<WallhavenPurity> purities) =>
     _encodeBitfield(WallhavenPurity.values, purities);
 
-// The bitfield is positional, not numeric: each character is '1' when the
-// corresponding category/purity is enabled, in the documented order.
-String _encodeBitfield<T extends Enum>(List<T> all, Set<T> selected) =>
-    List<String>.generate(
-      all.length,
-      (i) => selected.contains(all[i]) ? '1' : '0',
-    ).join();
+// Positional bitfield: '1' where selected, in enum order.
+String _encodeBitfield<T extends Enum>(
+  List<T> allValues,
+  Set<T> selectedValues,
+) => List<String>.generate(
+  allValues.length,
+  (index) => selectedValues.contains(allValues[index]) ? '1' : '0',
+).join();
 
 /// Result sorting methods supported by `/search`.
 enum WallhavenSorting {

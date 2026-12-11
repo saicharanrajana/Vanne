@@ -1,15 +1,10 @@
 import 'dart:collection';
+
 import 'package:dio/dio.dart';
 
-/// Client-side request throttling to stay under Wallhaven's documented
-/// limit of 45 requests/minute.
-///
-/// Implements a sliding window over the trailing 60 seconds. When the
-/// window is full, [onRequest] awaits (without blocking other isolates)
-/// until the oldest recorded request exits the window.
-///
-/// [clock] and [delay] are injectable so tests can simulate time without
-/// sleeping; production defaults use the real clock and `Future.delayed`.
+/// Limits requests to [maxRequestsPerMinute] per sliding minute. When the
+/// window is full, waits for the oldest request to leave it. [clock] and
+/// [delay] are injectable so tests need not sleep.
 final class RateLimitInterceptor extends Interceptor {
   /// Maximum requests allowed inside the sliding window.
   final int maxRequestsPerMinute;
@@ -21,43 +16,45 @@ final class RateLimitInterceptor extends Interceptor {
   final Future<void> Function(Duration duration) delay;
 
   /// Window length used by the limiter.
-  static const Duration _window = Duration(minutes: 1);
+  static const Duration _windowDuration = Duration(minutes: 1);
 
   // Newest last; we only touch both ends, so a plain list suffices.
-  final Queue<DateTime> _sentAt = Queue<DateTime>();
+  final Queue<DateTime> _sentAtTimes = Queue<DateTime>();
 
   RateLimitInterceptor({
     required this.maxRequestsPerMinute,
     DateTime Function()? clock,
     Future<void> Function(Duration duration)? delay,
-  })  : clock = clock ?? DateTime.now,
-        delay = delay ??
-            ((duration) => Future<void>.delayed(duration));
+  }) : clock = clock ?? DateTime.now,
+       delay = delay ?? ((duration) => Future<void>.delayed(duration));
 
   @override
-  void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
+  void onRequest(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
     try {
-      while (_sentAt.length >= maxRequestsPerMinute) {
-        final oldest = _sentAt.first;
+      while (_sentAtTimes.length >= maxRequestsPerMinute) {
+        final oldest = _sentAtTimes.first;
         final elapsed = clock().difference(oldest);
-        if (elapsed >= _window) {
+        if (elapsed >= _windowDuration) {
           // Oldest entry has aged out of the window; drop it and re-check.
-          _sentAt.removeFirst();
+          _sentAtTimes.removeFirst();
           continue;
         }
-        await delay(_window - elapsed);
+        await delay(_windowDuration - elapsed);
       }
       final now = clock();
       // Purge aged-out entries so the queue does not grow unbounded.
-      while (_sentAt.isNotEmpty && now.difference(_sentAt.first) >= _window) {
-        _sentAt.removeFirst();
+      while (_sentAtTimes.isNotEmpty &&
+          now.difference(_sentAtTimes.first) >= _windowDuration) {
+        _sentAtTimes.removeFirst();
       }
-      _sentAt.addLast(now);
+      _sentAtTimes.addLast(now);
       handler.next(options);
     } catch (error, stackTrace) {
-      // Deliberately NOT `requestCancelled`: cancellation means *the caller*
-      // aborted, whereas a limiter failure is an internal error and must
-      // surface as a network-type exception after error mapping.
+      // Not cancellation: the caller did not abort, so report an internal
+      // (unknown) failure for error mapping.
       handler.reject(
         DioException(
           requestOptions: options,

@@ -1,7 +1,4 @@
-/// Typed exception hierarchy for the Wallhaven API client.
-///
-/// Every public client method throws only [WallhavenException] subtypes.
-/// Exception messages never contain API keys or other secrets.
+/// Typed errors for this client. Messages never contain secrets.
 library;
 
 /// Which phase of a request timed out.
@@ -12,8 +9,7 @@ sealed class WallhavenException implements Exception {
   /// Human-readable description. Never contains secrets.
   final String message;
 
-  /// Request URI, when known. Never contains the API key (auth travels in a
-  /// header, not the URL).
+  /// Request URI if known. Never contains the API key (header auth).
   final Uri? uri;
 
   const WallhavenException(this.message, {this.uri});
@@ -69,9 +65,8 @@ final class WallhavenUnauthorizedException extends WallhavenException {
   const WallhavenUnauthorizedException(super.message, {super.uri});
 }
 
-/// NSFW content was requested without an API key. Thrown before the
-/// request is sent when detectable from the request itself, and used by the
-/// error mapper for 401 responses to unauthenticated NSFW fetches.
+/// NSFW requested without an API key. Raised before sending when
+/// detectable; also used for 401s on unauthenticated NSFW fetches.
 final class NsfwAuthenticationRequiredException
     extends WallhavenUnauthorizedException {
   const NsfwAuthenticationRequiredException({
@@ -98,10 +93,7 @@ final class WallhavenNotFoundException extends WallhavenException {
   const WallhavenNotFoundException(super.message, {super.uri});
 }
 
-/// HTTP 429 — the documented rate limit (45 requests/minute) was exceeded by
-/// the server. [retryAfter] is parsed from the `Retry-After` header when the
-/// server supplies it; otherwise `null` and callers should back off
-/// conservatively (the client default window is one minute).
+/// HTTP 429. [retryAfter] comes from `Retry-After` when sent.
 final class WallhavenRateLimitExceededException extends WallhavenException {
   final Duration? retryAfter;
 
@@ -116,5 +108,9 @@ final class WallhavenRateLimitExceededException extends WallhavenException {
 final class WallhavenServerException extends WallhavenException {
   final int statusCode;
 
-  const WallhavenServerException(super.message, {required this.statusCode, super.uri});
+  const WallhavenServerException(
+    super.message, {
+    required this.statusCode,
+    super.uri,
+  });
 }

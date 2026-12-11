@@ -51,21 +51,16 @@ class SystemWallpaperPlatform {
         'target': target.name,
       });
       return const WallpaperSuccess();
-    } on PlatformException catch (e) {
+    } on PlatformException catch (error) {
       return WallpaperFailure(
-        _codeFromString(e.code),
-        e.message ?? 'Could not set wallpaper.',
+        _wallpaperErrorCodeFromString(error.code),
+        error.message ?? 'Could not set wallpaper.',
       );
     }
   }
 
-  /// Opens the system crop/set UI for the image at [filePath].
-  ///
-  /// Prefers the platform crop-and-set intent, then falls back to other
-  /// wallpaper handlers. The platform launches it from the attached activity
-  /// so the handler stays in this task and returns here when it finishes.
-  ///
-  /// Success means the UI was launched, not that a wallpaper was applied.
+  /// Opens the system crop/set UI for [filePath], launched from the
+  /// attached activity so it returns here. Success means it launched.
   Future<WallpaperResult> setWithSystemPicker({
     required String filePath,
   }) async {
@@ -78,15 +73,15 @@ class SystemWallpaperPlatform {
     try {
       await _channel.invokeMethod('setWithSystemPicker', {'path': filePath});
       return const WallpaperSuccess();
-    } on PlatformException catch (e) {
+    } on PlatformException catch (error) {
       return WallpaperFailure(
-        _codeFromString(e.code),
-        e.message ?? 'Could not open system picker.',
+        _wallpaperErrorCodeFromString(error.code),
+        error.message ?? 'Could not open system picker.',
       );
     }
   }
 
-  static WallpaperErrorCode _codeFromString(String code) {
+  static WallpaperErrorCode _wallpaperErrorCodeFromString(String code) {
     return switch (code) {
       'unsupported' => WallpaperErrorCode.unsupported,
       'fileNotFound' => WallpaperErrorCode.fileNotFound,

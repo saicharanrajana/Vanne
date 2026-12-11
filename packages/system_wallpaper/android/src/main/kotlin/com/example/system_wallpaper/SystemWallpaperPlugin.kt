@@ -39,13 +39,10 @@ class SystemWallpaperPlugin :
     private var pendingPick: MethodChannel.Result? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    // TODO(guard): add a "verifyOverrides" method here that reports whether the
-    //  app-level overrides are applied (FlutterEngineCache contains "main_engine"
-    //  AND the running activity binds to it). The Dart side (bootstrap) should
-    //  call it once at startup in debug builds and log a loud warning if it
-    //  fails — that catches a forgotten `tool/apply_android_overrides.sh` run
-    //  after recreating android/. See ARCHITECTURE.md → "App-level Android
-    //  overrides".
+    // TODO(guard): add a "verifyOverrides" method here reporting whether the
+    //  cached engine ("main_engine") is bound, so bootstrap can warn in debug
+    //  builds when tool/apply_android_overrides.sh was not re-run after
+    //  recreating android/. See "Android files to be careful with" in docs/overview.md.
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         appContext = binding.applicationContext

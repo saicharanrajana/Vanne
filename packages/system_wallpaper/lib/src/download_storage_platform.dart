@@ -10,14 +10,11 @@ enum DownloadSaveErrorCode {
   notFound,
   io,
 
-  /// The platform explicitly rejected the file's format.
-  ///
-  /// Only produced when the native side names the format as the problem; it
-  /// must never be inferred from a missing platform handler.
+  /// The file format was explicitly rejected. Never infer this from a
+  /// missing handler.
   unsupported,
 
-  /// The `downloads.*` method is not implemented by this build/platform
-  /// (no handler: a missing or stale native plugin).
+  /// The `downloads.*` handler is missing in this build/platform.
   nativeUnavailable,
 
   unknown,
@@ -97,11 +94,8 @@ final class ParentAccessUnknown extends ParentAccessResult {
   final String message;
 }
 
-/// First-party Android storage bridge for downloads.
-///
-/// Two destinations, both permission-free for the user:
-/// * default — MediaStore insert under `Pictures/<folderName>`;
-/// * chosen — copy into a `documents://` tree the user explicitly granted.
+/// Android storage bridge for downloads: MediaStore by default, or a
+/// user-chosen folder tree.
 @immutable
 class DownloadStoragePlatform {
   const DownloadStoragePlatform({MethodChannel? channel})
@@ -116,12 +110,9 @@ class DownloadStoragePlatform {
   /// Exposed so tests stub the same channel the app uses.
   static MethodChannel get channel => _defaultChannel;
 
-  /// Writes [sourcePath] into `<folderName>` under the destination.
-  ///
-  /// Pass [treeUri] for a user-chosen parent. The native side resolves (or
-  /// creates) `<folderName>` inside that tree and copies the file; a missing
-  /// grant fails with [DownloadSaveErrorCode.noPermission] — it never falls
-  /// back to the default destination.
+  /// Writes [sourcePath] to `<folderName>` in the destination. With
+  /// [treeUri], copies into that tree; no grant means noPermission, never
+  /// a fallback to the default destination.
   Future<DownloadSaveResult> saveDownload({
     required String sourcePath,
     required String folderName,
@@ -152,15 +143,13 @@ class DownloadStoragePlatform {
         );
       }
       return DownloadSaveSuccess(uri);
-    } on PlatformException catch (e) {
+    } on PlatformException catch (error) {
       return DownloadSaveFailure(
-        _saveCode(e.code),
-        e.message ?? 'Could not save the wallpaper.',
+        _saveErrorCode(error.code),
+        error.message ?? 'Could not save the wallpaper.',
       );
     } on MissingPluginException {
-      // No handler for `downloads.save`: the native bridge is missing or stale.
-      // That says nothing about the image, so it must not be reported as a
-      // format problem.
+      // A missing handler says nothing about the image format.
       return const DownloadSaveFailure(
         DownloadSaveErrorCode.nativeUnavailable,
         'Saving downloads is unavailable in this build.',
@@ -187,10 +176,10 @@ class DownloadStoragePlatform {
         );
       }
       return ParentPicked(treeUri: uri, label: label);
-    } on PlatformException catch (e) {
+    } on PlatformException catch (error) {
       return ParentPickFailure(
-        e.code,
-        e.message ?? 'Could not open the folder picker.',
+        error.code,
+        error.message ?? 'Could not open the folder picker.',
       );
     } on MissingPluginException {
       return const ParentPickFailure(
@@ -216,15 +205,16 @@ class DownloadStoragePlatform {
       return ParentAccessAvailable(
         (response['label'] as String?) ?? 'Selected folder',
       );
-    } on PlatformException catch (e) {
-      return ParentAccessUnknown(e.message ?? 'Could not verify the folder.');
+    } on PlatformException catch (error) {
+      return ParentAccessUnknown(
+        error.message ?? 'Could not verify the folder.',
+      );
     } on MissingPluginException {
       return const ParentAccessLost();
     }
   }
 
-  /// Releases the persisted grant for [treeUri]. Best effort: a failure only
-  /// means the OS keeps a grant this app may never use again.
+  /// Releases the grant for [treeUri]. Best effort.
   Future<void> releaseParent(String treeUri) async {
     try {
       await _channel.invokeMethod<void>('downloads.releaseParent', {
@@ -237,7 +227,7 @@ class DownloadStoragePlatform {
     }
   }
 
-  static DownloadSaveErrorCode _saveCode(String code) => switch (code) {
+  static DownloadSaveErrorCode _saveErrorCode(String code) => switch (code) {
     'invalidArgs' => DownloadSaveErrorCode.invalidArgs,
     'noPermission' => DownloadSaveErrorCode.noPermission,
     'destinationUnavailable' => DownloadSaveErrorCode.destinationUnavailable,

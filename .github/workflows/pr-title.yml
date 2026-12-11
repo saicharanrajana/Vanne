@@ -2,13 +2,14 @@ name: PR title
 
 on:
   pull_request:
+    branches: [dev]
     types: [opened, edited, reopened, synchronize]
 
 jobs:
   check:
     name: Check PR title follows Conventional Commits
-    # Squash-merged PR titles become the commit message on main, which
-    # release-please parses to generate the changelog.
+    # PR titles landing on dev are parsed by release-please to generate
+    # the changelog. PRs to main (dev syncs) are skipped entirely.
     runs-on: ubuntu-latest
     permissions: {}
     steps:

@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, dev]
+    branches: [dev]
   push:
-    branches: [main, dev]
+    branches: [dev]
 
 # A superseded run on the same branch/PR is dead work: cancel it instead of
 # paying for a full Gradle build nobody will read.
@@ -161,8 +161,8 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
 
   # Keeps the workflow's historical job/check name as the single required
-  # status, so existing branch protection keeps working while `quality` and
-  # `apk` run in parallel. Both must succeed for this gate to pass.
+  # status on dev, while `quality` and `apk` run in parallel. Both must
+  # succeed for this gate to pass. Main has no CI and no required check.
   build:
     name: Analyze, test and build APK
     if: always()

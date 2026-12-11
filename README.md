@@ -39,14 +39,21 @@ Screens, saving data, downloads, and the Android gotchas:
 
 ## Releases
 
-Fully automated via release-please; `CHANGELOG.md` is generated — do not
-hand-edit it.
+Fully automated via release-please on `dev`; `CHANGELOG.md` is generated —
+do not hand-edit it. `main` is only a mirror: sync `dev` into it with a PR
+whenever you like — no CI or CD runs on `main`, and it has no required
+checks.
 
 - Conventional commits, header ≤72 chars. Work lands via merge-commit PRs
-  (`feature -> dev -> main`) so each commit becomes its own changelog entry.
-- Push to `main` triggers release-please: it opens a release PR updating
-  `CHANGELOG.md` and the `pubspec.yaml` version (`fix` → patch, `feat` → minor).
-- Merging the release PR tags `vX.Y.Z` and builds signed APKs
+  (`feature -> dev`) so each commit becomes its own changelog entry. Put a
+  short body under `feat:`/`fix:` subjects (what changed and why) — the
+  notes are built from commit text. Note the generated entries stay terse:
+  release-please renders subject lines, plus any `BREAKING CHANGE:` footer
+  text, but not the rest of the body.
+- Push to `dev` triggers release-please: it opens a release PR targeting
+  `dev`, updating `CHANGELOG.md` and the `pubspec.yaml` version (`fix` →
+  patch, `feat` → minor).
+- Merging the release PR into `dev` tags `vX.Y.Z` and builds signed APKs
   (arm64-v8a, armeabi-v7a, universal) + `SHA256SUMS.txt` on the GitHub Release.
 - Gotchas: do NOT simplify `release.yml` chaining back to a plain tag trigger
   (release-please tags made with `GITHUB_TOKEN` don't fire workflows — the

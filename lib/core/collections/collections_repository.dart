@@ -1,205 +1,202 @@
-import 'package:flutter/foundation.dart';
-import 'package:hive_ce_flutter/hive_ce_flutter.dart';
+import 'package:drift/drift.dart';
 
+import '../domain/feed_filter.dart';
+import '../storage/app_database.dart';
 import 'collection_entry.dart';
-import 'collection_order.dart';
 
-/// Local collections store backed by Hive.
+/// Local collections store backed by the Drift `collections` table.
 ///
-/// The box `collections` holds one JSON-encoded [CollectionEntry] per id.
-/// A second box, `collection_order`, holds the user's display order as a list
-/// of ids under a single key. Keeping the order outside the rows means the row
-/// format stays readable by older builds, and either side can be repaired from
-/// the other: [CollectionOrder.resolve] is what
-/// [CollectionsRepository.getStoredOrder] callers use to stitch the two back
-/// together after a crash between writes.
-///
-/// Every mutation is serialised through [_mutate]. Hive writes are async, so
-/// without a queue two overlapping operations can land out of order — an
-/// in-flight cover update could re-create a row the user just deleted, and a
-/// stale reorder could overwrite a newer one. The queue runs them in call
-/// order; [update] additionally refuses to write a row that no longer exists.
+/// Display order is the row's `sortPosition` column, written in the same
+/// transaction as any row change that affects it, so rows and order can never
+/// drift apart. Every multi-statement mutation runs in a transaction on
+/// Drift's serial executor: an in-flight cover [update] cannot resurrect a
+/// deleted row, because `UPDATE ... WHERE id = ?` on a missing id simply
+/// affects zero rows — no hand-rolled write queue needed.
 ///
 /// Not `final` so tests can provide fakes via `implements`.
 class CollectionsRepository {
-  static const _boxName = 'collections';
-  static const _orderBoxName = 'collection_order';
-  static const _orderKey = 'ids';
+  final AppDatabase _db;
 
-  Box<String>? _box;
-  Box<dynamic>? _orderBox;
+  CollectionsRepository(this._db);
 
-  /// Tail of the serialised mutation queue. Never completes with an error, so
-  /// one failed write cannot poison every later one.
-  Future<void> _queue = Future<void>.value();
-
-  Future<void> open() async {
-    _box ??= await Hive.openBox<String>(_boxName);
-    _orderBox ??= await Hive.openBox<dynamic>(_orderBoxName);
-  }
-
+  /// All collections in display order.
   Future<List<CollectionEntry>> getAll() async {
-    final box = _box;
-    if (box == null) return const [];
-    final raws = box.values.toList(growable: false);
-    if (raws.isEmpty) return const [];
-    return compute(_decodeCollections, raws);
+    final rows =
+        await (_db.select(_db.collections)..orderBy([
+              (t) => OrderingTerm.asc(t.sortPosition),
+              (t) => OrderingTerm.asc(t.id),
+            ]))
+            .get();
+    return [for (final row in rows) collectionFromRow(row)];
   }
 
-  /// The persisted display order, or `null` when none has been written yet.
-  ///
-  /// `null` is not the same as an empty list: it means the install predates
-  /// stored ordering (or has never been reconciled), so callers should fall
-  /// back to creation order via [CollectionOrder.resolve].
-  Future<List<String>?> getStoredOrder() async {
-    final box = _orderBox;
-    if (box == null) return null;
-    final raw = box.get(_orderKey);
-    if (raw is! List) return null;
-    return raw.whereType<String>().toList(growable: false);
-  }
-
-  /// Persists [ids] as the display order; returns `false` when it could not be
-  /// stored.
-  ///
-  /// The list is stored as given. Readers reconcile it against the rows they
-  /// actually have, so a stale id here is harmless and cannot resurrect a
-  /// deleted collection.
-  Future<bool> saveOrder(List<String> ids) async {
-    if (_orderBox == null) return false;
-    return _mutate(() async {
-      try {
-        await _orderBox!.put(_orderKey, List<String>.from(ids));
-        return true;
-      } catch (_) {
-        return false;
-      }
-    });
-  }
-
-  /// Adds [entry]; returns `false` when it could not be stored.
-  ///
-  /// One entry is a ~300-byte string, so it is encoded inline: an isolate
-  /// round-trip would cost more than it saves. An existing id is never
-  /// overwritten, which is what makes a repeated add idempotent.
-  Future<bool> add(CollectionEntry entry) async {
-    if (_box == null) return false;
-    return _mutate(() async {
-      final box = _box!;
-      if (box.containsKey(entry.id)) return false;
-      await box.put(entry.id, entry.encode());
-      // The row is what the user asked for; a failed position write must not
-      // turn a saved collection into a reported failure. The next reconcile
-      // appends rows the order does not mention.
-      await _bestEffortOrder(() => _appendToOrder([entry.id]));
+  /// Adds [entry] at the end of the order; returns `false` when the id
+  /// already exists (an existing id is never overwritten, which is what makes
+  /// a repeated add idempotent).
+  Future<bool> add(CollectionEntry entry) {
+    return _db.transaction(() async {
+      if (await _exists(entry.id)) return false;
+      final position = await _nextPosition();
+      await _db
+          .into(_db.collections)
+          .insert(collectionToCompanion(entry, sortPosition: position));
       return true;
     });
   }
 
-  /// Inserts [entries] in one Hive batch; used for first-run seeding and for
-  /// restoring curated collections that are missing.
-  ///
-  /// Encoding happens in a single isolate round-trip rather than one per
-  /// entry, which keeps first launch off the slow path.
+  /// Inserts [entries] that are not already present, in one transaction;
+  /// used for first-run seeding and restoring curated collections. Fresh
+  /// rows append after the current end of the order, in list order.
   Future<void> addAll(List<CollectionEntry> entries) async {
-    if (_box == null || entries.isEmpty) return;
-    final encoded = await compute(_encodeCollections, entries);
-    await _mutate(() async {
-      final box = _box!;
-      final fresh = <String>[];
-      final writes = <String, String>{};
-      for (var i = 0; i < entries.length; i++) {
-        final entry = entries[i];
-        if (box.containsKey(entry.id)) continue;
-        writes[entry.id] = encoded[i];
-        fresh.add(entry.id);
+    if (entries.isEmpty) return;
+    await _db.transaction(() async {
+      var position = await _nextPosition();
+      for (final entry in entries) {
+        if (await _exists(entry.id)) continue;
+        await _db
+            .into(_db.collections)
+            .insert(collectionToCompanion(entry, sortPosition: position++));
       }
-      if (writes.isEmpty) return;
-      await box.putAll(writes);
-      await _bestEffortOrder(() => _appendToOrder(fresh));
     });
   }
 
-  /// Deletes one collection and drops it from the order.
-  ///
-  /// Throws when storage refuses the delete: the caller cannot report a
-  /// partial success, so failure has to be visible. Only the row write can
-  /// fail the call — once the row is gone, a failed position write is repaired
-  /// by the next reconcile rather than reported as a collection that still
-  /// exists.
+  /// Deletes one collection. Survivors keep their positions (gaps are
+  /// harmless; [saveOrder] compacts on the next reorder).
   Future<void> remove(String id) async {
-    if (_box == null) return;
-    await _mutate(() async {
-      await _box!.delete(id);
-      await _bestEffortOrder(
-        () => _mutateOrder(
-          (ids) => [
-            for (final existing in ids)
-              if (existing != id) existing,
-          ],
-        ),
-      );
-    });
+    await (_db.delete(_db.collections)..where((t) => t.id.equals(id))).go();
   }
 
   /// Rewrites an existing entry (used to fill a missing cover once).
   ///
   /// Returns `false` when the row is gone: a cover write that started before
   /// the user deleted the collection must not bring it back, so this never
-  /// inserts. One entry is small enough to encode inline, matching [add].
+  /// inserts. The row's position is left untouched.
   Future<bool> update(CollectionEntry entry) async {
-    if (_box == null) return false;
-    return _mutate(() async {
-      final box = _box!;
-      if (!box.containsKey(entry.id)) return false;
-      await box.put(entry.id, entry.encode());
-      return true;
-    });
+    final affected =
+        await (_db.update(_db.collections)..where((t) => t.id.equals(entry.id)))
+            .write(collectionUpdateCompanion(entry));
+    return affected > 0;
   }
 
-  /// Runs [action] after every previously queued mutation has finished.
-  Future<T> _mutate<T>(Future<T> Function() action) {
-    final result = _queue.then((_) => action());
-    _queue = result.then<void>((_) {}, onError: (_) {});
-    return result;
-  }
-
-  /// Runs an order change without letting it fail the row write it follows.
-  Future<void> _bestEffortOrder(Future<void> Function() change) async {
+  /// Persists [ids] as the display order in one transaction; returns `false`
+  /// when it could not be stored. Ids with no row are ignored by the update;
+  /// readers reconcile against the rows they actually have, so a stale id
+  /// here is harmless and cannot resurrect a deleted collection.
+  Future<bool> saveOrder(List<String> ids) async {
     try {
-      await change();
-    } catch (_) {}
+      await _db.transaction(() async {
+        for (var i = 0; i < ids.length; i++) {
+          await (_db.update(_db.collections)..where((t) => t.id.equals(ids[i])))
+              .write(CollectionsCompanion(sortPosition: Value(i)));
+        }
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  /// Appends [ids] that the stored order does not already contain.
-  ///
-  /// A missing order stays missing: writing an order made only of the new ids
-  /// would hide every existing collection on the next launch. The next
-  /// reconcile (or [saveOrder]) establishes one from the rows themselves.
-  Future<void> _appendToOrder(List<String> ids) async {
-    if (ids.isEmpty) return;
-    await _mutateOrder((order) => [...order, ...ids]);
+  Future<bool> _exists(String id) async {
+    final rows =
+        await (_db.selectOnly(_db.collections)
+              ..addColumns([_db.collections.id])
+              ..where(_db.collections.id.equals(id))
+              ..limit(1))
+            .get();
+    return rows.isNotEmpty;
   }
 
-  /// Read-modify-write of the stored order. No-op while none exists.
-  Future<void> _mutateOrder(
-    List<String> Function(List<String> order) change,
-  ) async {
-    final box = _orderBox;
-    if (box == null) return;
-    final raw = box.get(_orderKey);
-    if (raw is! List) return;
-    final current = raw.whereType<String>().toList();
-    final next = change(current);
-    if (listEquals(next, current)) return;
-    await box.put(_orderKey, next);
+  /// The position a newly appended row should take: current maximum + 1
+  /// (0 for an empty table). Runs on the caller's executor, so inside a
+  /// transaction it sees rows inserted earlier in that transaction.
+  Future<int> _nextPosition() async {
+    final rows =
+        await (_db.select(_db.collections)
+              ..orderBy([(t) => OrderingTerm.desc(t.sortPosition)])
+              ..limit(1))
+            .get();
+    return rows.isEmpty ? 0 : rows.first.sortPosition + 1;
   }
 }
 
-List<CollectionEntry> _decodeCollections(List<String> raws) => [
-  for (final raw in raws) ?CollectionEntry.decode(raw),
-];
+/// Maps a stored row back to the domain entry. Enum names that no longer
+/// parse fall back the same way the previous JSON decoder fell back
+/// (newest sorting, no top range); `origin` goes through
+/// [CollectionOrigin.fromName].
+CollectionEntry collectionFromRow(CollectionRow row) => CollectionEntry(
+  id: row.id,
+  name: row.name,
+  query: row.query,
+  kinds: row.kinds,
+  filter: FeedFilter(
+    sorting: _sortingFromName(row.sorting),
+    topRange: _topRangeFromName(row.topRange),
+    minResolution: row.minResolution,
+    categories: row.categories,
+  ),
+  colors: row.colors,
+  coverUrl: row.coverUrl,
+  coverAsset: row.coverAsset,
+  coverColors: row.coverColors,
+  origin: CollectionOrigin.fromName(row.origin),
+  createdAt: DateTime.fromMicrosecondsSinceEpoch(row.createdAtMicros),
+);
 
-List<String> _encodeCollections(List<CollectionEntry> entries) => [
-  for (final entry in entries) entry.encode(),
-];
+FeedSorting _sortingFromName(String name) {
+  try {
+    return FeedSorting.values.byName(name);
+  } catch (_) {
+    return FeedSorting.newest;
+  }
+}
+
+FeedTopRange? _topRangeFromName(String? name) {
+  if (name == null) return null;
+  try {
+    return FeedTopRange.values.byName(name);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Maps a domain entry to a row insert at [sortPosition].
+CollectionsCompanion collectionToCompanion(
+  CollectionEntry entry, {
+  required int sortPosition,
+}) => CollectionsCompanion.insert(
+  id: entry.id,
+  name: entry.name,
+  query: entry.query,
+  kinds: Value(entry.kinds),
+  sorting: Value(entry.filter.sorting.name),
+  topRange: Value(entry.filter.topRange?.name),
+  minResolution: Value(entry.filter.minResolution),
+  categories: Value(entry.filter.categories),
+  colors: Value(entry.colors),
+  coverUrl: Value(entry.coverUrl),
+  coverAsset: Value(entry.coverAsset),
+  coverColors: Value(entry.coverColors),
+  origin: Value(entry.origin.name),
+  createdAtMicros: entry.createdAt.microsecondsSinceEpoch,
+  sortPosition: Value(sortPosition),
+);
+
+/// Maps a domain entry to a row update. The id (used in the `WHERE` clause)
+/// and the position are absent, so an update can neither re-key nor reorder
+/// the row it rewrites.
+CollectionsCompanion collectionUpdateCompanion(CollectionEntry entry) =>
+    CollectionsCompanion(
+      name: Value(entry.name),
+      query: Value(entry.query),
+      kinds: Value(entry.kinds),
+      sorting: Value(entry.filter.sorting.name),
+      topRange: Value(entry.filter.topRange?.name),
+      minResolution: Value(entry.filter.minResolution),
+      categories: Value(entry.filter.categories),
+      colors: Value(entry.colors),
+      coverUrl: Value(entry.coverUrl),
+      coverAsset: Value(entry.coverAsset),
+      coverColors: Value(entry.coverColors),
+      origin: Value(entry.origin.name),
+      createdAtMicros: Value(entry.createdAt.microsecondsSinceEpoch),
+    );

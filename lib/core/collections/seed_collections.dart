@@ -1,8 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
 
 import 'collection_entry.dart';
-import 'collection_order.dart';
 import 'collections_repository.dart';
 
 /// Bundled square covers for the curated first-install collections.
@@ -118,7 +116,7 @@ final List<CollectionEntry> seedCollections = List.unmodifiable(
   ],
 );
 
-/// Makes the curated collections permanent and establishes the display order.
+/// Makes the curated collections permanent.
 ///
 /// The curated collections are part of the app, not a first-run gift: they must
 /// exist on a fresh install, survive an upgrade from an install that predates
@@ -129,10 +127,12 @@ final List<CollectionEntry> seedCollections = List.unmodifiable(
 /// Idempotent by construction:
 ///
 /// * existing rows are read first and never rewritten,
-/// * only missing curated ids are inserted, in [seedCollections] order,
-/// * the order is reconciled against the rows that actually exist, so a
-///   partially applied previous run (or a crash between writes) is repaired on
-///   the next launch without duplicating anything.
+/// * only missing curated ids are inserted, in [seedCollections] order.
+///
+/// Display order needs no reconciliation pass: positions live on the rows and
+/// are written in the same transaction as the insert, so a partially applied
+/// previous run (or a crash between writes) cannot leave order and rows
+/// disagreeing. A healthy launch stays read-only.
 ///
 /// Restored collections are appended rather than reinserted where they once
 /// were: old positions may have been taken by collections the user still has,
@@ -150,19 +150,5 @@ Future<void> reconcileCollections(CollectionsRepository repository) async {
   ];
   if (missing.isNotEmpty) {
     await repository.addAll(missing);
-  }
-
-  final stored = await repository.getStoredOrder();
-  final order = stored == null
-      ? CollectionOrder.resolve(stored: null, entries: existing) +
-            [for (final seed in missing) seed.id]
-      : CollectionOrder.resolve(
-          stored: stored,
-          entries: [...existing, ...missing],
-        );
-  // Only write when reconciliation actually changed something, so a healthy
-  // launch stays read-only.
-  if (!listEquals(order, stored)) {
-    await repository.saveOrder(order);
   }
 }

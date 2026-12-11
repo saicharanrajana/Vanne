@@ -115,10 +115,10 @@ class WallpaperRepository {
 
   /// Writes the NSFW flag, tolerating a failure that actually landed.
   ///
-  /// Hive commits the in-memory write before compaction, so a put future can
-  /// fail while the box already holds the new value. Reading it back keeps the
-  /// policy aligned with what a restart would restore instead of treating a
-  /// completed write as a failure.
+  /// A storage future can fail after the value already landed in the
+  /// in-memory cache. Reading it back keeps the policy aligned with what a
+  /// restart would restore instead of treating a completed write as a
+  /// failure.
   Future<void> _writeNsfw(bool enabled) async {
     try {
       await settingsStore.setNsfwEnabled(enabled);

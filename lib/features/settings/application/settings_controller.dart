@@ -156,10 +156,10 @@ final class SettingsController {
 
   /// Runs [write] and reports whether the choice is now stored.
   ///
-  /// Hive commits an in-memory write before compaction, so a put future can
-  /// fail after the value already landed. Reading [stored] back tells the two
-  /// failure shapes apart: a real rejection leaves the previous value, while a
-  /// post-commit failure leaves the new one.
+  /// A storage future can fail after the value already landed in the
+  /// in-memory cache. Reading [stored] back tells the two failure shapes
+  /// apart: a real rejection leaves the previous value, while a post-commit
+  /// failure leaves the new one.
   Future<bool> _persist({
     required Future<void> Function() write,
     required bool Function() stored,

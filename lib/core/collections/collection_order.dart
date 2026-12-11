@@ -1,12 +1,12 @@
 import 'collection_entry.dart';
 
-/// Reconciles the persisted collection order against the rows that exist.
+/// Joins a collection id order against the rows that exist.
 ///
-/// The order is stored separately from collection content so existing rows keep
-/// their JSON shape. Separate stores mean the two can drift: a crash between a
-/// row write and an order write leaves an id pointing at nothing, or a row with
-/// no position. [resolve] is the single repair step for both directions, and it
-/// is safe to run on every launch because it is idempotent:
+/// The persisted order lives on the rows themselves (`sortPosition`, written
+/// transactionally with every row change), so storage can no longer drift.
+/// [resolve] is the in-memory consistency step for the controller's
+/// optimistic state — every publish joins the entries map and the order list
+/// through it so partial orders stay safe. It is idempotent:
 ///
 /// * stored ids that no longer exist are dropped,
 /// * duplicate ids keep their first position,
@@ -14,11 +14,9 @@ import 'collection_entry.dart';
 /// * two rows created in the same microsecond fall back to id order, so the
 ///   result never depends on map iteration.
 ///
-/// A `null` [stored] means no order has ever been written (a fresh install, or
-/// an install upgraded from the version that sorted by creation date). Every
-/// row is then placed in creation order, which is exactly what those installs
-/// showed before the upgrade, with restored curated collections appended after
-/// them in their own deterministic creation order.
+/// A `null` [stored] means no order was written yet. Every row is then placed
+/// in creation order (id breaks a same-microsecond tie), so the result is
+/// deterministic and contains every row exactly once.
 abstract final class CollectionOrder {
   /// Returns the display order for [entries] as a list of collection ids.
   ///

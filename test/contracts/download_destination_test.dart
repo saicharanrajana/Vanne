@@ -1,14 +1,13 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:system_wallpaper/system_wallpaper.dart';
 import 'package:vanne/core/downloads/download_destination.dart';
 import 'package:vanne/core/downloads/download_destination_controller.dart';
 import 'package:vanne/core/storage/settings_store.dart';
 
 import '../support/fake_platform.dart';
+import '../support/fake_shared_preferences.dart';
 
 /// Contract tests for the download-folder grant lifecycle.
 ///
@@ -17,14 +16,12 @@ import '../support/fake_platform.dart';
 /// grants that must NOT be released. Each case names the user-visible
 /// outcome it protects.
 void main() {
-  late Directory dir;
   late SettingsStore store;
   late FakeDownloadStoragePlatform platform;
   late DownloadDestinationController controller;
 
   setUp(() async {
-    dir = Directory.systemTemp.createTempSync('vanne_grant_');
-    Hive.init(dir.path);
+    installFakeSharedPreferences({});
     store = SettingsStore();
     await store.open();
     platform = FakeDownloadStoragePlatform();
@@ -33,8 +30,6 @@ void main() {
 
   tearDown(() async {
     controller.dispose();
-    await Hive.close();
-    dir.deleteSync(recursive: true);
   });
 
   group('restore', () {
@@ -63,22 +58,26 @@ void main() {
       expect(controller.access.value, DestinationAccess.available);
     });
 
-    test('a revoked grant surfaces as lost instead of silently resetting', () async {
-      await store.setDownloadDestination(
-        treeUri: 'content://tree/a',
-        parentLabel: 'A',
-      );
-      platform.checkResult = const ParentAccessLost();
+    test(
+      'a revoked grant surfaces as lost instead of silently resetting',
+      () async {
+        await store.setDownloadDestination(
+          treeUri: 'content://tree/a',
+          parentLabel: 'A',
+        );
+        platform.checkResult = const ParentAccessLost();
 
-      await controller.restore();
+        await controller.restore();
 
-      expect(controller.access.value, DestinationAccess.lost);
-      expect(
-        controller.destination.value.treeUri,
-        'content://tree/a',
-        reason: 'the destination is kept so Settings can offer "choose again"',
-      );
-    });
+        expect(controller.access.value, DestinationAccess.lost);
+        expect(
+          controller.destination.value.treeUri,
+          'content://tree/a',
+          reason:
+              'the destination is kept so Settings can offer "choose again"',
+        );
+      },
+    );
 
     test('an unverifiable grant stays usable', () async {
       await store.setDownloadDestination(
@@ -135,25 +134,30 @@ void main() {
       expect(controller.destination.value, isA<DefaultDownloadDestination>());
     });
 
-    test('a concurrent pick returns busy and never overwrites the first', () async {
-      final pick = Completer<ParentPickResult>();
-      platform.pendingPick = pick.future;
+    test(
+      'a concurrent pick returns busy and never overwrites the first',
+      () async {
+        final pick = Completer<ParentPickResult>();
+        platform.pendingPick = pick.future;
 
-      final first = controller.chooseParent();
-      expect(controller.picking.value, isTrue);
+        final first = controller.chooseParent();
+        expect(controller.picking.value, isTrue);
 
-      final second = await controller.chooseParent();
-      expect(second, DestinationPickOutcome.busy);
-      expect(
-        platform.pickedParents,
-        hasLength(1),
-        reason: 'the second attempt never opens a picker',
-      );
+        final second = await controller.chooseParent();
+        expect(second, DestinationPickOutcome.busy);
+        expect(
+          platform.pickedParents,
+          hasLength(1),
+          reason: 'the second attempt never opens a picker',
+        );
 
-      pick.complete(const ParentPicked(treeUri: 'content://tree/a', label: 'A'));
-      expect(await first, DestinationPickOutcome.picked);
-      expect(controller.destination.value.treeUri, 'content://tree/a');
-    });
+        pick.complete(
+          const ParentPicked(treeUri: 'content://tree/a', label: 'A'),
+        );
+        expect(await first, DestinationPickOutcome.picked);
+        expect(controller.destination.value.treeUri, 'content://tree/a');
+      },
+    );
   });
 
   group('grant release', () {

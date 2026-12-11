@@ -86,23 +86,15 @@ final class CollectionsController {
   }
 
   Future<void> restore() async {
+    // The repository returns rows in display order (positions are stored on
+    // the rows), so the persisted order needs no reconciliation here.
     final list = await _repo.getAll();
     final map = <String, CollectionEntry>{
       for (final entry in list) entry.id: _classifyCuratedSeed(entry),
     };
-    final stored = await _repo.getStoredOrder();
-    final order = CollectionOrder.resolve(stored: stored, entries: list);
+    final order = [for (final entry in list) entry.id];
     _confirmedOrder = List<String>.unmodifiable(order);
     _publish(map, order);
-
-    // Establish or repair the stored order once, so the next launch does not
-    // have to re-derive it. Best effort: a read-only or failing store must
-    // still show the collections the user has.
-    if (!_sameOrder(stored, order)) {
-      try {
-        await _repo.saveOrder(order);
-      } catch (_) {}
-    }
   }
 
   /// Recognises curated seeds persisted before [CollectionOrigin] existed.

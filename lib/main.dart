@@ -38,7 +38,7 @@ Future<void> main() async {
 Future<void> _initialize() async {
   // Locale data for DateFormat before any UI can format a date (~5 ms).
   await initializeDateFormatting();
-  // Hive, repositories, services, controllers (incl. API-key restore).
+  // Storage, repositories, services, controllers (incl. API-key restore).
   // Outfit is a bundled asset, so fonts never block or hit the network.
   await bootstrap();
 }

@@ -2,19 +2,20 @@
 // never leave the UI claiming something the disk does not hold.
 //
 // What is protected:
-//  - wrong-type rows in `app_settings` read as safe defaults instead of
+//  - wrong-type values in the preferences read as safe defaults instead of
 //    aborting bootstrap,
-//  - a malformed row can still be overwritten by a later successful write,
+//  - a malformed value can still be overwritten by a later successful write,
 //  - appearance, NSFW and blocked-tag writes publish only after storage
-//    accepted them; a failure keeps the previous signals and policy revision,
-//  - the persisted values on disk are unchanged after those failures.
+//    accepted them; a platform rejection also rolls the in-memory cache
+//    back, so the previous signals, policy revision and persisted values
+//    all survive,
+//  - the values a fresh store reads back are exactly what was accepted.
 
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:vanne/app/dependencies.dart';
 import 'package:vanne/core/security/api_key_store.dart';
 import 'package:vanne/core/storage/settings_store.dart';
@@ -22,37 +23,31 @@ import 'package:vanne/core/wallpaper/wallpaper_repository.dart';
 import 'package:vanne/features/settings/application/settings_controller.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
 
+import '../support/fake_shared_preferences.dart';
+
 const _pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('malformed rows', () {
-    late Directory dir;
+    late Map<String, Object> prefsStore;
 
     setUp(() {
-      dir = Directory.systemTemp.createTempSync('vanne_settings_types_');
-      Hive.init(dir.path);
-    });
-
-    tearDown(() async {
-      await Hive.close();
-      dir.deleteSync(recursive: true);
+      prefsStore = {};
+      installFakeSharedPreferences(prefsStore);
     });
 
     test('wrong-type values read as safe defaults', () async {
-      final box = await Hive.openBox<dynamic>('app_settings');
-      await box.putAll({
+      prefsStore.addAll({
         'nsfw_enabled': 'yes',
         'dynamic_color': 1,
-        'pitch_black': const [],
+        'pitch_black': <String>[],
         'theme_mode': 42,
         'wallhaven_tag_blacklist': 'anime',
-        'collections_seeded': 'true',
         'downloads_tree_uri': 7,
         'downloads_parent_label': false,
       });
-      await box.close();
 
       final store = SettingsStore();
       await store.open();
@@ -62,21 +57,18 @@ void main() {
       expect(store.pitchBlack, isFalse);
       expect(store.themeModeName, 'system');
       expect(store.blockedTags, isEmpty);
-      expect(store.collectionsSeeded, isFalse);
       expect(store.downloadTreeUri, isNull);
       expect(store.downloadParentLabel, isNull);
     });
 
     test('a list keeps only its string tags', () async {
-      final box = await Hive.openBox<dynamic>('app_settings');
-      await box.put('wallhaven_tag_blacklist', [
+      prefsStore['wallhaven_tag_blacklist'] = <Object?>[
         1,
         ' Anime ',
         '',
         'AI-Generated',
         null,
-      ]);
-      await box.close();
+      ];
 
       final store = SettingsStore();
       await store.open();
@@ -84,28 +76,30 @@ void main() {
       expect(store.blockedTags, {'anime', 'ai-generated'});
     });
 
-    test('a malformed row is replaced by the next successful write', () async {
-      final box = await Hive.openBox<dynamic>('app_settings');
-      await box.put('dynamic_color', 'not-a-bool');
-      await box.close();
+    test(
+      'a malformed value is replaced by the next successful write',
+      () async {
+        prefsStore['dynamic_color'] = 'not-a-bool';
 
-      final store = SettingsStore();
-      await store.open();
-      expect(store.dynamicColor, isTrue);
-      await store.setDynamicColor(false);
+        final store = SettingsStore();
+        await store.open();
+        expect(store.dynamicColor, isTrue);
+        await store.setDynamicColor(false);
 
-      expect(store.dynamicColor, isFalse);
-      await Hive.close();
-      Hive.init(dir.path);
-      final reopened = await Hive.openBox<dynamic>('app_settings');
-      expect(reopened.get('dynamic_color'), isFalse);
-    });
+        // A fresh store over the same backing map is a restart.
+        final reopened = SettingsStore();
+        await reopened.open();
+        expect(reopened.dynamicColor, isFalse);
+      },
+    );
   });
 
   group('real bootstrap', () {
     late Directory dir;
+    // Installed per-test so the wrong-type seed lands before bootstrap reads it.
+    late Map<String, Object> prefsStore;
 
-    setUp(() {
+    setUp(() async {
       dir = Directory.systemTemp.createTempSync('vanne_settings_boot_');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_pathProviderChannel, (call) async {
@@ -118,33 +112,28 @@ void main() {
             return null;
           });
       FlutterSecureStorage.setMockInitialValues({});
-      Hive.init(dir.path);
+      prefsStore = {
+        'nsfw_enabled': 'true',
+        'dynamic_color': 'false',
+        'pitch_black': 1,
+        'theme_mode': <String>[],
+        'wallhaven_tag_blacklist': 9,
+        'downloads_tree_uri': 1,
+        'downloads_parent_label': 2,
+      };
+      installFakeSharedPreferences(prefsStore);
     });
 
     tearDown(() async {
       await locator.reset();
-      await Hive.close();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_pathProviderChannel, null);
       dir.deleteSync(recursive: true);
     });
 
     test('wrong-type settings still reach a working app', () async {
-      final box = await Hive.openBox<dynamic>('app_settings');
-      await box.putAll({
-        'nsfw_enabled': 'true',
-        'dynamic_color': 'false',
-        'pitch_black': 1,
-        'theme_mode': const [],
-        'wallhaven_tag_blacklist': 9,
-        'collections_seeded': 'yes',
-        'downloads_tree_uri': 1,
-        'downloads_parent_label': 2,
-      });
-      await box.close();
-
-      // The production entry point: a bad row must not leave the user on the
-      // startup retry screen.
+      // The production entry point: a bad value must not leave the user on
+      // the startup retry screen.
       await bootstrap();
 
       final settings = locator<SettingsController>();
@@ -162,14 +151,15 @@ void main() {
   });
 
   group('failed writes', () {
-    late Directory dir;
+    late Map<String, Object> prefsStore;
+    late FakeSharedPreferencesPlatform prefsFake;
     late SettingsStore store;
     late WallpaperRepository repository;
     late SettingsController controller;
 
     setUp(() async {
-      dir = Directory.systemTemp.createTempSync('vanne_settings_write_');
-      Hive.init(dir.path);
+      prefsStore = {};
+      prefsFake = installFakeSharedPreferences(prefsStore);
       store = SettingsStore();
       await store.open();
       repository = WallpaperRepository(
@@ -178,11 +168,6 @@ void main() {
         settingsStore: store,
       );
       controller = SettingsController(store, repository)..restore();
-    });
-
-    tearDown(() async {
-      await Hive.close();
-      dir.deleteSync(recursive: true);
     });
 
     test('keep the previous signals, policy and persisted values', () async {
@@ -194,9 +179,9 @@ void main() {
       final revision = repository.policyRevision.value;
       expect(revision, 2, reason: 'NSFW plus blocked tags changed the policy');
 
-      // Make every later write fail exactly like a box that can no longer
-      // reach storage.
-      await Hive.box<dynamic>('app_settings').close();
+      // Make every later platform write fail, as a store that can no longer
+      // persist would.
+      prefsFake.failWrites = true;
 
       expect(await controller.setDynamicColor(true), isFalse);
       expect(controller.dynamicColor.value, isFalse);
@@ -214,15 +199,15 @@ void main() {
         reason: 'a rejected write is not a policy change',
       );
 
-      // Reopen the same directory: only accepted writes may be on disk.
-      await Hive.close();
-      Hive.init(dir.path);
-      final reopened = await Hive.openBox<dynamic>('app_settings');
-      expect(reopened.get('dynamic_color'), isFalse);
-      expect(reopened.get('pitch_black'), isTrue);
-      expect(reopened.get('theme_mode'), 'dark');
-      expect(reopened.get('nsfw_enabled'), isTrue);
-      expect(reopened.get('wallhaven_tag_blacklist'), ['anime']);
+      // A fresh store over the same backing map: only accepted writes held.
+      prefsFake.failWrites = false;
+      final reopened = SettingsStore();
+      await reopened.open();
+      expect(reopened.dynamicColor, isFalse);
+      expect(reopened.pitchBlack, isTrue);
+      expect(reopened.themeModeName, 'dark');
+      expect(reopened.nsfwEnabled, isTrue);
+      expect(reopened.blockedTags, {'anime'});
     });
 
     test('published blocked tags cannot be mutated by consumers', () async {
@@ -251,51 +236,39 @@ void main() {
     });
   });
 
-  group('post-commit failures', () {
-    late Directory dir;
+  group('cache rollback', () {
+    late Map<String, Object> prefsStore;
+    late FakeSharedPreferencesPlatform prefsFake;
 
-    setUp(() async {
-      dir = Directory.systemTemp.createTempSync('vanne_settings_late_');
-      Hive.init(dir.path);
-      // Compaction runs after Hive has already committed the in-memory write.
-      // Throwing here reproduces the awkward case where the put future fails
-      // but the box (and a restart) would still hold the new value.
-      await Hive.openBox<dynamic>(
-        'app_settings',
-        compactionStrategy: (entries, deletedEntries) {
-          throw StateError('compaction failed after commit');
-        },
-      );
-    });
-
-    tearDown(() async {
-      await Hive.close();
-      dir.deleteSync(recursive: true);
+    setUp(() {
+      prefsStore = {};
+      prefsFake = installFakeSharedPreferences(prefsStore);
     });
 
     test(
-      'a committed write is published even though the future failed',
+      'a platform-rejected write rolls the cache back to the stored value',
       () async {
         final store = SettingsStore();
         await store.open();
-        final repository = WallpaperRepository(
-          client: WallhavenClient(apiKeyManager: ApiKeyManager()),
-          keyStore: SecureApiKeyStore(),
-          settingsStore: store,
+        expect(store.dynamicColor, isTrue);
+
+        // SharedPreferencesWithCache commits its cache before awaiting the
+        // platform write; SettingsStore must undo that commit on failure or
+        // the synchronous getters (and every controller reading them back)
+        // would claim a value the disk never accepted.
+        prefsFake.failWrites = true;
+        await expectLater(store.setDynamicColor(false), throwsStateError);
+        expect(
+          store.dynamicColor,
+          isTrue,
+          reason: 'the rejected write left no trace in the cache',
         );
-        final controller = SettingsController(store, repository)..restore();
+        expect(prefsStore, isEmpty, reason: 'and nothing reached the store');
 
-        expect(await controller.setDynamicColor(false), isTrue);
-        expect(controller.dynamicColor.value, isFalse);
+        prefsFake.failWrites = false;
+        await store.setDynamicColor(false);
         expect(store.dynamicColor, isFalse);
-
-        expect(await controller.setNsfwEnabled(true), isTrue);
-        expect(controller.nsfwEnabled.value, isTrue);
-        expect(repository.policyRevision.value, 1);
-
-        expect(await controller.setBlockedTags({'anime'}), isTrue);
-        expect(controller.blockedTags.value, {'anime'});
-        expect(repository.policyRevision.value, 2);
+        expect(prefsStore['dynamic_color'], isFalse);
       },
     );
   });

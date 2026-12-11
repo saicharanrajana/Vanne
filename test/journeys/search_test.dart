@@ -1,10 +1,7 @@
-import 'dart:convert';
-
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:vanne/app/router/app_route.dart';
 import 'package:vanne/core/collections/collection_entry.dart';
@@ -347,18 +344,15 @@ void main() {
     // search with no colours, shaped exactly like a tag collection. Beside it,
     // a valid new tag collection that must keep its own origin.
     await app.act(tester, () async {
-      final box = Hive.box<String>('collections');
-      await box.put(
-        'legacy-like',
-        jsonEncode(<String, Object?>{
-          'id': 'legacy-like',
-          'name': 'legacy like',
-          'query': 'like:abc123',
-          'kinds': <String>[],
-          'filter': <String, Object?>{'sorting': 'newest'},
-          'colors': <String>[],
-          'createdAt': DateTime(2025, 1, 1).toIso8601String(),
-        }),
+      // Seeded through the repository with no recorded origin — the legacy
+      // shape (an arbitrary saved search that merely looks like a tag).
+      await app.collectionsRepository.add(
+        CollectionEntry(
+          id: 'legacy-like',
+          name: 'legacy like',
+          query: 'like:abc123',
+          createdAt: DateTime(2025, 1, 1),
+        ),
       );
       await app.collections.restore();
       await app.collections.create(

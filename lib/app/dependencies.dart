@@ -1,5 +1,4 @@
 import 'package:get_it/get_it.dart';
-import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
 
 import '../core/collections/collection_entry.dart';
@@ -9,6 +8,7 @@ import '../core/downloads/download_destination_controller.dart';
 import '../core/downloads/download_service.dart';
 import '../core/favorites/favorites_repository.dart';
 import '../core/security/api_key_store.dart';
+import '../core/storage/app_database.dart';
 import '../core/services/url_launcher_service.dart';
 import '../core/services/wallpaper_applier.dart';
 import '../core/storage/settings_store.dart';
@@ -36,16 +36,14 @@ Future<void> bootstrap() async {
   //  `tool/apply_android_overrides.sh` was never run after recreating
   //  android/, and Crop and set will restart the app on wallpaper RRO changes.
   //  Details: ARCHITECTURE.md → "App-level Android overrides".
-  await Hive.initFlutter();
-
   final settingsStore = SettingsStore();
   await settingsStore.open();
 
-  final favoritesRepository = FavoritesRepository();
-  await favoritesRepository.open();
+  final db = AppDatabase();
 
-  final collectionsRepository = CollectionsRepository();
-  await collectionsRepository.open();
+  final favoritesRepository = FavoritesRepository(db);
+
+  final collectionsRepository = CollectionsRepository(db);
   // Curated collections are permanent: anything missing (a fresh install, an
   // upgrade from a build without them, or an older build that let the user
   // delete them) is restored here, before the controller publishes state. The
@@ -66,6 +64,10 @@ Future<void> bootstrap() async {
   await downloadDestination.restore();
 
   locator
+    ..registerSingleton<AppDatabase>(
+      db,
+      dispose: (database) => database.close(),
+    )
     ..registerSingleton<SettingsStore>(settingsStore)
     ..registerSingleton<DownloadDestinationController>(
       downloadDestination,

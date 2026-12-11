@@ -11,9 +11,9 @@ import '../application/favorites_controller.dart';
 
 /// Locally-persisted favorites rendered through the shared staggered grid.
 ///
-/// Favorites are persisted via [FavoritesRepository] (Hive box `favorites`)
-/// — JSON-encoded snapshots keyed by wallpaper ID, opened at `bootstrap()`
-/// and surviving app restarts. Snapshots carry enough metadata that
+/// Favorites are persisted via [FavoritesRepository] (Drift table
+/// `favorite_wallpapers`) — typed snapshots keyed by wallpaper ID, loaded at
+/// `bootstrap()` and surviving app restarts. Snapshots carry enough metadata that
 /// favorites render even if the wallpaper is deleted remotely.
 ///
 /// Layout is full slivers: a floating [SliverAppBar] header plus the masonry

@@ -1,59 +1,90 @@
-import 'package:flutter/foundation.dart';
-import 'package:hive_ce_flutter/hive_ce_flutter.dart';
+import 'package:drift/drift.dart';
 
 import '../domain/favorite_wallpaper.dart';
+import '../storage/app_database.dart';
 
-/// Local favorites store backed by a Hive box (`favorites`).
+/// Local favorites store backed by the Drift `favorite_wallpapers` table.
 ///
-/// Each entry is the JSON-encoded [FavoriteWallpaper] snapshot keyed by
-/// wallpaper ID, so favorites render fully offline and survive remote
-/// deletion. No Wallhaven authentication involved.
+/// Each row is one [FavoriteWallpaper] snapshot, so favorites render fully
+/// offline and survive remote deletion. Rows come back in insertion order
+/// (the autoincrement `seq`); a delete followed by a re-add lands at the end.
 ///
-/// JSON encode/decode runs in a separate isolate via [compute]; decoding
-/// is batched into a single call so restoring N favorites costs one
-/// isolate round-trip, not N.
 /// Not `final` so tests can provide fakes via `implements`.
 class FavoritesRepository {
-  static const _boxName = 'favorites';
+  final AppDatabase _db;
 
-  Box<String>? _box;
+  FavoritesRepository(this._db);
 
-  Future<void> open() async {
-    _box ??= await Hive.openBox<String>(_boxName);
-  }
-
-  /// All favorites, newest insertion last.
+  /// All favorites, oldest insertion first.
   Future<List<FavoriteWallpaper>> getAll() async {
-    final box = _box;
-    if (box == null) return const [];
-    final raws = box.values.toList(growable: false);
-    if (raws.isEmpty) return const [];
-    // Batched: restoring N favorites costs one isolate round-trip, not N.
-    return compute(_decodeFavorites, raws);
+    final rows = await (_db.select(
+      _db.favoriteWallpapers,
+    )..orderBy([(t) => OrderingTerm.asc(t.seq)])).get();
+    return [for (final row in rows) favoriteFromRow(row)];
   }
 
   /// Adds [favorite]; returns `true` when the set actually changed.
   ///
-  /// Encoding inline: one snapshot is a ~300-byte string — an isolate
-  /// round-trip would cost more than it saves.
-  Future<bool> add(FavoriteWallpaper favorite) async {
-    final box = _box;
-    if (box == null || box.containsKey(favorite.id)) return false;
-    await box.put(favorite.id, favorite.encode());
-    return true;
+  /// The existence check and the insert run in one transaction, so a
+  /// duplicate id can never slip in between them.
+  Future<bool> add(FavoriteWallpaper favorite) {
+    return _db.transaction(() async {
+      final existing = await _rowById(favorite.id);
+      if (existing != null) return false;
+      await _db
+          .into(_db.favoriteWallpapers)
+          .insert(favoriteToCompanion(favorite));
+      return true;
+    });
   }
 
   /// Removes [id]; returns `true` when the set actually changed.
   Future<bool> remove(String id) async {
-    final box = _box;
-    if (box == null || !box.containsKey(id)) return false;
-    await box.delete(id);
-    return true;
+    final removed = await (_db.delete(
+      _db.favoriteWallpapers,
+    )..where((t) => t.wallpaperId.equals(id))).go();
+    return removed > 0;
+  }
+
+  /// The stored row for [id], or `null`. Used inside [add]'s transaction,
+  /// where it reads through the transaction's executor.
+  Future<FavoriteRow?> _rowById(String id) {
+    return (_db.select(
+      _db.favoriteWallpapers,
+    )..where((t) => t.wallpaperId.equals(id))).getSingleOrNull();
   }
 }
 
-/// Isolate entry point: decode every snapshot; corrupt entries are
-/// skipped rather than failing the whole restore.
-List<FavoriteWallpaper> _decodeFavorites(List<String> raws) => [
-  for (final raw in raws) ?FavoriteWallpaper.decode(raw),
-];
+/// Maps a stored row back to the domain snapshot.
+FavoriteWallpaper favoriteFromRow(FavoriteRow row) => FavoriteWallpaper(
+  id: row.wallpaperId,
+  pageUrl: row.pageUrl,
+  imageUrl: row.imageUrl,
+  thumbnailUrl: row.thumbnailUrl,
+  width: row.width,
+  height: row.height,
+  resolution: row.resolution,
+  ratio: row.ratio,
+  fileSizeBytes: row.fileSizeBytes,
+  fileType: row.fileType,
+  createdAt: row.createdAtMicros == null
+      ? null
+      : DateTime.fromMicrosecondsSinceEpoch(row.createdAtMicros!),
+);
+
+/// Maps a domain snapshot to a row insert/update. The autoincrement `seq`
+/// stays absent so the database assigns it.
+FavoriteWallpapersCompanion favoriteToCompanion(FavoriteWallpaper favorite) =>
+    FavoriteWallpapersCompanion.insert(
+      wallpaperId: favorite.id,
+      pageUrl: favorite.pageUrl,
+      imageUrl: favorite.imageUrl,
+      thumbnailUrl: Value(favorite.thumbnailUrl),
+      width: favorite.width,
+      height: favorite.height,
+      resolution: favorite.resolution,
+      ratio: favorite.ratio,
+      fileSizeBytes: favorite.fileSizeBytes,
+      fileType: favorite.fileType,
+      createdAtMicros: Value(favorite.createdAt?.microsecondsSinceEpoch),
+    );

@@ -5,7 +5,7 @@ The app is guarded by two layers:
 | Layer | Location | Runs on | Purpose |
 |---|---|---|---|
 | Widget + contract | `test/` | Host (`flutter test`) | Fast, deterministic behaviour checks. The default feedback loop. |
-| Integration | `integration_test/` | Emulator / device | Real engine, Hive, isolates and painting; fake network/platform boundaries. |
+| Integration | `integration_test/` | Emulator / device | Real engine, Drift, isolates and painting; fake network/platform boundaries. |
 | Package boundaries | `packages/wallhaven_client/test`, `packages/system_wallpaper/test` | Host | Wire protocol, DTO parsing, rate limiting, native channel contracts. These are intentionally separate from app tests. |
 
 ## Commands
@@ -36,7 +36,7 @@ are stale, so it belongs in CI next to `flutter analyze`.
 ```
 test/
   support/
-    test_app.dart        # harness: real app + temp Hive + fake boundaries
+    test_app.dart        # harness: real app + temp Drift DB + fake boundaries
     fake_wallhaven.dart  # scripted, recording Wallhaven transport
     fake_platform.dart   # recording storage / wallpaper / URL-launch fakes
     fixtures.dart        # deterministic API JSON
@@ -52,8 +52,9 @@ integration_test/
 `appTest('does the thing', (tester, app) async { ... })` gives one isolated
 app per test:
 
-- fresh temporary Hive directory, real `SettingsStore`, `FavoritesRepository`
-  and `CollectionsRepository` (JSON encoding and storage really run);
+- fresh temporary Drift database file and a fake-platform backing map for
+  settings, real `SettingsStore`, `FavoritesRepository` and
+  `CollectionsRepository` (storage really runs);
 - the real `WallpaperApp`, router, screens, controllers and repository;
 - a scripted `FakeWallhaven` as the only HTTP (see
   `app.network.searchHandler` / `detailHandler`), plus recording fakes for
@@ -76,10 +77,10 @@ Useful helpers: `app.launch`, `app.restart`, `app.tap`, `app.persistTap`,
 ### Two rules that keep the suite deterministic
 
 1. **Use `app.persistTap`, not `tester.tap`, for anything that writes to
-   Hive** (favorites, settings, collections, API key, download destination).
+   storage** (favorites, settings, collections, API key, download destination).
    It dispatches inside `tester.runAsync`, so the real I/O finishes before the
-   next pump. Hive writes started in the fake-async zone leave their lock
-   pending and hang later storage work.
+   next pump. Storage writes started in the fake-async zone never complete
+   and hang later storage work.
 2. **Use `app.tap` for everything else** (navigation, search chips, dialogs).
    Debounce timers started inside `runAsync` run on the wall clock, which no
    amount of `pump()` advances.

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -223,7 +222,7 @@ void main() {
 
     // Simulate storage becoming unavailable after the screen is live. The
     // toggle must not pretend the choice was saved.
-    await tester.runAsync(() => Hive.box<dynamic>('app_settings').close());
+    app.failSettingsWrites();
     await app.persistTap(tester, find.text('Dynamic colors'));
 
     expect(

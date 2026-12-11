@@ -15,7 +15,7 @@ main.dart
             -> feature controllers (signals)
                  -> core facades/repositories/services
                       -> wallhaven_client -> Dio -> Wallhaven API
-                      -> Hive / secure storage / Flutter plugins
+                      -> Drift + SharedPreferences / secure storage / Flutter plugins
 ```
 
 Important workspace packages:
@@ -57,8 +57,8 @@ future provider.
 Outfit is a bundled variable font (`assets/fonts/`), so no text waits on a
 network font fetch and `google_fonts` is not used at runtime.
 
-`bootstrap()` initializes Hive, opens the settings/favorites/collections
-stores, reconciles the curated collections against storage on every launch
+`bootstrap()` opens the settings store (SharedPreferences), creates the Drift
+database, reconciles the curated collections against storage on every launch
 (see [Local persistence](#local-persistence)), constructs the
 `WallpaperRepository`, and restores the API key before registering services.
 `get_it` is the application service locator.
@@ -283,46 +283,49 @@ stale network results from corrupting current state.
 
 ## Local persistence
 
-Hive CE stores non-secret app data in four boxes:
+Non-secret app data lives in two stores matched to their shapes (the API key
+is in neither — see below):
 
-- `app_settings`: dynamic color, pitch-black mode, theme mode, NSFW
-  preference, and normalized blocked tags.
-- `favorites`: JSON-encoded `FavoriteWallpaper` snapshots keyed by wallpaper
-  ID. The snapshot includes the page URL, image URLs, dimensions, resolution,
-  ratio, file metadata, and creation date, so favorites can render offline
-  even when Wallhaven removes the wallpaper.
-- `collections`: JSON-encoded `CollectionEntry` values keyed by collection ID.
-  An entry stores its display name, query, categories, colors, feed filter,
-  optional wallpaper-cover snapshot, and creation date.
-- `collection_order`: the user's display order as one list of collection IDs.
-  Order lives outside the rows so an older build can still read them, and so
-  either side can be repaired from the other after a crash between writes.
-  `CollectionOrder.resolve` is the single repair step and runs on every
-  restore: stored IDs that no longer exist are dropped, duplicates keep their
-  first position, rows the order does not mention are appended in creation
-  order (id breaks a same-microsecond tie), and an install that has never
-  written an order - fresh, or upgraded from the creation-date sort - falls
-  back to creation order. The result always holds every stored row exactly
-  once, so the grid can trust it as authoritative.
+- **SharedPreferences** (`SettingsStore`, via `SharedPreferencesWithCache`):
+  dynamic color, pitch-black mode, theme mode, NSFW preference, normalized
+  blocked tags, and the download-destination grant pair. Values load once at
+  bootstrap and then read synchronously, so `WallpaperRepository` can consult
+  policy per request without awaiting storage. Writes that the platform
+  rejects roll the in-memory cache back to the persisted values, preserving
+  the publish-only-after-acceptance contract the settings controller relies on.
+- **Drift/SQLite** (`AppDatabase`, one `vanne.sqlite` file):
+  - `favorite_wallpapers`: typed `FavoriteWallpaper` snapshot rows keyed by
+    wallpaper ID (page URL, image URLs, dimensions, resolution, ratio, file
+    metadata, creation date), so favorites render offline even when Wallhaven
+    removes the wallpaper. An autoincrement `seq` is the insertion order.
+  - `collections`: typed `CollectionEntry` rows keyed by collection ID —
+    display name, query, kinds, feed filter (sorting/top-range/min-resolution
+    as scalar columns, categories as a JSON-text converter), colors, optional
+    wallpaper-cover snapshot + palette, and origin. Display order is a
+    `sort_position` column written in the same transaction as the row change
+    it belongs to, so rows and order cannot drift apart. Enum scalars are
+    stored as names; list fields use JSON-text converters. Creation
+    timestamps are stored as epoch microseconds to keep tie-breaking exact.
+
+Collection add, remove, reorder, and favorite toggles are optimistic and
+recover from write failures. Multi-statement mutations run in Drift
+transactions on a serial executor, and writes are keyed `UPDATE`s/`DELETE`s —
+an in-flight cover write targeting a just-deleted collection affects zero
+rows instead of resurrecting it, with no hand-rolled write queue.
+`CollectionOrder.resolve` remains as the in-memory join between the entries
+map and the order list during optimistic publishes (stale ids dropped,
+unlisted rows appended in creation order), but it no longer repairs storage.
 
 Every bootstrap reconciles instead of seeding once: the curated collections
 (Art, Nature, Abstract, Minimal) are identified by stable ID and re-inserted if
 missing — including on an install where they were deleted under the old
 "delete everything" model — while existing rows, covers, and the chosen order
 are preserved. Their bundled square covers are declared in `pubspec.yaml` and
-credited in `docs/collection-covers.md`. New collections append to the end of
-the stored order; the resolution step drops stale IDs and appends rows the
-order does not yet mention.
+credited in `docs/collection-covers.md`. Restored collections append to the
+end of the stored order.
 
-Favorites and collections use `compute` for JSON work. Restore is batched where
-possible and malformed snapshots are skipped rather than preventing all local
-content from loading. Collection add, remove, reorder, and favorite toggles are
-optimistic and recover from write failures; mutations are queued so an
-in-flight cover write cannot resurrect a removed collection, and a stale
-reorder cannot overwrite a newer one.
-
-The API key is deliberately absent from Hive. It is handled only by
-`SecureApiKeyStore` and `ApiKeyManager` below.
+The API key is deliberately absent from Drift and SharedPreferences. It is
+handled only by `SecureApiKeyStore` and `ApiKeyManager` below.
 
 ## Wallhaven client boundary
 
@@ -392,8 +395,8 @@ ApiKeyManager (in-memory key + AuthenticationState stream)
 ApiKeyInterceptor -> X-API-Key header
 ```
 
-The key is never written to Hive, ordinary files, logs, cache entries, or
-exceptions. It exists persistently in platform secure storage and at runtime
+The key is never written to Drift, SharedPreferences, ordinary files, logs,
+cache entries, or exceptions. It exists persistently in platform secure storage and at runtime
 in `ApiKeyManager`; the request header is the only transport representation.
 SFW usage works without a key. If NSFW is enabled without an authenticated
 manager, the app repository clamps the request back to SFW and reports that the
@@ -601,13 +604,15 @@ after `rm -rf android && flutter create .` remains an operational requirement.
 - The opt-in live suite under `packages/wallhaven_client/test/live/` is gated
   by `WALLHAVEN_LIVE=1`, uses at most about five unauthenticated requests, and
   adds authenticated checks only when `WALLHAVEN_API_KEY` is present.
-- App widget tests (`test/`) mount the real `WallpaperApp` against temporary
-  Hive boxes, real controllers/repositories, and scripted HTTP/platform fakes
+- App widget tests (`test/`) mount the real `WallpaperApp` against a temporary
+  Drift database file and a fake-platform backing map for settings, real
+  controllers/repositories, and scripted HTTP/platform fakes
   (`test/support/test_app.dart`). Journeys cover discover/search/pagination,
   favorites, collections, settings, navigation, downloads and applying a
-  wallpaper; contract tests cover feed races and persistence recovery.
+  wallpaper; contract tests cover feed races, persistence recovery, and the
+  Drift repositories.
 - `integration_test/app_journeys_test.dart` repeats the critical journeys on
-  an emulator/device with the real engine, Hive and isolates (network and OS
+  an emulator/device with the real engine, Drift and isolates (network and OS
   channels stay faked, so runs need no connectivity).
 - Dynamic-color behaviour is driven through scripted platform channels, so
   push notifications, resume refresh and failed reads are deterministic.
@@ -619,8 +624,8 @@ after `rm -rf android && flutter create .` remains an operational requirement.
 - API keys use `flutter_secure_storage` v11: Android secure preferences with
   platform encryption and iOS Keychain.
 - Keys travel only in the `X-API-Key` header.
-- Logging redacts the active key; URLs, cache keys, exception text, and Hive do
-  not retain it. While a user enters a key it is held by the password field,
+- Logging redacts the active key; URLs, cache keys, exception text, and local
+  storage do not retain it. While a user enters a key it is held by the password field,
   then that field is cleared after a successful save or removal and disposed
   when the screen leaves.
 - `.gitignore` blocks `.env` variants. Live-test secrets must be injected via

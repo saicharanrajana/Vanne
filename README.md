@@ -104,7 +104,7 @@ Full details, rationale, and conventions live in [ARCHITECTURE.md](ARCHITECTURE.
 lib/
   app/                 bootstrap, DI (get_it), router (zenrouter), theme
   core/                domain models, repositories, downloads, services,
-                       storage (Hive), security (secure storage)
+                       storage (Drift/SQLite + SharedPreferences), security (secure storage)
   features/            one folder per feature (application + presentation):
                        discover, search, collections, favorites,
                        wallpaper_detail, settings

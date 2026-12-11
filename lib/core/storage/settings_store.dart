@@ -1,57 +1,112 @@
-import 'package:hive_ce_flutter/hive_ce_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-/// Plain app-settings store backed by a Hive box named `app_settings`.
+/// Plain app-settings store backed by SharedPreferences.
 ///
-/// Only non-secret preferences live here. The API key must NEVER be
-/// written to this store — it belongs in [SecureApiKeyStore].
+/// Only non-secret preferences live here. The API key must NEVER be written to
+/// this store — it belongs in [SecureApiKeyStore].
+///
+/// The store uses `SharedPreferencesWithCache`: values are loaded once in
+/// [open], after which reads are synchronous (so callers such as
+/// `WallpaperRepository` can read policy synchronously per request) and
+/// writes update the cache immediately while their futures complete with the
+/// platform write. There is a single writer of these keys in a single
+/// engine, so the cache cannot go stale behind our backs.
 final class SettingsStore {
-  static const _boxName = 'app_settings';
-
   static const _nsfwKey = 'nsfw_enabled';
   static const _dynamicColorKey = 'dynamic_color';
   static const _pitchBlackKey = 'pitch_black';
   static const _themeModeKey = 'theme_mode';
   static const _blockedTagsKey = 'wallhaven_tag_blacklist';
-  static const _collectionsSeededKey = 'collections_seeded';
   static const _downloadTreeUriKey = 'downloads_tree_uri';
   static const _downloadParentLabelKey = 'downloads_parent_label';
 
-  Box<dynamic>? _box;
+  /// Every key this store may touch. `SharedPreferencesWithCache` rejects any
+  /// key outside its allowlist, so this set is the single registry: adding a
+  /// setting means adding its constant here too.
+  static const _allKeys = <String>{
+    _nsfwKey,
+    _dynamicColorKey,
+    _pitchBlackKey,
+    _themeModeKey,
+    _blockedTagsKey,
+    _downloadTreeUriKey,
+    _downloadParentLabelKey,
+  };
 
-  /// Opens the underlying box; call once during bootstrap before use.
+  SharedPreferencesWithCache? _prefs;
+
+  /// Loads the preferences cache; call once during bootstrap before use.
   Future<void> open() async {
-    _box ??= await Hive.openBox<dynamic>(_boxName);
+    _prefs ??= await SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(
+        allowList: _allKeys,
+      ),
+    );
   }
 
-  /// Reads a persisted bool. A row of any other type is treated as absent:
-  /// local storage is untrusted input and must never abort startup.
+  SharedPreferencesWithCache get _requirePrefs {
+    final prefs = _prefs;
+    if (prefs == null) {
+      throw StateError('SettingsStore.open() must be called before writing');
+    }
+    return prefs;
+  }
+
+  /// Reads a persisted bool. A value of any other type is treated as absent:
+  /// local storage is untrusted input and must never abort startup. Values are
+  /// read through the untyped cache getter (not `getBool`) precisely so a
+  /// wrongly-typed entry falls back instead of throwing.
   bool _readBool(String key, {required bool fallback}) {
-    final raw = _box?.get(key);
+    final raw = _prefs?.get(key);
     return raw is bool ? raw : fallback;
   }
 
-  Future<void> _writeBool(String key, bool value) => _put(key, value);
+  /// Runs [operation] against the preferences, rolling the in-memory cache
+  /// back to the platform values if the platform write rejects.
+  ///
+  /// `SharedPreferencesWithCache` updates its cache before awaiting the
+  /// platform write, so a rejected write would otherwise leave the cache (and
+  /// every synchronous getter) claiming a value the disk never accepted.
+  /// Reloading on failure restores the last persisted state: a failed write
+  /// changes neither the cache nor the disk. Callers distinguish rejection
+  /// from post-commit failure by reading the getters back, so this rollback
+  /// is what keeps that contract honest.
+  Future<void> _persist(
+    Future<void> Function(SharedPreferencesWithCache prefs) operation,
+  ) async {
+    final prefs = _requirePrefs;
+    try {
+      await operation(prefs);
+    } catch (_) {
+      try {
+        await prefs.reloadCache();
+      } catch (_) {
+        // The cache may stay ahead of the platform if even the reload
+        // fails; the original write error is still the one to report.
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _writeBool(String key, bool value) =>
+      _persist((prefs) => prefs.setBool(key, value));
+
+  String? _readString(String key) {
+    final raw = _prefs?.get(key);
+    return raw is String ? raw : null;
+  }
 
   List<String> _readStringList(String key) {
-    final raw = _box?.get(key);
+    final raw = _prefs?.get(key);
     if (raw is List) return raw.whereType<String>().toList();
     return const [];
   }
 
   Future<void> _writeStringList(String key, List<String> value) =>
-      _put(key, value);
+      _persist((prefs) => prefs.setStringList(key, value));
 
-  /// Awaits the Hive write instead of discarding it, so callers can keep
-  /// signals and the content policy in sync with what actually persisted.
-  Future<void> _put(String key, Object? value) {
-    final box = _box;
-    if (box == null) {
-      return Future.error(
-        StateError('SettingsStore.open() must be called before writing'),
-      );
-    }
-    return box.put(key, value);
-  }
+  Future<void> _writeString(String key, String value) =>
+      _persist((prefs) => prefs.setString(key, value));
 
   // -- Content --------------------------------------------------------------
 
@@ -90,24 +145,10 @@ final class SettingsStore {
   Future<void> setPitchBlack(bool value) => _writeBool(_pitchBlackKey, value);
 
   /// Persisted [AppThemeMode] name: `system`, `light`, or `dark`.
-  String get themeModeName {
-    final raw = _box?.get(_themeModeKey);
-    return raw is String ? raw : 'system';
-  }
+  String get themeModeName => _readString(_themeModeKey) ?? 'system';
 
-  Future<void> setThemeModeName(String value) => _put(_themeModeKey, value);
-
-  // -- First run ------------------------------------------------------------
-
-  /// Whether the built-in collections were seeded on this install.
-  ///
-  /// A marker, not an emptiness check: deleting every collection is a
-  /// legitimate state that must survive a restart.
-  bool get collectionsSeeded =>
-      _readBool(_collectionsSeededKey, fallback: false);
-
-  Future<void> markCollectionsSeeded() async =>
-      _put(_collectionsSeededKey, true);
+  Future<void> setThemeModeName(String value) =>
+      _writeString(_themeModeKey, value);
 
   // -- Downloads ------------------------------------------------------------
 
@@ -116,35 +157,37 @@ final class SettingsStore {
   /// The OS owns the grant itself; this is the app's single record of which
   /// tree to write into. `null` means the default `Pictures/<app folder>`.
   String? get downloadTreeUri {
-    final raw = _box?.get(_downloadTreeUriKey);
-    return raw is String && raw.isNotEmpty ? raw : null;
+    final raw = _readString(_downloadTreeUriKey);
+    return raw != null && raw.isNotEmpty ? raw : null;
   }
 
   /// Display name of the chosen parent folder (provider-reported, not a
   /// filesystem path).
   String? get downloadParentLabel {
-    final raw = _box?.get(_downloadParentLabelKey);
-    return raw is String && raw.isNotEmpty ? raw : null;
+    final raw = _readString(_downloadParentLabelKey);
+    return raw != null && raw.isNotEmpty ? raw : null;
   }
 
-  /// Stores the destination pair atomically enough for restore: both keys are
-  /// written together, and a half-written pair is ignored on read.
+  /// Stores the destination pair: both keys are written together, and a
+  /// half-written pair is ignored on read.
   Future<void> setDownloadDestination({
     required String treeUri,
     required String parentLabel,
   }) async {
-    final box = _box;
-    if (box == null) return;
-    await box.put(_downloadTreeUriKey, treeUri);
-    await box.put(_downloadParentLabelKey, parentLabel);
+    if (_prefs == null) return;
+    await _persist((prefs) async {
+      await prefs.setString(_downloadTreeUriKey, treeUri);
+      await prefs.setString(_downloadParentLabelKey, parentLabel);
+    });
   }
 
   /// Reverts to the default `Pictures/<app folder>` destination.
   Future<void> clearDownloadDestination() async {
-    final box = _box;
-    if (box == null) return;
-    await box.delete(_downloadTreeUriKey);
-    await box.delete(_downloadParentLabelKey);
+    if (_prefs == null) return;
+    await _persist((prefs) async {
+      await prefs.remove(_downloadTreeUriKey);
+      await prefs.remove(_downloadParentLabelKey);
+    });
   }
 }
 

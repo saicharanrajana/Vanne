@@ -4,23 +4,9 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-/// Breathing room at the bottom of scrollable content.
-///
-/// Unlike [SafeArea], this does **not** shrink the viewport — it just adds
-/// a box whose height is the bottom system inset (gesture bar / navigation
-/// bar) or [minimum] when no inset is present. Content scrolls through the
-/// full viewport; only the final resting position gains space.
-///
-/// Use as the last sliver child or as [EdgeInsets] padding:
-/// ```dart
-/// ListView(padding: EdgeInsets.only(bottom: BottomPadding.of(context)));
-/// SliverToBoxAdapter(child: BottomPadding());
-/// ```
-/// Adds a scroll-end inset without shrinking the viewport.
-///
-/// The main shell uses this scope to let scrollable destinations clear its
-/// floating navigation overlay. It is inherited only by shell content, so
-/// standalone/detail routes retain their normal system-bar spacing.
+/// Bottom space for scrollable content, without shrinking the viewport:
+/// height is the raw viewPadding inset (or a minimum). The scope adds the
+/// shell's floating-nav clearance for shell content only.
 class BottomPaddingScope extends InheritedWidget {
   const BottomPaddingScope({
     required this.bottomInset,

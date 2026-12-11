@@ -15,19 +15,12 @@ import 'wallpaper_theme.dart';
 import 'widgets/wallpaper_detail_image.dart';
 import 'widgets/wallpaper_detail_info_sheet.dart';
 
-/// Wallpaper detail: a full-bleed hero image that extends under the status
-/// bar, with the rounded info panel floating ON TOP of it near the bottom.
-///
-/// Layout is a [Stack]:
-/// * background → the wallpaper itself (cover, edge-to-edge),
-/// * top        → back control over the image,
-/// * bottom     → an inset, rounded information dock.
+/// Wallpaper detail: full-bleed image, back control on top, info dock below.
 final class WallpaperDetailScreen extends StatefulWidget {
   final WallpaperDetailController controller;
   final VoidCallback onBack;
 
-  /// Hero-tag namespace matching the originating list, so two lists
-  /// showing the same wallpaper never produce duplicate tags.
+  /// Hero-tag namespace of the originating list (avoids duplicate tags).
   final String heroScope;
   final ValueChanged<String>? onColorTap;
   final ValueChanged<String>? onTagTap;
@@ -45,29 +38,26 @@ final class WallpaperDetailScreen extends StatefulWidget {
   State<WallpaperDetailScreen> createState() => _WallpaperDetailScreenState();
 }
 
-/// Fallback anchor before natural content and footer have completed layout.
+/// Rest anchor before content/footer layout completes.
 const double _initialRestExtent = 0.3;
 
-/// Upper bound for the expanded sheet, leaving the wallpaper visible.
+/// Expanded-sheet ceiling, leaving the wallpaper visible.
 const double _sheetCeilingExtent = 0.8;
 
-/// Absorbs sub-pixel rounding so capping to the content never clips the
-/// last row.
+/// Rounding slack so capping never clips the last row.
 const double _sheetRoundSlackPx = 1;
 
-/// Tolerance, in pixels, for treating the sheet as resting on a snap anchor.
+/// Tolerance for treating the sheet as on a snap anchor.
 const double _sheetAnchorTolerancePx = 1;
 
 final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
-  /// Memoized wallpaper-derived scheme; scheme generation is too
-  /// expensive to re-run on every signal tick.
+  /// Memoized scheme; generation is too costly per signal tick.
   ColorScheme? _cachedScheme;
   Object? _schemeKey;
 
   final _sheetController = DraggableScrollableController();
 
-  /// These render boxes measure natural scroll content, the resting details,
-  /// and the laid-out footer.
+  /// Measurement keys: content, resting content, footer.
   final _sheetContentKey = GlobalKey();
   final _restingContentKey = GlobalKey();
   final _footerKey = GlobalKey();
@@ -86,8 +76,7 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
   Offset? _previewPointerOrigin;
   Timer? _previewHoldTimer;
 
-  /// Expanded anchor the sheet was last built with, so a content-driven cap
-  /// change can re-anchor a sheet left behind at the old one.
+  /// Last expanded anchor, to detect a cap change.
   double? _lastExpandedExtent;
   bool _reanchorScheduled = false;
   bool _showExpandedDetails = false;
@@ -167,11 +156,8 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
     super.dispose();
   }
 
-  /// Reads the sheet content's laid-out height after the current frame.
-  ///
-  /// The content is measured implicitly: vertical space is unbounded inside
-  /// the sheet's scroll view, so its height does not depend on the sheet
-  /// height and measuring cannot feed back into the layout that triggered it.
+  /// Measures laid-out heights after the frame. Safe: content height does
+  /// not depend on sheet height (unbounded inside its scroll view).
   void _scheduleContentMeasure() {
     if (_measureScheduled) return;
     _measureScheduled = true;
@@ -226,9 +212,7 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
     });
   }
 
-  /// Expanded anchor: the content's own height, capped by the ceiling.
-  ///
-  /// Never below the measured resting anchor.
+  /// Expanded anchor: content height, capped, never below rest.
   double _expandedExtent() {
     final content = _measuredContentHeight;
     final footer = _measuredFooterHeight;
@@ -240,14 +224,8 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
     return fitted.clamp(_restExtent, _sheetCeilingExtent);
   }
 
-  /// Re-anchors the sheet after a content-driven cap change.
-  ///
-  /// A sheet parked at the old cap would otherwise rest *between* snap anchors
-  /// once the cap moves. `DraggableScrollableSheet` starts its snap without
-  /// beginning a new scroll activity, which leaves the scrollable's pointer
-  /// hold undisposed; the next tap inside the sheet then trips Flutter's
-  /// `ScrollableState._handleDragCancel` assertion (`_hold == null`). Following
-  /// the cap keeps the sheet on one of its two anchors.
+  /// Re-anchors after a cap change, or the sheet rests between anchors
+  /// (and its next tap trips a Flutter scroll assertion).
   void _scheduleSheetReanchor() {
     if (_reanchorScheduled) return;
     _reanchorScheduled = true;
@@ -296,29 +274,16 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
     final brightness = baseTheme.brightness;
     final favorites = locator<FavoritesController>();
 
-    // Re-anchor after layout-dependent changes (rotation, text scale) that do
-    // not resize the content itself.
+    // Re-anchor after layout changes that do not resize content.
     _scheduleContentMeasure();
 
-    // Wallpaper-derived theme — every descendant that uses Theme.of will
-    // automatically get wallpaper colors. This makes the screen robust:
-    // any future widget added under this Theme without explicit colors
-    // will still be wallpaper-tinted without per-widget plumbing.
-    //
-    // AnimatedTheme cross-fades the whole scheme (colors, scaffold
-    // background) when it changes — e.g. a deep-linked wallpaper whose
-    // palette only arrives once /w/{id} resolves — instead of snapping.
+    // Wallpaper theme for all descendants; AnimatedTheme cross-fades
+    // scheme changes (e.g. palette arriving after a deep link).
     return SignalBuilder(
       builder: (context) {
         final wallpaper = widget.controller.wallpaper.value;
-        // isRegistered (not a bare get): the detail screen must render
-        // even in hosts that never registered Settings (e.g. focused
-        // widget tests).
-        // Infosheet background must stay wallpaper-derived — collapsing to the
-        // true-black ladder (pitch-black) was erasing the palette from the
-        // draggable card. The screen-level scaffold is behind the full-bleed
-        // hero anyway, so the wallpaper scheme is intentionally kept
-        // non-pitch-black.
+        // Keep the scheme wallpaper-derived, never pitch-black: the
+        // true-black ladder would erase the palette from the sheet card.
         const pitchBlack = false;
         final key = Object.hash(wallpaper.id, brightness, wallpaper.colors);
         if (key != _schemeKey || _cachedScheme == null) {
@@ -347,15 +312,14 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
               body: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Full-bleed wallpaper behind every other layer.
+                  // Full-bleed wallpaper behind all layers.
                   Positioned.fill(
                     child: WallpaperDetailImage(
                       controller: widget.controller,
                       heroScope: widget.heroScope,
                     ),
                   ),
-                  // Top controls — explicitly positioned at top, not relying on
-                  // Stack's default non-positioned layout which can center.
+                  // Top controls, explicitly positioned.
                   Positioned(
                     top: 0,
                     left: 4,
@@ -390,9 +354,7 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
                       ),
                     ),
                   ),
-                  // Draggable info sheet — snaps between its measured resting
-                  // anchor and an expanded anchor capped at 0.8. Content scrolls
-                  // once it exceeds the sheet.
+                  // Info sheet: snaps rest↔expanded (capped 0.8).
                   Positioned(
                     left: AppSpacing.lg + AppSpacing.xs,
                     right: AppSpacing.lg + AppSpacing.xs,

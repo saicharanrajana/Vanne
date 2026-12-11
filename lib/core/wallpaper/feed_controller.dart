@@ -6,30 +6,19 @@ import 'package:wallhaven_client/wallhaven_client.dart';
 import '../domain/feed_filter.dart';
 import 'wallpaper_repository.dart';
 
-/// Immutable UI state for an infinitely-paginated wallpaper feed.
-///
-/// Errors are localized: [error] replaces content only on first load,
-/// while [paginationError] preserves already-loaded pages and offers a
-/// retry affordance at the end of the grid.
-///
-/// Items are deduplicated by wallpaper ID and exposed as an immutable [List]
-/// in the order the server sent them.
+/// Immutable paginated feed state. Items are deduped by wallpaper ID.
 final class FeedState {
   final List<Wallpaper> items;
 
-  /// True while page 1 is loading (skeleton state).
   final bool loadingFirst;
-
-  /// True while a subsequent page is loading (footer indicator).
   final bool loadingMore;
 
-  /// First-load failure message; `null` when content is usable.
+  /// First-load failure; null when content is usable.
   final String? error;
 
-  /// Load-more failure message; existing items remain visible.
+  /// Load-more failure; existing items stay visible.
   final String? paginationError;
 
-  /// Whether another page may exist.
   final bool hasMore;
 
   FeedState({
@@ -53,21 +42,8 @@ final class FeedState {
   );
 }
 
-/// Base controller for every remote wallpaper feed (Discover, Search,
-/// Collection explore).
-///
-/// Owns:
-/// - reactive [state] consumed by the shared grid widget,
-/// - request guarding (never two pages in flight),
-/// - duplicate suppression across appended pages,
-/// - random-sort seed propagation between pages,
-/// - retry semantics that never discard loaded content,
-/// - restarting when the content policy (purity, blocked tags, API key)
-///   changes, so a live feed can never keep serving items under the policy
-///   that was in force when it loaded.
-///
-/// Subclasses describe *which* search to run via [buildSpec]; input
-/// changes call [reload] which restarts pagination cleanly.
+/// Base for paginated feeds. Subclasses provide the search via [buildSpec].
+/// Restarts when content policy changes.
 abstract class FeedController {
   final WallpaperRepository _repository;
 
@@ -84,19 +60,18 @@ abstract class FeedController {
   int _pagesRequested = 0;
 
   /// Guards concurrent page loads.
-  bool _inFlight = false;
+  bool _isRequestInFlight = false;
 
-  /// Bumped by [reload]; responses from superseded generations are
-  /// discarded so a slow older request can never corrupt fresh state.
+  // Generation guard: discard responses from superseded generations.
   int _generation = 0;
 
-  /// Set by [dispose]; guards signal writes from in-flight requests.
-  bool _disposed = false;
+  bool _isDisposed = false;
 
-  /// Last [WallpaperRepository.policyRevision] this feed has loaded under.
   int _policyRevision = 0;
 
-  /// Watches policy changes for the lifetime of this controller.
+  /// Last successful page load, for [refreshIfStale].
+  DateTime? _lastLoadedAt;
+
   late final EffectCleanup _policyWatch;
 
   FeedController(this._repository) {
@@ -104,7 +79,7 @@ abstract class FeedController {
     _policyWatch = effect(() {
       final revision = _repository.policyRevision.value;
       untracked(() {
-        if (revision == _policyRevision || _disposed) return;
+        if (revision == _policyRevision || _isDisposed) return;
         _policyRevision = revision;
         onPolicyChanged();
       });
@@ -114,56 +89,91 @@ abstract class FeedController {
   /// Describes the next request from current controller inputs.
   SearchRequestSpec buildSpec();
 
-  /// Reacts to a content-policy change.
-  ///
-  /// The default restarts the feed, which is what a visible feed needs: the
-  /// old page was fetched under the old policy. Controllers whose surface can
-  /// sit empty (Search) override this to drop results without spending a
-  /// request on a query the user is not running.
+  /// Default: restart. Empty-surface controllers override to just drop results.
   void onPolicyChanged() {
     unawaited(reload());
   }
 
   /// Releases reactive resources; safe to call more than once.
   void dispose() {
-    if (_disposed) return;
-    _disposed = true;
+    if (_isDisposed) return;
+    _isDisposed = true;
     _policyWatch();
     _state.dispose();
   }
 
   /// Starts (or restarts) the feed from page 1.
   Future<void> reload() async {
-    if (_disposed) return;
+    if (_isDisposed) return;
     final generation = _beginGeneration();
     _state.set(FeedState.initialLoading());
     await _loadPage(append: false, generation: generation);
   }
 
-  /// Drops every loaded page and any response still in flight, without
-  /// fetching anything.
-  ///
-  /// Used when the inputs no longer describe a request at all — a pristine
-  /// search, for instance: keeping the old pages would leave tiles no current
-  /// input justifies, and a response that lands later could repopulate them.
-  ///
-  /// The state is marked exhausted so a scroll notification can never turn the
-  /// emptiness into an implicit page-1 fetch; [reload] starts a real feed
-  /// again. Bumping the generation is what makes this different from merely
-  /// clearing [state]: a superseded response can no longer publish items, an
-  /// error, or a loading flag.
+  /// Prepends fresh page-1 items if the last load is older than [maxAge].
+  /// No-op while loading, when empty/error, or when fresh. [now] is a test seam.
+  Future<void> refreshIfStale({
+    Duration maxAge = const Duration(minutes: 15),
+    DateTime? now,
+  }) async {
+    if (_isDisposed || _isRequestInFlight) return;
+    final current = _state.value;
+    if (current.items.isEmpty || current.error != null) return;
+    final lastLoadedAt = _lastLoadedAt;
+    if (lastLoadedAt != null &&
+        (now ?? DateTime.now()).difference(lastLoadedAt) < maxAge) {
+      return;
+    }
+
+    final generation = _beginGeneration();
+    _isRequestInFlight = true;
+    try {
+      final spec = buildSpec();
+      final outcome = await _repository.search(
+        query: spec.query,
+        colors: spec.colors,
+        categories: spec.categories,
+        filter: spec.filter,
+        page: 1,
+      );
+      if (_isDisposed || generation != _generation) return;
+      _lastLoadedAt = DateTime.now();
+      _seed = outcome.page.meta.seed ?? _seed;
+      _pagesRequested = 1;
+      final seen = <String>{for (final item in current.items) item.id};
+      final fresh = <Wallpaper>[
+        for (final item in outcome.page.items)
+          if (seen.add(item.id)) item,
+      ];
+      if (fresh.isEmpty) return;
+      _state.set(
+        FeedState(
+          items: [...fresh, ...current.items],
+          hasMore:
+              current.hasMore ||
+              (outcome.page.hasNextPage &&
+                  outcome.page.currentPage < outcome.page.lastPage),
+        ),
+      );
+    } catch (_) {
+      // Quiet: on-screen content stays as it was.
+    } finally {
+      if (generation == _generation) _isRequestInFlight = false;
+    }
+  }
+
+  /// Drops loaded pages and in-flight responses, without fetching.
+  /// Marked exhausted so scrolling cannot trigger a page-1 fetch.
   void reset() {
-    if (_disposed) return;
+    if (_isDisposed) return;
     _beginGeneration();
     _state.set(FeedState(hasMore: false));
   }
 
-  /// Invalidates in-flight work (first load or pagination), rewinds pagination
-  /// and returns the new generation. Only requests started afterwards may
-  /// publish state.
+  /// Starts a new generation; only later requests may publish state.
   int _beginGeneration() {
     _generation++;
-    _inFlight = false;
+    _isRequestInFlight = false;
     _seed = null;
     _pagesRequested = 0;
     return _generation;
@@ -171,9 +181,9 @@ abstract class FeedController {
 
   /// Loads the next page when available; no-op while busy or exhausted.
   Future<void> loadMore() async {
-    if (_disposed) return;
+    if (_isDisposed) return;
     final current = state.value;
-    if (_inFlight || !current.hasMore || current.loadingFirst) return;
+    if (_isRequestInFlight || !current.hasMore || current.loadingFirst) return;
     await _loadPage(append: true, generation: _generation);
   }
 
@@ -181,10 +191,9 @@ abstract class FeedController {
     required bool append,
     required int generation,
   }) async {
-    if (_inFlight || _disposed) return;
-    _inFlight = true;
-    // True when this is still the newest operation at completion time.
-    bool isCurrent() => !_disposed && generation == _generation;
+    if (_isRequestInFlight || _isDisposed) return;
+    _isRequestInFlight = true;
+    bool isCurrent() => !_isDisposed && generation == _generation;
 
     if (append) {
       _state.set(_state.peek().copyWith(loadingMore: true));
@@ -200,15 +209,13 @@ abstract class FeedController {
         page: append ? _pagesRequested + 1 : 1,
         seed: append ? _seed : null,
       );
-      if (!isCurrent()) return; // superseded by reload/dispose — drop result
+      if (!isCurrent()) return; // superseded: drop result
+      _lastLoadedAt = DateTime.now();
       _seed = outcome.page.meta.seed ?? _seed;
       _pagesRequested = outcome.page.currentPage;
 
-      // Dedupe by wallpaper ID, never by domain equality: equality also
-      // compares mutable metadata (resolution, path, size), so a re-sent
-      // wallpaper with updated metadata would slip through as a second tile
-      // with a duplicate grid key and Hero tag. Insertion order is kept so
-      // existing tiles never reshuffle.
+      // Dedupe by ID only: equality compares mutable metadata, so a re-sent
+      // wallpaper would duplicate its grid key/Hero tag. Order is preserved.
       final seen = <String>{for (final item in _state.value.items) item.id};
       final merged = <Wallpaper>[if (append) ..._state.value.items];
       for (final item in outcome.page.items) {
@@ -226,37 +233,33 @@ abstract class FeedController {
     } on WallhavenUserException catch (error) {
       _fail(error.message, append: append, isCurrent: isCurrent);
     } catch (_) {
-      // Untyped failures are bugs (a decode or platform surprise), but the
-      // user must still get an actionable retry instead of a skeleton that
-      // never resolves: this catch owns leaving [loadingFirst]/[loadingMore].
+      // Unexpected failure: still clear loading and offer retry.
       _fail(_unexpectedMessage, append: append, isCurrent: isCurrent);
     } finally {
-      // Only the live generation owns the guard. A superseded request that
-      // finishes late must not free it, or a second page could start while
-      // the current request is still running.
-      if (generation == _generation) _inFlight = false;
+      // Only the live generation frees the guard; a late superseded
+      // request must not let a second page start.
+      if (generation == _generation) _isRequestInFlight = false;
     }
   }
 
   /// Retries a failed load-more without touching loaded pages.
   Future<void> retryPagination() async {
-    if (_disposed) return;
-    if (_inFlight || !state.value.hasMore) return;
+    if (_isDisposed) return;
+    if (_isRequestInFlight || !state.value.hasMore) return;
     await _loadPage(append: true, generation: _generation);
   }
 
   static const _unexpectedMessage =
       'Something went wrong loading wallpapers. Please try again.';
 
-  /// Publishes a failure without discarding content that is already usable.
+  /// Publishes a failure, keeping usable content.
   void _fail(
     String message, {
     required bool append,
     required bool Function() isCurrent,
   }) {
-    if (!isCurrent()) return; // superseded — do not surface stale errors
+    if (!isCurrent()) return;
     if (append) {
-      // Keep everything already on screen; surface a retry footer.
       _state.set(
         _state.peek().copyWith(loadingMore: false, paginationError: message),
       );
@@ -266,8 +269,7 @@ abstract class FeedController {
   }
 }
 
-/// Everything [WallpaperRepository.search] needs, resolved at call time so
-/// preference changes (purity, portrait-only) always apply to new requests.
+/// Search inputs, resolved at call time so policy changes apply.
 final class SearchRequestSpec {
   final String query;
   final Set<WallhavenColor> colors;

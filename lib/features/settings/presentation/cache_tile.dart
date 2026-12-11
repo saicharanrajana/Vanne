@@ -7,10 +7,7 @@ import '../../../core/services/image_cache_service.dart';
 import '../../../shared/widgets/app_snack.dart';
 import '../../../shared/widgets/app_toast.dart';
 
-/// Image cache tile: shows accumulated disk cache size and clears on tap.
-///
-/// The size includes the active cache-manager directory and legacy
-/// `extended_image` cache. Clearing removes disk and memory caches.
+/// Shows disk cache size; tap clears disk and memory caches.
 final class CacheTile extends StatefulWidget {
   const CacheTile({super.key});
 
@@ -19,7 +16,7 @@ final class CacheTile extends StatefulWidget {
 }
 
 final class _CacheTileState extends State<CacheTile> {
-  int? _bytes;
+  int? _cachedSizeBytes;
   bool _busy = false;
 
   @override
@@ -32,39 +29,39 @@ final class _CacheTileState extends State<CacheTile> {
     try {
       final bytes = await ImageCacheService.getCachedSizeBytes();
       if (!mounted) return;
-      setState(() => _bytes = bytes);
+      setState(() => _cachedSizeBytes = bytes);
     } catch (_) {
       if (!mounted) return;
-      setState(() => _bytes = 0);
+      setState(() => _cachedSizeBytes = 0);
     }
   }
 
-  String _format(int? bytes, String locale) {
+  String _formatSize(int? bytes, String locale) {
     if (bytes == null) return 'Calculating…';
     if (bytes == 0) return '0 MB • Tap to clear';
-    final mb = bytes / (1024 * 1024);
-    if (mb < 0.1) {
-      final kb = NumberFormat.decimalPatternDigits(
+    final sizeInMegabytes = bytes / (1024 * 1024);
+    if (sizeInMegabytes < 0.1) {
+      final kilobytesText = NumberFormat.decimalPatternDigits(
         locale: locale,
         decimalDigits: 1,
       ).format(bytes / 1024);
-      return '$kb KB • Tap to clear';
+      return '$kilobytesText KB • Tap to clear';
     }
-    final mbText = NumberFormat.decimalPatternDigits(
+    final megabytesText = NumberFormat.decimalPatternDigits(
       locale: locale,
       decimalDigits: 1,
-    ).format(mb);
-    return '$mbText MB • Tap to clear';
+    ).format(sizeInMegabytes);
+    return '$megabytesText MB • Tap to clear';
   }
 
   Future<void> _clear() async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final ok = await ImageCacheService.clearCache();
+      final cleared = await ImageCacheService.clearCache();
       await _refresh();
       if (!mounted) return;
-      if (ok) {
+      if (cleared) {
         AppToast.show('Image cache cleared');
       } else {
         AppSnack.show(
@@ -91,7 +88,7 @@ final class _CacheTileState extends State<CacheTile> {
     final locale = Localizations.localeOf(context).toLanguageTag();
     return M3EListItem(
       headline: 'Clear image cache',
-      supportingText: _format(_bytes, locale),
+      supportingText: _formatSize(_cachedSizeBytes, locale),
       variant: M3ECardVariant.filled,
       leading: Container(
         width: 34,

@@ -6,23 +6,14 @@ import 'package:signals/signals.dart';
 import 'package:signals/signals_flutter.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
 
+import '../../app/theme/app_motion.dart';
 import '../../app/theme/app_shapes.dart';
+import '../utils/motion_preferences.dart';
 import 'bottom_padding.dart';
 import 'wallpaper_tile.dart';
 
-/// Reusable staggered wallpaper grid shared by Discover, Search, Category
-/// exploration and Favorites.
-///
-/// Knows nothing about where wallpapers come from: callers supply domain
-/// objects plus lifecycle flags, and the grid renders the matching state —
-///
-/// * [isLoadingFirst] → tonal skeleton tiles,
-/// * [error] non-null → full-area error with retry,
-/// * [items] empty otherwise → [emptyState],
-/// * [isLoadingMore]/[paginationError]/[hasMore] → footer states.
-///
-/// Infinite pagination fires [onLoadMore] when the user scrolls within
-/// [loadMoreThreshold] pixels of the end.
+/// Staggered wallpaper grid. Renders skeleton, error, empty, or items
+/// plus a pagination footer, depending on the flags passed in.
 final class WallpaperGrid extends StatelessWidget {
   final List<Wallpaper> items;
 
@@ -48,11 +39,7 @@ final class WallpaperGrid extends StatelessWidget {
   final EdgeInsets padding;
   final double loadMoreThreshold;
 
-  /// Whether an exhausted feed ends with the static "end of feed" marker.
-  ///
-  /// Favorites turn it off: the list is a finite local set, where the marker
-  /// tells the user nothing — least of all when they only have one or two
-  /// favorites. Paginated feeds keep it.
+  /// Whether an exhausted feed shows an "end of feed" marker.
   final bool showEndOfFeed;
 
   /// Namespace for tile Hero tags so two lists showing the same wallpaper
@@ -81,9 +68,7 @@ final class WallpaperGrid extends StatelessWidget {
     this.showEndOfFeed = true,
   });
 
-  /// Fires [onLoadMore] when the notification reports the viewport is
-  /// within [loadMoreThreshold] of the end. Exposed so custom scroll-view
-  /// hosts (e.g. Discover's collapsing header) share the trigger logic.
+  /// Fires [onLoadMore] near the end; exposed for custom scroll hosts.
   void maybeTriggerLoadMore(ScrollNotification notification) {
     if (notification is ScrollUpdateNotification &&
         notification.metrics.extentAfter < loadMoreThreshold) {
@@ -105,9 +90,8 @@ final class WallpaperGrid extends StatelessWidget {
     );
   }
 
-  /// The feed as sliver pieces: state views fill the viewport; loaded
-  /// content is one masonry sliver plus the pagination footer. Hosts may
-  /// embed these in their own [CustomScrollView].
+  /// Feed as slivers for a host [CustomScrollView]: state view, or items
+  /// plus the pagination footer.
   List<Widget> buildSlivers(BuildContext context) {
     if (isLoadingFirst) return [_SkeletonSliver(padding: padding)];
     if (error != null) {
@@ -133,8 +117,7 @@ final class WallpaperGrid extends StatelessWidget {
     }
 
     final exhausted = !hasMore && !isLoadingMore && paginationError == null;
-    // Tiles render the ORIGINAL image uncropped; decode it at cell
-    // resolution so a full-res photo costs cell-sized RAM.
+    // Decode at cell size (clamped) so tiles cost cell-sized RAM.
     final columns = _columnsFor(context).toDouble();
     final cellLogicalWidth =
         (MediaQuery.sizeOf(context).width -
@@ -146,27 +129,30 @@ final class WallpaperGrid extends StatelessWidget {
             .round()
             .clamp(240, 1440);
     return [
-      SliverPadding(
-        padding: padding,
-        sliver: SliverMasonryGrid.count(
-          crossAxisCount: _columnsFor(context),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childCount: items.length,
-          itemBuilder: (context, index) {
-            final wallpaper = items[index];
-            return WallpaperTile(
-              key: ValueKey('wallpaper-tile-${wallpaper.id}'),
-              wallpaper: wallpaper,
-              favoriteIds: favoriteIds,
-              memCacheWidth: cacheWidth,
-              heroScope: heroScope,
-              onOpen: () => onOpen(wallpaper),
-              onToggleFavorite: onToggleFavorite == null
-                  ? null
-                  : () => onToggleFavorite!(wallpaper),
-            );
-          },
+      // First results fade in; the wrapper stays mounted across paging.
+      _FadeInSliver(
+        sliver: SliverPadding(
+          padding: padding,
+          sliver: SliverMasonryGrid.count(
+            crossAxisCount: _columnsFor(context),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childCount: items.length,
+            itemBuilder: (context, index) {
+              final wallpaper = items[index];
+              return WallpaperTile(
+                key: ValueKey('wallpaper-tile-${wallpaper.id}'),
+                wallpaper: wallpaper,
+                favoriteIds: favoriteIds,
+                memCacheWidth: cacheWidth,
+                heroScope: heroScope,
+                onOpen: () => onOpen(wallpaper),
+                onToggleFavorite: onToggleFavorite == null
+                    ? null
+                    : () => onToggleFavorite!(wallpaper),
+              );
+            },
+          ),
         ),
       ),
       SliverToBoxAdapter(
@@ -178,8 +164,7 @@ final class WallpaperGrid extends StatelessWidget {
           onRetryPagination: onRetryPagination,
         ),
       ),
-      // Breathing room for the system gesture/nav bar — does not shrink
-      // the viewport, content scrolls underneath.
+      // Bottom inset space; does not shrink the viewport.
       const SliverToBoxAdapter(child: BottomPadding()),
     ];
   }
@@ -188,6 +173,58 @@ final class WallpaperGrid extends StatelessWidget {
     // Two columns on typical phones; grows with available width.
     final width = MediaQuery.sizeOf(context).width;
     return (width / 190).floor().clamp(2, 5);
+  }
+}
+
+/// Fades its sliver in on mount, then stays opaque. No fade with
+/// reduced motion. Semantics stay exposed while fading.
+final class _FadeInSliver extends StatefulWidget {
+  const _FadeInSliver({required this.sliver});
+
+  final Widget sliver;
+
+  @override
+  State<_FadeInSliver> createState() => _FadeInSliverState();
+}
+
+final class _FadeInSliverState extends State<_FadeInSliver>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: AppMotion.transition,
+  );
+  bool _hasDecidedFade = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_hasDecidedFade) return;
+    _hasDecidedFade = true;
+    if (prefersReducedMotion(context)) {
+      _fade.value = 1;
+    } else {
+      _fade.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _fade,
+      builder: (context, child) => SliverOpacity(
+        opacity: AppMotion.arrivalCurve.transform(_fade.value),
+        // Keep semantics while fading: tiles are already interactive.
+        alwaysIncludeSemantics: true,
+        sliver: child,
+      ),
+      child: widget.sliver,
+    );
   }
 }
 
@@ -246,12 +283,8 @@ final class _GridFooter extends StatelessWidget {
         ),
       );
     }
-    // Only animate while a page is genuinely in flight. An always-mounted
-    // M3ELoadingIndicator keeps a repeating ticker (and its morph timer)
-    // alive for the whole time the footer sits in the viewport cache, which
-    // repaints the app continuously while the user is idle. The spacer keeps
-    // the footer height stable so content does not jump when the indicator
-    // appears or disappears.
+    // Animate only while loading: an idle indicator keeps a ticker alive
+    // and repaints continuously. The spacer keeps the footer height stable.
     if (!isLoadingMore) return const SizedBox(height: 72);
     return const Padding(
       padding: EdgeInsets.symmetric(vertical: 18),
@@ -268,14 +301,19 @@ final class _GridFooter extends StatelessWidget {
   }
 }
 
-/// First-load skeleton: tonal masonry placeholders in mixed heights so
-/// the layout matches incoming content instead of a generic spinner.
+/// First-load skeleton: masonry placeholders in mixed heights.
 final class _SkeletonSliver extends StatelessWidget {
   final EdgeInsets padding;
 
   const _SkeletonSliver({required this.padding});
 
-  static const _ratios = [9 / 16.0, 9 / 18.0, 9 / 14.0, 9 / 17.0, 9 / 15.0];
+  static const _skeletonAspectRatios = [
+    9 / 16.0,
+    9 / 18.0,
+    9 / 14.0,
+    9 / 17.0,
+    9 / 15.0,
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -289,7 +327,8 @@ final class _SkeletonSliver extends StatelessWidget {
         crossAxisSpacing: 10,
         childCount: 12,
         itemBuilder: (context, index) => AspectRatio(
-          aspectRatio: _ratios[index % _ratios.length],
+          aspectRatio:
+              _skeletonAspectRatios[index % _skeletonAspectRatios.length],
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: scheme.surfaceContainerHigh,

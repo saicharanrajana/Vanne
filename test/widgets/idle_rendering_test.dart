@@ -53,6 +53,9 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(_grid(isLoadingMore: false));
+    // The first-load fade-in runs for one transition duration on mount;
+    // the idle contract applies once it has settled.
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
 
     expect(
@@ -87,6 +90,8 @@ void main() {
 
   testWidgets('exhausted feed shows a static end marker', (tester) async {
     await tester.pumpWidget(_grid(isLoadingMore: false, hasMore: false));
+    // Let the one-shot first-load fade settle (see the test above).
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
 
     expect(find.text("You've reached the end"), findsOneWidget);

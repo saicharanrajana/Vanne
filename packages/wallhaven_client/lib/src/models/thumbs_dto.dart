@@ -11,8 +11,8 @@ final class ThumbsDto {
 
   const ThumbsDto({this.large, this.original, this.small});
 
-  /// Tolerant parse: any missing/null/non-string key yields a null URL. Never
-  /// reconstruct these URLs manually — always use what the API provides.
+  /// Tolerant parse: missing/non-string keys give null. Use these URLs as
+  /// sent; never rebuild them.
   factory ThumbsDto.fromJson(Map<String, dynamic> json) => ThumbsDto(
     large: parseStringField(json['large']),
     original: parseStringField(json['original']),

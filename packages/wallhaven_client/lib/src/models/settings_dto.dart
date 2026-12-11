@@ -3,8 +3,7 @@ library;
 
 import 'json_fields.dart';
 
-/// All fields are nullable/tolerant: settings must never break the app even
-/// when Wallhaven returns partial metadata.
+/// All fields tolerant: partial data must not break the app.
 final class UserSettingsDto {
   final String? thumbSize;
   final int? perPage;

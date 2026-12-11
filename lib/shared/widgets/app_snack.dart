@@ -10,42 +10,25 @@ enum AppSnackType {
   info,
   success,
 
-  /// A successful but destructive outcome, such as removing a saved
-  /// collection. Uses the theme's error pair so the removal reads as
-  /// destructive, without reusing the wording or icon of a failure.
+  /// Successful but destructive outcome (e.g. removing a collection),
+  /// styled with the error colors but a minus icon, not a warning.
   removal,
 
   error,
 }
 
-/// The app's single snackbar entry point.
-///
-/// Polish over raw [ScaffoldMessenger.showSnackBar]:
-/// * **No blind stacking** — pending/queued snacks are cleared before a
-///   new one shows, so rapid actions can't build a snack backlog.
-/// * **Duplicate suppression** — the same message fired again within a
-///   short window is dropped instead of re-appearing.
-/// * **Theme-native styling** — each status uses a semantic color-container
-///   role, so dynamic-color and pitch-black schemes just work.
+/// The app's single snackbar entry point. Clears queued snacks, drops
+/// repeats within a short window, and uses theme semantic colors.
 abstract final class AppSnack {
-  /// Installed on the root [MaterialApp] (`scaffoldMessengerKey:`), so
-  /// snacks never depend on ambient `ScaffoldMessenger.of(context)`
-  /// lookups — those break when the calling context is captured across
-  /// async gaps or route transitions (e.g. a download finishing after
-  /// navigation). Context remains a fallback for tests/pre-app code.
+  /// Root messenger key, so snacks do not depend on a caller context
+  /// that may be unmounted after an async gap. Context is only a fallback.
   static final GlobalKey<ScaffoldMessengerState> messengerKey =
       GlobalKey<ScaffoldMessengerState>(debugLabel: 'AppSnack.rootMessenger');
 
   static const Duration _dedupeWindow = Duration(seconds: 2);
   static const Duration _duration = Duration(milliseconds: 2500);
 
-  /// Dedupe state is scoped to the messenger that actually showed the snack.
-  ///
-  /// A process-global "last message" leaked across app lifetimes (tests,
-  /// hot restart, a re-created root), suppressing the first snack of a fresh
-  /// UI. The messenger is recreated with each app shell, so keying history
-  /// off it keeps duplicate suppression for one session without carrying
-  /// state into the next.
+  // Dedupe state scoped to the messenger, so it resets with each app shell.
   static final Expando<_SnackHistory> _history = Expando('AppSnack.history');
 
   /// Shows [message] using the requested semantic [type].
@@ -57,9 +40,8 @@ abstract final class AppSnack {
     _present(message, type, _resolveMessenger(context));
   }
 
-  /// Context-free variant for calls that complete after an async gap, where
-  /// the caller's Element may already be defunct. Uses only the root
-  /// messenger installed on [MaterialApp].
+  /// Context-free variant for calls after an async gap, when the caller's
+  /// element may be gone. Uses only the root messenger.
   static void showRoot(
     String message, {
     AppSnackType type = AppSnackType.info,
@@ -88,10 +70,8 @@ abstract final class AppSnack {
     history.shownAt = now;
     if (isDuplicate) return;
 
-    // Theme is read from the MESSENGER's context, never the caller's: a
-    // caller's Element can be unmounted by the time this runs (signal-driven
-    // rebuilds, route pops across awaits), and reading through it throws
-    // "This widget has been unmounted".
+    // Theme from the messenger's context, never the caller's: the caller's
+    // element may be unmounted by now and reading it would throw.
     final scheme = Theme.of(messenger.context).colorScheme;
     final (backgroundColor, foregroundColor, iconData) = switch (type) {
       AppSnackType.info => (
@@ -104,9 +84,7 @@ abstract final class AppSnack {
         scheme.onPrimaryContainer,
         PhosphorIconsFill.checkCircle,
       ),
-      // `error`/`onError` is the strongest destructive signal the scheme
-      // provides and is a contrast-checked pair. The glyph is a minus (not a
-      // warning): nothing went wrong, something was taken away.
+      // Minus glyph, not a warning: something was taken away, nothing failed.
       AppSnackType.removal => (
         scheme.error,
         scheme.onError,
@@ -118,9 +96,7 @@ abstract final class AppSnack {
         PhosphorIconsFill.warningCircle,
       ),
     };
-    // One impact per snack: confirmations tick lightly, failures hit harder.
-    // Callers showing a snack should not trigger their own success/error
-    // haptic, or the user feels two impacts for one event.
+    // One haptic per snack; callers must not add their own.
     M3EHaptics.trigger(
       type == AppSnackType.error
           ? M3EHapticFeedback.medium

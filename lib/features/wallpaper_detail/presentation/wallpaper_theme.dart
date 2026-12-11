@@ -5,26 +5,15 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_typography.dart';
 import '../../../shared/utils/hex_color.dart';
 
-/// Wallpaper-derived color scheme and theme, shared by the detail screen and
-/// any overlay rendered on the root navigator (e.g. the set-wallpaper popup)
-/// that must match the screen's palette even though it sits outside the
-/// screen's [AnimatedTheme].
-///
-/// Seed selection: the most saturated Wallhaven palette color inside a
-/// readability window (HSL lightness 0.35–0.65); if none qualifies, the most
-/// saturated color is nudged into the window. Empty/invalid palettes fall
-/// back to the ambient app scheme.
+/// Wallpaper-derived scheme/theme, shared by the detail screen and root
+/// overlays that must match its palette. Seed: most saturated palette
+/// colour in the lightness window below, else nudged in; empty: fallback.
 
-/// Readability window for seeds: outside it, containers/text pairs lose
-/// contrast no matter how saturated the color is.
+/// Seed lightness window; outside it, contrast pairs fail.
 const _minSeedLightness = 0.35;
 const _maxSeedLightness = 0.65;
 
-/// Builds a full [ColorScheme] seeded from [wallpaper]'s palette.
-///
-/// Falls back to [fallback] when the wallpaper has no usable colors.
-/// [pitchBlack] collapses dark surfaces to the true-black ladder while
-/// keeping the wallpaper-derived accents intact.
+/// Full scheme seeded from [wallpaper]'s palette; [fallback] if unusable.
 ColorScheme wallpaperScheme(
   Wallpaper wallpaper,
   Brightness brightness,
@@ -52,33 +41,25 @@ ColorScheme wallpaperScheme(
 
   var chosen = best ?? bestAny;
   if (chosen == null) return fallback;
-  // No candidate sat inside the readability window — nudge the most
-  // saturated one into it rather than falling back to the app scheme.
+  // None in window: nudge the most saturated colour into it.
   chosen = chosen.withLightness(
     chosen.lightness.clamp(_minSeedLightness, _maxSeedLightness),
   );
 
-  // Generate a full scheme from the vibrant seed *without* systemColorScheme.
-  // When systemColorScheme is passed, M3EColorScheme keeps system primary/
-  // secondary (app's blue) and only overrides surfaces — which is why
-  // variety wallpapers still looked blue. Passing null makes primary,
-  // primaryContainer, secondary etc come from the wallpaper seed.
+  // No system scheme: accents must come from the wallpaper seed, not the
+  // app blue.
   final scheme = ColorScheme.fromSeed(
     seedColor: chosen.toColor(),
     brightness: brightness,
   );
 
-  // Pitch-black mode: collapse surfaces to the true-black ladder while the
-  // wallpaper-derived accents (primary, containers) stay intact.
+  // Pitch-black: true-black surfaces, wallpaper accents kept.
   return pitchBlack && brightness == Brightness.dark
       ? AppTheme.toPitchBlack(scheme)
       : scheme;
 }
 
-/// Robust wallpaper-derived ThemeData. Wrapping a subtree with this ensures
-/// *every* descendant that does `Theme.of(context)` gets wallpaper colors —
-/// no per-widget `colorScheme` plumbing. Future widgets added under the
-/// theme automatically honor the wallpaper palette without manual updates.
+/// ThemeData carrying [scheme] for the whole subtree.
 ThemeData wallpaperThemeData(ColorScheme scheme, ThemeData base) {
   return base.copyWith(
     colorScheme: scheme,

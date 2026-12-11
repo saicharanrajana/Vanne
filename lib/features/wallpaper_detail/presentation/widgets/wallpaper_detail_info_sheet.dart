@@ -18,16 +18,8 @@ import 'wallpaper_tags_section.dart';
 
 const double wallpaperDetailMaxWidth = 560;
 
-/// Draggable info sheet. The compact header and expanded details share the
-/// supplied scroll view; actions remain fixed in the dock footer.
-///
-/// The outer [DraggableScrollableSheet] in the screen owns the sheet height;
-/// this widget provides the wallpaper-derived surface, drag handle, and
-/// scrollable content using the sheet's [scrollController] so drag and
-/// scroll are unified (native iOS/Android physics).
-///
-/// Loaded scroll content is keyed by [contentKey] so the screen can cap the
-/// expanded sheet to its real height.
+/// Info sheet content. Shares the sheet's scroll view; actions stay fixed
+/// in the footer. [contentKey] lets the screen cap the expanded height.
 final class WallpaperDetailInfoSheet extends StatelessWidget {
   final WallpaperDetailController controller;
   final FavoritesController favorites;
@@ -36,13 +28,8 @@ final class WallpaperDetailInfoSheet extends StatelessWidget {
   final GlobalKey restingContentKey;
   final GlobalKey footerKey;
 
-  /// Called whenever loaded content is about to lay out.
-  ///
-  /// [SizeChangedLayoutNotifier] deliberately skips the *first* layout, and
-  /// the outer screen does not rebuild when only this subtree swaps from the
-  /// loading indicator to loaded content — e.g. when `/w/{id}` resolves after
-  /// the route opened. Without this hook that first real content is never
-  /// measured and the expanded sheet stays at its 80 % ceiling.
+  /// Called as loaded content lays out. Needed because the notifier skips
+  /// the first layout, so first real content would never be measured.
   final VoidCallback onContentLaidOut;
   final VoidCallback onExpand;
   final Future<void> Function() onBeforeSetPopup;
@@ -71,8 +58,7 @@ final class WallpaperDetailInfoSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The ancestor AnimatedTheme already carries the wallpaper-derived
-    // scheme — no local re-derivation needed; scheme changes cross-fade.
+    // Ancestor theme already carries the wallpaper scheme.
     final scheme = Theme.of(context).colorScheme;
     return SignalBuilder(
       builder: (context) {
@@ -81,8 +67,7 @@ final class WallpaperDetailInfoSheet extends StatelessWidget {
             !wallpaper.hasDetails &&
             controller.details.value == null &&
             controller.detailsError.value == null;
-        // Chain into the screen's debounced post-frame measure: this rebuild
-        // is triggered by a signal, not by the screen's own build.
+        // Signal rebuild: chain into the screen's post-frame measure.
         onContentLaidOut();
         return LayoutBuilder(
           builder: (context, constraints) {
@@ -238,7 +223,7 @@ final class WallpaperDetailInfoSheet extends StatelessWidget {
   }
 }
 
-/// Rounded drag affordance at the top of the info sheet.
+/// Drag handle at the top of the sheet.
 final class _SheetDragHandle extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;

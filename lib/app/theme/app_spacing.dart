@@ -1,23 +1,5 @@
-/// Spacing scale tokens — the single source of truth for padding, margins
-/// and gaps.
-///
-/// Values sit on a 4 dp grid. Convention: layout code must not use raw
-/// numeric literals for spacing (`SizedBox(height: 16)`,
-/// `EdgeInsets.all(24)`, …); it references these tokens instead, e.g.
-///
-/// ```dart
-/// SizedBox(height: AppSpacing.lg)
-/// AppSpacing.lg.gap                 // via shared/extensions/gap_extensions
-/// EdgeInsets.all(AppSpacing.lg)
-/// ```
-///
-/// Exemptions (not spacing): icon `size:` arguments, painted shapes
-/// (drag handles, dots), and `0` / `double.infinity`.
-///
-/// Responsive behavior: tokens are constant logical pixels on purpose —
-/// scaling gaps with screen size breaks visual rhythm. Screens adapt to
-/// size through *layout structure* (column counts, max widths), not by
-/// inflating whitespace.
+/// Spacing scale (4dp grid). Use these tokens, not raw numbers, for
+/// padding/margins/gaps. Tokens are constant; adapt layout structure, not gaps.
 abstract final class AppSpacing {
   static const double xs = 4;
   static const double sm = 8;

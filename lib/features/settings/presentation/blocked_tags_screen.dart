@@ -10,12 +10,7 @@ import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/bottom_padding.dart';
 import '../application/settings_controller.dart';
 
-/// Dedicated screen for editing blocked Wallhaven tags.
-///
-/// Mirrors [ApiKeyScreen] appbar/background treatment: no surface tint,
-/// tonal back button, scaffold background. The main affordance is a large
-/// full-width multiline field (30-40% of viewport height) with help text
-/// describing comma / new-line separation.
+/// Screen for editing blocked Wallhaven tags.
 final class BlockedTagsScreen extends StatefulWidget {
   final VoidCallback onBack;
 
@@ -27,27 +22,27 @@ final class BlockedTagsScreen extends StatefulWidget {
 
 final class _BlockedTagsScreenState extends State<BlockedTagsScreen> {
   late final SettingsController settings = locator<SettingsController>();
-  late final TextEditingController _field;
-  final _focus = FocusNode();
+  late final TextEditingController _tagsController;
+  final _focusNode = FocusNode();
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    _field = TextEditingController(
+    _tagsController = TextEditingController(
       text: SettingsController.serializeBlockedTags(settings.blockedTags.value),
     );
   }
 
   @override
   void dispose() {
-    _field.dispose();
-    _focus.dispose();
+    _tagsController.dispose();
+    _focusNode.dispose();
     super.dispose();
   }
 
   bool get _isDirty {
-    final parsed = SettingsController.parseBlockedTags(_field.text);
+    final parsed = SettingsController.parseBlockedTags(_tagsController.text);
     final current = settings.blockedTags.value;
     if (parsed.length != current.length) return true;
     return !parsed.containsAll(current) || !current.containsAll(parsed);
@@ -57,7 +52,7 @@ final class _BlockedTagsScreenState extends State<BlockedTagsScreen> {
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      final saved = await settings.saveBlockedTagsFromRaw(_field.text);
+      final saved = await settings.saveBlockedTagsFromRaw(_tagsController.text);
       if (!mounted) return;
       if (saved) {
         FocusManager.instance.primaryFocus?.unfocus();
@@ -76,7 +71,7 @@ final class _BlockedTagsScreenState extends State<BlockedTagsScreen> {
   }
 
   void _clearAll() {
-    _field.text = '';
+    _tagsController.text = '';
     setState(() {});
   }
 
@@ -124,8 +119,11 @@ final class _BlockedTagsScreenState extends State<BlockedTagsScreen> {
                   const SizedBox(height: 20),
                   LayoutBuilder(
                     builder: (context, constraints) {
-                      final viewportH = MediaQuery.of(context).size.height;
-                      final targetH = (viewportH * 0.35).clamp(220.0, 360.0);
+                      final viewportHeight = MediaQuery.of(context).size.height;
+                      final targetHeight = (viewportHeight * 0.35).clamp(
+                        220.0,
+                        360.0,
+                      );
                       return ConstrainedBox(
                         constraints: BoxConstraints(
                           minHeight: 220,
@@ -134,10 +132,10 @@ final class _BlockedTagsScreenState extends State<BlockedTagsScreen> {
                         ),
                         child: SizedBox(
                           width: double.infinity,
-                          height: targetH,
+                          height: targetHeight,
                           child: TextField(
-                            controller: _field,
-                            focusNode: _focus,
+                            controller: _tagsController,
+                            focusNode: _focusNode,
                             expands: true,
                             maxLines: null,
                             minLines: null,
@@ -174,7 +172,9 @@ final class _BlockedTagsScreenState extends State<BlockedTagsScreen> {
                   M3EButton.icon(
                     style: M3EButtonStyle.outlined,
                     size: M3EButtonSize.md,
-                    onPressed: _field.text.trim().isEmpty ? null : _clearAll,
+                    onPressed: _tagsController.text.trim().isEmpty
+                        ? null
+                        : _clearAll,
                     icon: const Icon(PhosphorIconsFill.eraser, size: 16),
                     label: const Text('Clear all'),
                   ),

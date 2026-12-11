@@ -7,14 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vanne/l10n/generated/app_localizations.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-/// Friendly replacement for Flutter's default build-error surface,
-/// installed via `ErrorWidget.builder` in `main()`.
-///
-/// Release builds show a calm themed message with no technical details;
-/// debug builds append the exception and stack trace. A hidden long press
-/// copies the diagnostics to the clipboard. Adapts to the space the broken
-/// widget occupied: full layout when there is room, icon-only badge in
-/// small slots.
+/// Replacement for the default build-error surface. Debug builds show
+/// details; a long press copies diagnostics. Adapts to the available space.
 final class FriendlyErrorView extends StatefulWidget {
   final FlutterErrorDetails details;
 
@@ -54,9 +48,7 @@ final class _FriendlyErrorViewState extends State<FriendlyErrorView> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // The view can land anywhere in the tree — including where no
-    // Directionality exists yet — so it provides its own. The transparent
-    // Material prevents missing-Material underline artifacts.
+    // Provides its own Directionality/Material: it may land anywhere.
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Material(
@@ -70,7 +62,7 @@ final class _FriendlyErrorViewState extends State<FriendlyErrorView> {
               onLongPress: _copy,
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final full =
+                  final isFullSize =
                       constraints.maxHeight.isFinite &&
                       constraints.maxHeight >= 320 &&
                       constraints.maxWidth.isFinite &&
@@ -86,7 +78,7 @@ final class _FriendlyErrorViewState extends State<FriendlyErrorView> {
                     color: scheme.surface,
                     alignment: Alignment.center,
                     padding: const EdgeInsets.all(24),
-                    child: full
+                    child: isFullSize
                         ? _FullView(
                             details: widget.details,
                             copied: _copied,

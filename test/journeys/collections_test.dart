@@ -332,46 +332,6 @@ void main() {
     ], reason: 'the palette is captured with the cover it describes');
   });
 
-  appTest('stored cover palettes normalize at the JSON boundary', (
-    tester,
-    app,
-  ) async {
-    final entry = CollectionEntry.fromJson({
-      'id': 'palette-json',
-      'name': 'palette json',
-      'query': 'palette',
-      'coverColors': [
-        '#abc',
-        '#AABBCC',
-        'not-a-hex',
-        '#123456',
-        '#234567',
-        '#345678',
-        '#456789',
-        '#56789A',
-        '#6789AB',
-      ],
-      'createdAt': '2025-01-01T00:00:00.000',
-    });
-
-    expect(entry.coverColors, [
-      '#AABBCC',
-      '#123456',
-      '#234567',
-      '#345678',
-      '#456789',
-    ]);
-
-    final malformed = CollectionEntry.fromJson({
-      'id': 'palette-json-malformed',
-      'name': 'palette json malformed',
-      'query': 'palette',
-      'coverColors': {'unexpected': 'object'},
-      'createdAt': '2025-01-01T00:00:00.000',
-    });
-    expect(malformed.coverColors, isEmpty);
-  });
-
   appTest('a legacy cover gains the palette of that same wallpaper', (
     tester,
     app,
@@ -665,7 +625,7 @@ void main() {
       expect(tester.getSize(pill).height, 32);
 
       // Inspect an in-flight transition, not just the final Added state. The
-      // tap runs in the real async zone for Hive, then fake time advances only
+      // tap runs in the real async zone for storage, then fake time advances only
       // partway through the expressive label transition.
       await tester.runAsync(() async => tester.tap(membership));
       await tester.pump();

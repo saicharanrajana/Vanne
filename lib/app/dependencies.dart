@@ -1,5 +1,4 @@
 import 'package:get_it/get_it.dart';
-import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
 
 import '../core/collections/collection_entry.dart';
@@ -9,6 +8,7 @@ import '../core/downloads/download_destination_controller.dart';
 import '../core/downloads/download_service.dart';
 import '../core/favorites/favorites_repository.dart';
 import '../core/security/api_key_store.dart';
+import '../core/storage/app_database.dart';
 import '../core/services/url_launcher_service.dart';
 import '../core/services/wallpaper_applier.dart';
 import '../core/storage/settings_store.dart';
@@ -22,34 +22,21 @@ import '../features/wallpaper_detail/application/wallpaper_detail_controller.dar
 import '../features/settings/application/settings_controller.dart';
 import 'router/tab_scroll_coordinator.dart';
 
-/// Global service locator. Registered once in [bootstrap]; everything is
-/// concrete — interfaces exist only where a real seam (platform, secure
-/// storage) justifies them.
+/// Global service locator, registered once in [bootstrap].
 final locator = GetIt.instance;
 
 /// Registers application services and controllers.
 Future<void> bootstrap() async {
-  // TODO(guard): verify Android overrides are applied at startup (debug
-  //  builds only). Call a `verifyOverrides` MethodChannel method on
-  //  system_wallpaper (see TODO in SystemWallpaperPlugin.kt) and log/surface
-  //  a warning if the cached engine is missing — that means
-  //  `tool/apply_android_overrides.sh` was never run after recreating
-  //  android/, and Crop and set will restart the app on wallpaper RRO changes.
-  //  Details: ARCHITECTURE.md → "App-level Android overrides".
-  await Hive.initFlutter();
-
+  // TODO(guard): verify Android overrides at startup in debug builds.
   final settingsStore = SettingsStore();
   await settingsStore.open();
 
-  final favoritesRepository = FavoritesRepository();
-  await favoritesRepository.open();
+  final database = AppDatabase();
 
-  final collectionsRepository = CollectionsRepository();
-  await collectionsRepository.open();
-  // Curated collections are permanent: anything missing (a fresh install, an
-  // upgrade from a build without them, or an older build that let the user
-  // delete them) is restored here, before the controller publishes state. The
-  // display order is reconciled in the same pass.
+  final favoritesRepository = FavoritesRepository(database);
+
+  final collectionsRepository = CollectionsRepository(database);
+  // Restore any missing curated collections before controllers publish state.
   await reconcileCollections(collectionsRepository);
 
   final repository = WallpaperRepository(
@@ -59,13 +46,15 @@ Future<void> bootstrap() async {
   );
   await repository.restoreApiKey();
 
-  // Download destination: persisted parent-folder grant, re-validated on
-  // startup so a revoked folder is visible in Settings instead of failing
-  // silently at download time.
+  // Re-validate the saved download folder so a revoked grant shows in Settings.
   final downloadDestination = DownloadDestinationController(settingsStore);
   await downloadDestination.restore();
 
   locator
+    ..registerSingleton<AppDatabase>(
+      database,
+      dispose: (database) => database.close(),
+    )
     ..registerSingleton<SettingsStore>(settingsStore)
     ..registerSingleton<DownloadDestinationController>(
       downloadDestination,
@@ -86,7 +75,7 @@ Future<void> bootstrap() async {
       dispose: (coordinator) => coordinator.dispose(),
     );
 
-  // Controllers owning app-wide reactive state.
+  // App-wide reactive controllers.
   final settingsController = SettingsController(settingsStore, repository)
     ..restore();
   locator.registerSingleton<SettingsController>(settingsController);
@@ -110,15 +99,12 @@ Future<void> bootstrap() async {
       (entry, _) => CollectionExploreController(
         entry,
         repository,
-        // A missing cover is filled from the first wallpaper this actual grid
-        // visit fetches — no cover-only searches from the overview. The same
-        // wallpaper's palette travels with it.
+        // Fill a missing cover from the first wallpaper this grid fetches.
         onCoverAvailable: (url, colors) => locator<CollectionsController>()
             .ensureCover(entry.id, coverUrl: url, coverColors: colors),
       ),
     )
-    // Detail controllers are per-screen instances; [initial] carries the
-    // listing entry for an instant Hero, or null on cold deep links.
+    // Per-screen instances; [initial] is null on cold deep links.
     ..registerFactoryParam<WallpaperDetailController, String, Wallpaper?>(
       (id, initial) => WallpaperDetailController(
         initial: initial ?? _placeholderWallpaper(id),
@@ -129,7 +115,7 @@ Future<void> bootstrap() async {
     );
 }
 
-/// Minimal placeholder for cold deep links; [loadDetails] fills it in.
+/// Placeholder for cold deep links; details load replaces it.
 Wallpaper _placeholderWallpaper(String id) => Wallpaper(
   id: id,
   url: 'https://wallhaven.cc/w/$id',

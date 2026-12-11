@@ -2,14 +2,13 @@ import 'dart:async';
 
 import 'authentication_state.dart';
 
-/// Holds the optional API key in memory and notifies listeners of changes.
-///
-/// The key lives only here for the lifetime of the manager — persistence
-/// (secure storage) is an application-layer concern that feeds [setApiKey].
+/// Holds the API key in memory only. Persistence is the app's job; it
+/// feeds [setApiKey].
 final class ApiKeyManager {
   String? _apiKey;
-  int _authGeneration = 0;
-  final _controller = StreamController<AuthenticationState>.broadcast();
+  int _authScopeGeneration = 0;
+  final _authStateController =
+      StreamController<AuthenticationState>.broadcast();
 
   ApiKeyManager({String? initialApiKey}) : _apiKey = initialApiKey;
 
@@ -20,37 +19,30 @@ final class ApiKeyManager {
 
   bool get isAuthenticated => _apiKey != null && _apiKey!.isNotEmpty;
 
-  /// Opaque token identifying the current credential.
-  ///
-  /// The transport partitions its response cache and in-flight requests by
-  /// this value, so a payload fetched for one account can never be served to
-  /// another. It is deliberately not derived from the key: cache keys and log
-  /// lines must stay free of secret material.
-  ///
-  /// The token changes on every effective key change — including removal —
-  /// and stays stable when the identical key is set again, so repeated
-  /// `setApiKey` calls with the same value never invalidate warm caches.
-  String get authScope => 'auth$_authGeneration';
+  /// Opaque token for the current credential; cache/dedupe are partitioned
+  /// by it. Not derived from the key, so keys never enter cache keys or
+  /// logs. Changes on any effective key change; stable if re-set equal.
+  String get authScope => 'auth$_authScopeGeneration';
 
   AuthenticationState get state =>
       isAuthenticated ? const Authenticated() : const Unauthenticated();
 
   /// Broadcast stream of [AuthenticationState] transitions.
-  Stream<AuthenticationState> get changes => _controller.stream;
+  Stream<AuthenticationState> get changes => _authStateController.stream;
 
   /// Sets or removes (`null`) the key and emits the new state.
   void setApiKey(String? value) {
     final next = (value == null || value.isEmpty) ? null : value;
     if (next == _apiKey) return;
     _apiKey = next;
-    _authGeneration++;
-    if (!_controller.isClosed) {
-      _controller.add(state);
+    _authScopeGeneration++;
+    if (!_authStateController.isClosed) {
+      _authStateController.add(state);
     }
   }
 
   void dispose() {
     _apiKey = null;
-    _controller.close();
+    _authStateController.close();
   }
 }

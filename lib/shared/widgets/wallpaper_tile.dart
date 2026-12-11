@@ -12,20 +12,9 @@ import 'wallpaper_hero_return.dart';
 import 'smart_network_image.dart';
 import '../utils/hex_color.dart';
 
-/// A single wallpaper card for staggered grids.
-///
-/// Image-first: the thumbnail dominates, aspect ratio is preserved from
-/// metadata (no crop-jump), and chrome is limited to a small favorite
-/// affordance that appears over a subtle bottom scrim.
-///
-/// Loads the original-aspect thumbnail (`wallpaper.thumbnails.original`)
-/// uncropped at the metadata aspect ratio, sized to [memCacheWidth] so
-/// photos cost cell-sized RAM; the full-res `wallpaper.path` is reserved
-/// for the detail screen / download. Placeholder is a blurhash (when
-/// available) or a solid derived from `wallpaper.colors` with a 300ms fade
-/// into the photo. The disk cache retains this thumbnail for the detail
-/// screen's progressive transition to the distinct full-resolution URL. Hero
-/// tag (`wallpaper-<id>`) matches the detail screen.
+/// A wallpaper card for staggered grids. Shows the uncropped original
+/// thumbnail at its metadata aspect ratio, decoded at [memCacheWidth]
+/// (cell size); the full-res image is for the detail screen.
 final class WallpaperTile extends StatelessWidget {
   final Wallpaper wallpaper;
 
@@ -35,9 +24,7 @@ final class WallpaperTile extends StatelessWidget {
   final VoidCallback? onToggleFavorite;
   final VoidCallback? onOpen;
 
-  /// Decode the original image at this pixel width (cell resolution) so
-  /// full-res photos don't cost full-res RAM in the grid. The disk cache
-  /// retains the thumbnail for the detail view's progressive placeholder.
+  /// Decode width in pixels (cell size), so tiles cost cell-sized RAM.
   final int? memCacheWidth;
 
   /// Namespace for the tile's Hero tag so two lists showing the same
@@ -61,9 +48,7 @@ final class WallpaperTile extends StatelessWidget {
     return wallpaper.width / wallpaper.height;
   }
 
-  /// `thumbnails.original` is the uncropped original-aspect thumbnail —
-  /// ideal for the grid (no hard crop like `small`/`large`). The full-res
-  /// `wallpaper.path` is reserved for the detail screen / download.
+  /// Uncropped original-aspect thumbnail; the full-res path is for detail.
   String get _imageUrl =>
       wallpaper.thumbnails.original ??
       (wallpaper.path.isNotEmpty ? wallpaper.path : _placeholderUrl);
@@ -83,8 +68,7 @@ final class WallpaperTile extends StatelessWidget {
 
         final image = Hero(
           tag: heroTag,
-          // Use a transparent flight to keep the scaffold's surface (including
-          // pitch-black) visible; the default white Material would flash.
+          // Transparent flight: the default white Material would flash.
           flightShuttleBuilder:
               (
                 flightContext,
@@ -119,8 +103,7 @@ final class WallpaperTile extends StatelessWidget {
           label: 'Wallpaper ${wallpaper.resolution}, open details',
           child: Stack(
             children: [
-              // Tactile press feedback: spring scale (ripples are disabled
-              // app-wide, so this is the tile's only pressed response).
+              // Spring press feedback; ripples are disabled app-wide.
               PressableScale(
                 child: Material(
                   color: scheme.surfaceContainerHigh,
@@ -142,7 +125,7 @@ final class WallpaperTile extends StatelessWidget {
                   ),
                 ),
               ),
-              // Favorite affordance — bottom-right, heart outline/filled, opaque.
+              // Favorite button, bottom-right.
               PositionedDirectional(
                 bottom: AppSpacing.sm,
                 end: AppSpacing.sm,
@@ -173,13 +156,13 @@ final class _FavoriteButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ids = favoriteIds;
-    if (ids == null) {
+    final favoriteIdSignal = favoriteIds;
+    if (favoriteIdSignal == null) {
       return FavoriteToggleButton(selected: false, onPressed: onPressed);
     }
     return SignalBuilder(
       builder: (context) => FavoriteToggleButton(
-        selected: ids.value.contains(wallpaperId),
+        selected: favoriteIdSignal.value.contains(wallpaperId),
         onPressed: onPressed,
       ),
     );

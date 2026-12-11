@@ -10,20 +10,8 @@ import '../../../shared/widgets/bottom_padding.dart';
 import '../application/collections_controller.dart';
 import 'widgets/collections_grid_sliver.dart';
 
-/// Collections destination: saved searches opened by bookmarking a tag or
-/// color grid.
-///
-/// Square M3E cards show a wallpaper cover (or the exact color for color
-/// searches) with the title centered on top. A tap opens the collection;
-/// long-press-and-drag reorders the grid, which is persisted so the user's
-/// own priority order survives a restart. Every collection can move,
-/// including the curated defaults — permanence means "cannot be removed",
-/// not "pinned to the top".
-///
-/// Collections are created and removed from the browsing screen they belong
-/// to (the `+ Add` / `✓ Added` app-bar control), never in bulk from here, so
-/// there is no selection mode and no "no collections" state: the curated
-/// defaults are always present.
+/// Collections: saved searches. Tap opens; long-press-drag reorders.
+/// Curated defaults are permanent (cannot be removed) but can move.
 final class CollectionsScreen extends StatelessWidget {
   final ValueChanged<String> onOpenCollection;
 
@@ -94,9 +82,7 @@ final class CollectionsScreen extends StatelessWidget {
     );
   }
 
-  /// The exact color a color collection was saved with, or `null` for a
-  /// query collection. Wallhaven's raw hex is used, not its nearest search
-  /// color.
+  /// Exact saved colour hex, or null for a query collection.
   static String? colorHexFor(CollectionEntry entry) =>
       CollectionDisplay.colorHexFor(entry);
 }

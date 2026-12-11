@@ -1,5 +1,4 @@
-// Prefer material_ui over package:flutter widgets/material imports: the app
-// runs on the material_ui widget tree.
+// Use material_ui, not flutter/material: the app runs on the material_ui tree.
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -13,32 +12,35 @@ import '../../shared/utils/motion_preferences.dart';
 import '../../shared/widgets/wallpaper_hero_return.dart';
 import '../theme/app_motion.dart';
 
-/// Horizontal breathing room inside the selection indicator, either side of
-/// its glyph and label. Together with the 24dp glyph this also *is* the
-/// leading inset of an icon-only slot, so a destination's glyph never jumps
-/// when it gains or loses its label.
+/// Side padding inside the selection pill; also fixes icon-only slot inset.
 const double _pillPadding = 12;
 
-/// Glyph extent inside a destination.
 const double _iconExtent = 24;
 
-/// Gap between the glyph and the label of the selected destination.
 const double _labelGap = 8;
-const double _filterFabDiameter = 64;
-const M3EToolbarColorStyle _toolbarColorStyle = M3EToolbarColorStyle.vibrant;
 
-/// Padding M3E's floating bar keeps inside its pill, either side of the
-/// content: its own floating padding plus the icon target's optical overhang
-/// (measured as 16 either side, and matching what the bar lays out when the
-/// content is fully sized). A row narrower than the bar's content box centres
-/// inside it; a row wider than it overflows the bar's own `Row`.
+/// Measured width of [label] under [context]'s text scaler.
+double _labelWidthOf(BuildContext context, String label, TextStyle? style) {
+  final painter = TextPainter(
+    text: TextSpan(text: label, style: style),
+    maxLines: 1,
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
+const double _filterFabDiameter = 64;
+const M3EToolbarColorStyle _toolbarColorStyle = M3EToolbarColorStyle.standard;
+
+/// Interior padding each side of the floating bar's pill.
 const double _pillInnerPadding =
     M3EToolbarTokens.floatingContentPadding +
     M3EToolbarTokens.floatingContentPadding;
 
 /// The four primary destinations, in tab-router order.
-///
-/// Each destination owns its icon pair and visible selected-state label.
 enum ShellDestination {
   discover('Discover', PhosphorIconsBold.compass, PhosphorIconsFill.compass),
   collections('Collections', PhosphorIconsBold.stack, PhosphorIconsFill.stack),
@@ -56,13 +58,7 @@ enum ShellDestination {
   final IconData selectedIcon;
 }
 
-/// The shell's primary navigation: a floating Material 3 Expressive toolbar
-/// with one shared selection pill that travels between the destinations.
-///
-/// The toolbar is hosted by [M3EToolbar], so its floating container, elevation
-/// and safe-area treatment come from the design system. The shell supplies no
-/// padding of its own: the distance from the bar to the screen edge is exactly
-/// [screenOffset] on top of the dock-edge system inset, counted once.
+/// Primary navigation: a floating toolbar with one travelling selection pill.
 final class ShellNavigationToolbar extends StatelessWidget {
   const ShellNavigationToolbar({
     required this.activeIndex,
@@ -74,48 +70,27 @@ final class ShellNavigationToolbar extends StatelessWidget {
   /// Width of one inactive destination's hit target.
   static const double destinationExtent = 48;
 
-  /// Height of the content band. The selection indicator fills it exactly, so
-  /// there is one pill inside the M3E surface rather than two stacked ones.
   static const double contentExtent = 48;
 
-  /// Clearance between the floating bar and the dock-edge system inset.
-  ///
-  /// Passed to [M3EToolbar.screenOffset] — M3E's own knob, and the only margin
-  /// the shell applies around the bar. The visible gap below it is therefore
-  /// exactly `safe area + this`, counted once.
+  /// Gap below the bar, on top of the system inset (counted once).
   static const double screenOffset = 4;
 
-  /// How much taller M3E draws a floating bar that has an adjacent FAB.
-  ///
-  /// It centres the content band inside the FAB's 80dp box instead of the
-  /// bar's own 64dp. The FAB slot below is permanent, so this silhouette never
-  /// changes with the destination; it is recorded because scroll clearance has
-  /// to allow for it.
+  /// Extra bar height when it has an adjacent FAB.
   static const double fabDrop = 8;
 
-  /// Height of the floating bar: the content band plus M3E's floating padding.
   static const double barExtent = contentExtent + 16;
 
-  /// Width of the bar's FAB slot: one FAB plus the gap to the pill.
-  ///
-  /// The slot is permanent. M3E draws a floating bar taller when it has an
-  /// adjacent FAB, and that FAB's width is part of the bar's own width. Keeping
-  /// the slot stable preserves vertical geometry; horizontal centering is
-  /// handled by [_ToolbarHorizontalCentering] as the FAB appears or leaves.
+  /// Permanent FAB slot width, so bar geometry does not change per tab.
   static const double fabSlotExtent =
       M3EToolbarTokens.fabBaseline + M3EToolbarTokens.toolbarToFabGap;
 
-  /// Space scrollable shell content must leave at the end of its list so its
-  /// last row can rest clear of the floating bar and its breathing room.
+  /// End-of-list space needed to clear the floating bar.
   static const double scrollClearance = barExtent + fabDrop + screenOffset + 16;
 
   final int activeIndex;
   final ValueChanged<int> onDestinationSelected;
 
-  /// The active page's "open filters" action, or null when it offers none.
-  ///
-  /// Read through a listenable because the action is published by the page on
-  /// its first frame, after the toolbar has already been built.
+  /// Active page's filter action, published after the toolbar first builds.
   final ValueListenable<VoidCallback?>? filterAction;
 
   @override
@@ -128,72 +103,96 @@ final class ShellNavigationToolbar extends StatelessWidget {
     );
   }
 
-  Widget _buildBar(BuildContext context, VoidCallback? filter) {
-    // Only Discover hosts the filter action: it is a page action, not a fifth
-    // destination, so it rides beside the pill as the bar's own FAB rather
-    // than taking a pill of its own.
+  Widget _buildBar(BuildContext context, VoidCallback? filterAction) {
+    // Only Discover hosts the filter action, as the bar's FAB (not a destination).
     final showFilter =
-        filter != null && activeIndex == ShellDestination.discover.index;
+        filterAction != null && activeIndex == ShellDestination.discover.index;
 
     return _ToolbarHorizontalCentering(
       filterVisible: showFilter,
-      child: M3EToolbar(
-        key: wallpaperReturnToolbarKey,
-        safeArea: true,
-        screenOffset: screenOffset,
-        alignment: Alignment.bottomCenter,
-        colorStyle: _toolbarColorStyle,
-        elevation: AppSpacing.md,
-        expanded: true,
-        semanticLabel: 'Main navigation',
-        // The filter is the bar's own adjacent FAB rather than an appended
-        // action: M3E lays the FAB out beside the pill, so the two never share
-        // a selection state and the pill stays a destinations-only surface.
-        // `fabExpandsToolbar: false` keeps the pill permanently open and gives
-        // the FAB a single job — run [onFabPressed] — instead of expanding it.
-        onFabPressed: showFilter ? filter : null,
-        fabExpandIcon: const _SearchFabGlyph(),
-        fabCollapseIcon: const _SearchFabGlyph(),
-        fabExpandsToolbar: false,
-        // The slot's surface animates in and out; the slot itself never moves.
-        floatingActionButton: KeyedSubtree(
-          key: wallpaperReturnFabKey,
-          child: _FilterFabSurface(
-            key: const ValueKey('shell-filter-fab'),
-            colorStyle: _toolbarColorStyle,
-            onPressed: showFilter ? filter : null,
-          ),
-        ),
-        actions: [
-          M3EToolbarWidget(
-            child: _DestinationBar(
-              activeIndex: activeIndex,
-              onDestinationSelected: onDestinationSelected,
-              maxWidth: _rowBudget(context),
+      // Raw viewPadding inset: M3E zeroes its safe-area inset under the IME,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInsetOf(context)),
+        child: M3EToolbar(
+          key: wallpaperReturnToolbarKey,
+          safeArea: false,
+          screenOffset: screenOffset,
+          alignment: Alignment.bottomCenter,
+          colorStyle: _toolbarColorStyle,
+          elevation: AppSpacing.md,
+          expanded: true,
+          semanticLabel: 'Main navigation',
+          onFabPressed: showFilter ? filterAction : null,
+          fabExpandIcon: const _SearchFabGlyph(),
+          fabCollapseIcon: const _SearchFabGlyph(),
+          fabExpandsToolbar: false,
+          // Slot never moves; only its surface animates.
+          floatingActionButton: KeyedSubtree(
+            key: wallpaperReturnFabKey,
+            child: _FilterFabSurface(
+              key: const ValueKey('shell-filter-fab'),
+              colorStyle: _toolbarColorStyle,
+              onPressed: showFilter ? filterAction : null,
             ),
           ),
-        ],
+          actions: [
+            M3EToolbarWidget(
+              child: _DestinationBar(
+                activeIndex: activeIndex,
+                onDestinationSelected: onDestinationSelected,
+                maxWidth: _rowBudget(context),
+                colorStyle: _toolbarColorStyle,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
+  /// Dock-edge inset from the raw viewPadding, independent of the IME.
+  static double bottomInsetOf(BuildContext context) {
+    MediaQuery.viewPaddingOf(context); // rebuild if the inset changes
+    return MediaQueryData.fromView(View.of(context)).viewPadding.bottom;
+  }
+
+  /// Width of pill + FAB at rest (Discover selected); Search sizes to this.
+  static double groupWidthOf(BuildContext context) {
+    final budget = _rowBudget(context);
+    final maxSelected = math.max(
+      destinationExtent,
+      budget - destinationExtent * (ShellDestination.values.length - 1),
+    );
+    final discover = ShellDestination.discover;
+    final selected =
+        (_labelWidthOf(
+                  context,
+                  discover.label,
+                  Theme.of(context).textTheme.labelLarge,
+                ) +
+                _iconExtent +
+                _labelGap +
+                _pillPadding * 2)
+            .clamp(destinationExtent, maxSelected)
+            .toDouble();
+    final rowWidth =
+        selected + destinationExtent * (ShellDestination.values.length - 1);
+    final fabOverflow = (_filterFabDiameter - M3EToolbarTokens.fabBaseline) / 2;
+    return rowWidth +
+        _pillInnerPadding * 2 +
+        M3EToolbarTokens.toolbarToFabGap +
+        M3EToolbarTokens.fabBaseline +
+        fabOverflow;
+  }
+
   /// Widest the destination row may be without escaping the bar.
-  ///
-  /// M3E lays a floating bar out at its content's natural width, so the row
-  /// has to know its own share: the screen, less the bar's screen offset, less
-  /// the pill's inner padding, less the FAB slot.
-  double _rowBudget(BuildContext context) =>
+  static double _rowBudget(BuildContext context) =>
       MediaQuery.sizeOf(context).width -
       2 * (screenOffset + _pillInnerPadding) -
       fabSlotExtent;
 }
 
-/// Horizontally centers the visible toolbar contents as the FAB fades in/out.
-///
-/// M3E centers the two-piece FAB/pill layout on its combined optical bounds.
-/// This compensates the pill/FAB group's package-derived asymmetric extents:
-/// the pill alone is centered when hidden, and pill plus FAB are centered when
-/// visible. AnimatedSlide keeps the two alignments fluid and reversible.
+/// Centers the visible pill/FAB group as the FAB fades in or out.
 final class _ToolbarHorizontalCentering extends StatelessWidget {
   const _ToolbarHorizontalCentering({
     required this.filterVisible,
@@ -205,16 +204,15 @@ final class _ToolbarHorizontalCentering extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final isRightToLeft = Directionality.of(context) == TextDirection.rtl;
     final reduceMotion = prefersReducedMotion(context);
     final halfSlot = ShellNavigationToolbar.fabSlotExtent / 2;
-    // M3E centers the combined pill/FAB slot. Keep the visible state on that
-    // centerline; only compensate the permanently reserved slot when hidden.
+    // Compensate the reserved slot only while the FAB is hidden.
     final logicalOffset = filterVisible ? 0.0 : halfSlot;
     final width = MediaQuery.sizeOf(context).width;
 
     return AnimatedSlide(
-      offset: Offset((rtl ? -1 : 1) * logicalOffset / width, 0),
+      offset: Offset((isRightToLeft ? -1 : 1) * logicalOffset / width, 0),
       duration: reduceMotion ? Duration.zero : AppMotion.tabSelectionFade,
       curve: AppMotion.tabTransitionCurve,
       child: child,
@@ -222,12 +220,7 @@ final class _ToolbarHorizontalCentering extends StatelessWidget {
   }
 }
 
-/// The Search glyph, worn by the bar's own adjacent FAB.
-///
-/// Split out as a widget so the FAB's icon — the only interactive part of it
-/// that the shell owns — keeps the trigger key journeys tap, and so the glyph
-/// still carries a tooltip and a semantic name. M3E builds the default FAB
-/// from an icon only, so the name has to travel with the icon.
+/// Search glyph for the FAB; carries the tooltip and semantic name.
 final class _SearchFabGlyph extends StatelessWidget {
   const _SearchFabGlyph();
 
@@ -250,12 +243,8 @@ final class _SearchFabGlyph extends StatelessWidget {
   }
 }
 
-/// The bar's FAB slot surface: the sort & filter trigger, or nothing.
-///
-/// The slot is permanent (see [ShellNavigationToolbar.fabSlotExtent]) and only
-/// this surface changes, so the trigger can appear and leave smoothly without
-/// the bar — or the selection pill beside it — shifting. While it is away the
-/// slot is inert: no hit testing, no semantics, nothing painted.
+/// FAB slot surface. Slot is permanent; this fades it in/out.
+/// While hidden it has no hits, semantics, or paint.
 final class _FilterFabSurface extends StatelessWidget {
   const _FilterFabSurface({
     required this.colorStyle,
@@ -307,18 +296,16 @@ final class _FilterFabSurface extends StatelessWidget {
   }
 }
 
-/// The destinations themselves: one shared indicator, one glyph per slot.
-///
-/// Slot widths, the indicator's rectangle and the selected label's fade are
-/// all derived from a single controller, so the indicator can never drift from
-/// the destination it marks mid-flight.
+/// Destinations with one shared indicator, driven by one controller.
 final class _DestinationBar extends StatefulWidget {
   const _DestinationBar({
     required this.activeIndex,
     required this.onDestinationSelected,
     required this.maxWidth,
+    required this.colorStyle,
   });
 
+  final M3EToolbarColorStyle colorStyle;
   final int activeIndex;
   final ValueChanged<int> onDestinationSelected;
 
@@ -364,8 +351,7 @@ final class _DestinationBarState extends State<_DestinationBar>
     }
 
     setState(() {
-      // Retarget mid-flight from whichever destination the bar currently
-      // shows most of, so a rapid second choice never rewinds the indicator.
+      // Retarget from the currently dominant destination; never rewind.
       _fromIndex = _controller.isAnimating && _controller.value < 0.5
           ? _fromIndex
           : _toIndex;
@@ -378,8 +364,7 @@ final class _DestinationBarState extends State<_DestinationBar>
     _controller.forward(from: 0);
   }
 
-  /// How far a destination is towards being the selected one: `1` at rest for
-  /// the active slot, `0` for every inactive slot.
+  /// Selection amount for [index]: 1 when selected, 0 otherwise.
   double _activation(int index, double progress) {
     if (_fromIndex == _toIndex) return index == _toIndex ? 1 : 0;
     if (index == _toIndex) return progress;
@@ -387,17 +372,8 @@ final class _DestinationBarState extends State<_DestinationBar>
     return 0;
   }
 
-  double _labelWidth(BuildContext context, String label, TextStyle? style) {
-    final painter = TextPainter(
-      text: TextSpan(text: label, style: style),
-      maxLines: 1,
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final width = painter.width;
-    painter.dispose();
-    return width;
-  }
+  double _labelWidth(BuildContext context, String label, TextStyle? style) =>
+      _labelWidthOf(context, label, style);
 
   @override
   Widget build(BuildContext context) {
@@ -406,8 +382,18 @@ final class _DestinationBarState extends State<_DestinationBar>
     final reduceMotion = prefersReducedMotion(context);
     const destinations = ShellDestination.values;
 
-    // M3E lays its floating content out at its intrinsic width, so without a
-    // budget the bar would happily grow wider than the screen.
+    // Standard and vibrant toolbars pair selection colors inversely.
+    final vibrant = widget.colorStyle == M3EToolbarColorStyle.vibrant;
+    final pillColor = vibrant
+        ? scheme.surfaceContainer
+        : scheme.secondaryContainer;
+    final idleColor = vibrant
+        ? scheme.onPrimaryContainer
+        : scheme.onSurfaceVariant;
+    final selectedColor = vibrant
+        ? scheme.onSurface
+        : scheme.onSecondaryContainer;
+
     final budget = widget.maxWidth;
 
     return ConstrainedBox(
@@ -429,9 +415,7 @@ final class _DestinationBarState extends State<_DestinationBar>
                       _pillPadding * 2)
                   .clamp(ShellNavigationToolbar.destinationExtent, maxSelected),
           ];
-          // Where even the clamped slot cannot hold the whole label, the slot
-          // stays icon-only with its name in the tooltip and semantics rather
-          // than painting a clipped word.
+          // Icon-only slot (tooltip/semantics name it) if the label cannot fit.
           final labelFits = [
             for (final destination in destinations)
               _labelWidth(context, destination.label, textStyle) +
@@ -466,15 +450,15 @@ final class _DestinationBarState extends State<_DestinationBar>
                 cursor += width;
               }
               final total = cursor;
-              final rtl = Directionality.of(context) == TextDirection.rtl;
+              final isRightToLeft =
+                  Directionality.of(context) == TextDirection.rtl;
 
-              // The indicator is the selected slot's rectangle: same interpolation,
-              // so it is pixel-locked to the slot at rest and in flight.
+              // Pill uses the same interpolation as slots, so it never drifts.
               final pillStart = starts[_toIndex];
               final pillExtent = widths[_toIndex];
 
               double leadingEdge(double start, double width) =>
-                  rtl ? total - (start + width) : start;
+                  isRightToLeft ? total - (start + width) : start;
 
               return SizedBox(
                 key: const ValueKey('shell-navigation-row'),
@@ -491,7 +475,7 @@ final class _DestinationBarState extends State<_DestinationBar>
                       child: DecoratedBox(
                         key: const ValueKey('nav-selection-pill'),
                         decoration: BoxDecoration(
-                          color: scheme.surfaceContainer,
+                          color: pillColor,
                           borderRadius: BorderRadius.circular(
                             ShellNavigationToolbar.contentExtent / 2,
                           ),
@@ -511,8 +495,8 @@ final class _DestinationBarState extends State<_DestinationBar>
                           selected: activations[index] >= 0.5,
                           activation: activations[index],
                           showLabel: labelFits[index],
-                          idleColor: scheme.onSurfaceVariant,
-                          selectedColor: scheme.onSurface,
+                          idleColor: idleColor,
+                          selectedColor: selectedColor,
                           textStyle: textStyle,
                           onTap: () => widget.onDestinationSelected(index),
                         ),
@@ -561,9 +545,7 @@ final class _DestinationSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The label only appears in the last sliver of the indicator's travel —
-    // once its slot is wide enough to hold it in full — so it is never caught
-    // mid-clip, and exactly one label is in the tree at rest.
+    // Label fades in only at the end, when its slot fully fits it.
     final labelOpacity = showLabel
         ? ((activation - 0.9) / 0.1).clamp(0.0, 1.0)
         : 0.0;
@@ -574,11 +556,8 @@ final class _DestinationSlot extends StatelessWidget {
       selected: selected,
       label: destination.label,
       onTap: onTap,
-      // The slot announces its destination once; the glyph and label below are
-      // decoration for a screen reader that already has the name.
+      // Slot announces the name once; children are decoration.
       excludeSemantics: true,
-      // The indicator slides underneath the slot, so the slot's own ink is
-      // only a response to hover and focus — never a second selection state.
       child: Tooltip(
         message: destination.label,
         excludeFromSemantics: true,
@@ -592,7 +571,6 @@ final class _DestinationSlot extends StatelessWidget {
             ),
             child: Row(
               children: [
-                // One glyph per destination, at one fixed leading inset.
                 Icon(
                   selected ? destination.selectedIcon : destination.icon,
                   size: _iconExtent,
@@ -623,17 +601,8 @@ final class _DestinationSlot extends StatelessWidget {
   }
 }
 
-/// Page-view style transition between primary destinations.
-///
-/// The destination being left and the one being entered stay mounted and are
-/// laid out together at full viewport width, so they pan across the screen and
-/// share one edge — a jump such as Discover → Settings never paints
-/// Collections or Favorites in between.
-///
-/// Destinations that are not part of the current movement are kept in the tree
-/// but [Offstage]: their elements (and therefore feeds, filters and scroll
-/// positions) survive, while layout and paint are skipped. A destination is
-/// only built once it is first shown, matching the router's lazy loading.
+/// Page-view pan between destinations. Only the leaving/entering pair moves;
+/// visited destinations stay built (offstage) to keep their state.
 final class ShellTabTransition extends StatefulWidget {
   const ShellTabTransition({
     required this.activeIndex,
@@ -658,24 +627,21 @@ final class _ShellTabTransitionState extends State<ShellTabTransition>
     value: 1,
   );
 
-  late int _from = widget.activeIndex;
-  late int _to = widget.activeIndex;
+  late int _fromIndex = widget.activeIndex;
+  late int _toIndex = widget.activeIndex;
 
-  /// Destinations the user has visited at least once. Each stays built from
-  /// then on so its state outlives its turn on screen.
+  /// Destinations visited at least once; they stay built.
   late final Set<int> _visited = {widget.activeIndex};
 
   @override
   void initState() {
     super.initState();
-    // Once the movement settles the pair collapses back to a single
-    // destination, so the page that was left stops being laid out at all.
-    _controller.addStatusListener(_handleStatus);
+    _controller.addStatusListener(_handleAnimationStatus);
   }
 
-  void _handleStatus(AnimationStatus status) {
-    if (status != AnimationStatus.completed || _from == _to) return;
-    setState(() => _from = _to);
+  void _handleAnimationStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || _fromIndex == _toIndex) return;
+    setState(() => _fromIndex = _toIndex);
   }
 
   @override
@@ -688,30 +654,25 @@ final class _ShellTabTransitionState extends State<ShellTabTransition>
   void didUpdateWidget(ShellTabTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
     final next = widget.activeIndex;
-    if (next == _to) return;
+    if (next == _toIndex) return;
     _visited.add(next);
 
-    // Retargeting mid-flight continues from whichever page already dominates
-    // the viewport, so rapid taps neither replay an older pair nor settle on
-    // a destination the user has moved past.
-    final from = _controller.value < 0.5 ? _from : _to;
+    // Continue from whichever page dominates the viewport.
+    final fromIndex = _controller.value < 0.5 ? _fromIndex : _toIndex;
     final reduceMotion = prefersReducedMotion(context);
 
-    // Nothing to slide between when motion is off, or when the user came back
-    // to the page that already dominates the viewport: settle there instead
-    // of animating a pair that is not actually being crossed.
-    if (reduceMotion || from == next) {
+    if (reduceMotion || fromIndex == next) {
       setState(() {
-        _from = next;
-        _to = next;
+        _fromIndex = next;
+        _toIndex = next;
       });
       _controller.value = 1;
       return;
     }
 
     setState(() {
-      _from = from;
-      _to = next;
+      _fromIndex = fromIndex;
+      _toIndex = next;
     });
     _controller.forward(from: 0);
   }
@@ -727,7 +688,7 @@ final class _ShellTabTransitionState extends State<ShellTabTransition>
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
-        final travelling = !reduceMotion && _from != _to;
+        final travelling = !reduceMotion && _fromIndex != _toIndex;
         final progress = travelling
             ? AppMotion.tabTransitionCurve.transform(_controller.value)
             : 1.0;
@@ -739,8 +700,8 @@ final class _ShellTabTransitionState extends State<ShellTabTransition>
               _destination(
                 index: index,
                 progress: progress,
-                entering: index == _to,
-                leaving: travelling && index == _from,
+                entering: index == _toIndex,
+                leaving: travelling && index == _fromIndex,
                 width: width,
                 direction: direction,
               ),
@@ -758,18 +719,12 @@ final class _ShellTabTransitionState extends State<ShellTabTransition>
     required double width,
     required double direction,
   }) {
-    // A destination is built the first time it is shown, then kept; the
-    // wrapper chain below never changes shape, so starting or ending a
-    // transition only flips flags and can never remount (and thereby reload)
-    // a page that is merely on its way out.
+    // Wrapper shape never changes, so transitions never remount a page.
     final child = _visited.contains(index)
         ? widget.children[index]
         : const SizedBox.shrink();
 
-    // Both pages travel a full viewport width, so they always tile the screen
-    // with a single shared edge and opaque pixels — the way a page view pans,
-    // without ever being draggable.
-    final dx = entering
+    final horizontalOffset = entering
         ? direction * width * (1 - progress)
         : (leaving ? -direction * width * progress : 0.0);
 
@@ -777,15 +732,17 @@ final class _ShellTabTransitionState extends State<ShellTabTransition>
       offstage: !entering && !leaving,
       child: TickerMode(
         enabled: entering || leaving,
-        // The page being left is still visible, but it must not take taps or
-        // screen-reader focus on its way out.
+        // Leaving page stays visible but takes no taps, focus, or semantics.
         child: ExcludeSemantics(
           excluding: !entering,
           child: ExcludeFocus(
             excluding: !entering,
             child: IgnorePointer(
               ignoring: !entering,
-              child: Transform.translate(offset: Offset(dx, 0), child: child),
+              child: Transform.translate(
+                offset: Offset(horizontalOffset, 0),
+                child: child,
+              ),
             ),
           ),
         ),

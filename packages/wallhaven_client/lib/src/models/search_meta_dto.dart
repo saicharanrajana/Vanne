@@ -11,13 +11,11 @@ final class SearchMetaDto {
   /// Absent from some listings (e.g. collection listings).
   final int? total;
 
-  /// Either a query string or, for exact-tag searches, an object shaped
-  /// `{id: <int>, tag: <String>}`. Kept as decoded JSON here; the mapper
-  /// turns it into typed domain values.
+  /// Query string, or `{id, tag}` for exact-tag searches. The mapper
+  /// turns it into typed values.
   final Object? query;
 
-  /// Seed for random sorting. Pass it between page requests so random
-  /// pages do not repeat results.
+  /// Random-sort seed; pass it to the next page request.
   final String? seed;
 
   const SearchMetaDto({

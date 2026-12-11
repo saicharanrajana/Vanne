@@ -1,7 +1,5 @@
-/// A Dart-only client for the Wallhaven API v1.
-///
-/// Exposes the complete public surface of the package. Applications import
-/// only this library — never `src/` internals, never JSON types.
+/// Client for the Wallhaven API v1. Import only this library, never
+/// `src/` internals or JSON types.
 library;
 
 export 'src/auth/api_key_manager.dart';

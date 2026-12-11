@@ -9,19 +9,8 @@ import '../utils/motion_preferences.dart';
 import '../../app/theme/app_spacing.dart';
 import 'pressable_scale.dart';
 
-/// The one control for adding a browsing query to Collections or removing it
-/// again.
-///
-/// Reads as an explicit verb instead of a bookmark glyph: an outlined
-/// `+ Add` becomes a filled `✓ Added`. Tapping `Added` removes that exact
-/// saved collection; the browsing page stays where it is.
-///
-/// Both states occupy the same footprint. The label slot is sized to the
-/// widest of the two strings — measured with the same style and text scaler
-/// the visible label uses — so swapping verbs never nudges neighbouring
-/// content and long translations cannot clip. Curated (permanent)
-/// collections never get this control at all; their screens omit it rather
-/// than showing a disabled button.
+/// Adds a browsing query to Collections, or removes it when already added.
+/// Both states share one footprint, sized to the widest label.
 final class CollectionMembershipButton extends StatefulWidget {
   const CollectionMembershipButton({
     super.key,
@@ -40,9 +29,7 @@ final class CollectionMembershipButton extends StatefulWidget {
   /// is true. `null` disables the control.
   final VoidCallback? onPressed;
 
-  /// A write is in flight. Taps are ignored without changing the layout or
-  /// the colour, so the button cannot flicker into a disabled look while the
-  /// snackbar it is about to show has not arrived yet.
+  /// A write is in flight: taps are ignored, with no layout or color change.
   final bool pending;
 
   /// Name of the query, used only for the spoken label
@@ -216,13 +203,8 @@ const double _kTouchTarget = 48;
 /// Glyph size inside the pill; pairs with `labelLarge` at 40 dp.
 const double _kIconSize = 18;
 
-/// A label that cross-fades while its slot stays the width of the widest
-/// state.
-///
-/// Hidden copies of every state are laid out (opacity 0, semantics excluded)
-/// so the [Stack] resolves to the widest measurement. That is what keeps the
-/// pill's outer size identical between `Add` and `Added`, including at large
-/// text scales and in longer translations, without hard-coding a width.
+/// Cross-fading label whose slot stays as wide as the widest state, so
+/// the pill size does not change between states. Hidden copies size it.
 final class _StableLabel extends StatelessWidget {
   const _StableLabel({
     required this.labels,
@@ -270,9 +252,7 @@ final class _StableLabel extends StatelessWidget {
           },
           child: Text(
             visible,
-            // Only the visible label carries a state key; the sizing ghosts
-            // above stay anonymous so `Added` never appears twice in the tree
-            // for a finder.
+            // Only the visible label gets a key, so finders see one copy.
             key: ValueKey<String>('collection-membership-label-$visible'),
             maxLines: 1,
             softWrap: false,

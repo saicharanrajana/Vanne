@@ -2,28 +2,29 @@
 /// and fake platform boundaries.
 ///
 /// Why this shape:
-/// * Real Hive boxes in a temp directory — persistence bugs (bad rollback,
-///   missing restore, seed-on-empty) are observable instead of mocked away.
+/// * Real storage — a Drift database file in a temp directory plus a
+///   fake-platform backing map for settings — so persistence bugs (bad
+///   rollback, missing restore, seed-on-empty) are observable instead of
+///   mocked away.
 /// * Real controllers/repositories/screens — taps go through the same code
 ///   the user runs.
 /// * Fake HTTP + platform channels — tests never touch the network, the OS
 ///   picker, or the wallpaper manager, so they are fast and repeatable.
 ///
-/// The one wrinkle: Hive and `compute()` do real I/O, which the fake-async
+/// The one wrinkle: database writes do real I/O, which the fake-async
 /// zone cannot complete. Any action that may persist therefore runs through
 /// [TestApp.tap] / [TestApp.act], which dispatch inside `tester.runAsync`.
 /// Setup and teardown likewise run inside `runAsync`.
 library;
 
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
-import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:material_ui/material_ui.dart' hide SearchController;
 import 'package:network_image_mock/network_image_mock.dart';
 import 'package:vanne/app/app.dart';
@@ -36,6 +37,7 @@ import 'package:vanne/core/downloads/download_destination_controller.dart';
 import 'package:vanne/core/downloads/download_service.dart';
 import 'package:vanne/core/favorites/favorites_repository.dart';
 import 'package:vanne/core/security/api_key_store.dart';
+import 'package:vanne/core/storage/app_database.dart';
 import 'package:vanne/core/services/url_launcher_service.dart';
 import 'package:vanne/core/services/wallpaper_applier.dart';
 import 'package:vanne/core/storage/settings_store.dart';
@@ -52,14 +54,15 @@ import 'package:vanne/shared/widgets/smart_network_image.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
 
 import 'fake_cache_manager.dart';
+import 'fake_shared_preferences.dart';
 import 'fake_platform.dart';
 import 'fake_wallhaven.dart';
 
 /// One app instance: real services, temporary persisted state, fake
 /// external boundaries.
 ///
-/// Why actions run through `tester.runAsync`: Hive and `compute()` do real
-/// I/O, which the fake-async zone cannot complete. An action performed inside
+/// Why actions run through `tester.runAsync`: database writes do real I/O,
+/// which the fake-async zone cannot complete. An action performed inside
 /// `runAsync` starts its storage work in the real zone, so it finishes before
 /// the next pump — no timeouts, no leaked write locks.
 final class TestApp {
@@ -90,6 +93,13 @@ final class TestApp {
 
   Directory? _dataDir;
 
+  /// Backing map for the fake shared-preferences platform. Survives
+  /// [restart], like the device keystore would, so settings proven to
+  /// persist across a relaunch.
+  final Map<String, Object> _prefsStore = {};
+
+  FakeSharedPreferencesPlatform? _prefsFake;
+
   late SettingsStore settingsStore;
   late FavoritesRepository favoritesRepository;
   late CollectionsRepository collectionsRepository;
@@ -112,13 +122,12 @@ final class TestApp {
     _installToastChannel(toasts);
     AppToast.debugReset();
 
-    Hive.init(dir.path);
+    _prefsFake = installFakeSharedPreferences(_prefsStore);
+    final db = AppDatabase(NativeDatabase(File('${dir.path}/vanne.sqlite')));
     settingsStore = SettingsStore();
     await settingsStore.open();
-    favoritesRepository = FavoritesRepository();
-    await favoritesRepository.open();
-    collectionsRepository = CollectionsRepository();
-    await collectionsRepository.open();
+    favoritesRepository = FavoritesRepository(db);
+    collectionsRepository = CollectionsRepository(db);
     // Startup repairs curated collections and their order before any screen
     // reads them, exactly like `bootstrap()`.
     await reconcileCollections(collectionsRepository);
@@ -154,6 +163,10 @@ final class TestApp {
 
     // Mirrors `bootstrap()` minus the OS/network-heavy pieces.
     locator
+      ..registerSingleton<AppDatabase>(
+        db,
+        dispose: (database) => database.close(),
+      )
       ..registerSingleton<SettingsStore>(settingsStore)
       ..registerSingleton<DownloadDestinationController>(
         destination,
@@ -215,7 +228,8 @@ final class TestApp {
   }
 
   /// Simulates an app relaunch: unmount, drop services, reopen the SAME
-  /// Hive directory, remount. Proves data survives a restart.
+  /// database file (and settings backing map), remount. Proves data survives
+  /// a restart.
   Future<void> restart(WidgetTester tester) async {
     await _stop(tester);
     await tester.runAsync(start);
@@ -246,12 +260,12 @@ final class TestApp {
     await tester.pump(const Duration(milliseconds: 350));
   }
 
-  /// A tap that persists through Hive (favorite, settings, collection, API
-  /// key, download destination).
+  /// A tap that persists (favorite, settings, collection, API key, download
+  /// destination).
   ///
   /// Dispatched inside `runAsync` so the write starts on the real event loop;
-  /// Hive writes started in the fake zone leave their lock pending and hang
-  /// later storage work.
+  /// storage writes started in the fake zone never complete and hang later
+  /// storage work.
   Future<void> persistTap(WidgetTester tester, Finder finder) async {
     await tester.runAsync(() async {
       await tester.tap(finder);
@@ -284,6 +298,12 @@ final class TestApp {
 
   Future<void> _drain() =>
       Future<void>.delayed(const Duration(milliseconds: 20));
+
+  /// Makes subsequent settings writes fail at the platform store, simulating
+  /// storage becoming unavailable while the app is live.
+  void failSettingsWrites() {
+    _prefsFake?.failWrites = true;
+  }
 
   /// Lets any remaining real async work finish, then pumps.
   Future<void> settle(WidgetTester tester, {int rounds = 6}) async {
@@ -319,6 +339,7 @@ final class TestApp {
 
   /// Deletes the temp directory; called by [appTest] after [shutdown].
   void deleteData() {
+    _prefsStore.clear();
     _clearPathProvider();
     _clearToastChannel();
     try {
@@ -343,26 +364,8 @@ final class TestApp {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+    // Disposes every registered service, including closing the database.
     await tester.runAsync(locator.reset);
-
-    // Close Hive while alternating real waits and pumps. Hive's lock may be
-    // waiting on a microtask that only a pump can drain, so closing inside a
-    // single runAsync would deadlock.
-    var closed = false;
-    var closeStarted = false;
-    for (var i = 0; i < 40 && !closed; i++) {
-      await tester.runAsync(() async {
-        if (!closeStarted) {
-          closeStarted = true;
-          unawaited(Hive.close().then((_) => closed = true));
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 5));
-      });
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    if (!closed) {
-      throw StateError('Hive did not close; storage state would leak');
-    }
   }
 }
 

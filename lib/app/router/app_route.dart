@@ -30,11 +30,8 @@ import 'tab_scroll_coordinator.dart';
 
 part 'app_route.gr.dart';
 
-/// The single application router.
-///
-/// Full-screen destinations and application-owned overlays are all entries in
-/// this root stack. The tab router is nested under [MainShellPage] only to
-/// preserve each destination's widget and scroll state.
+/// The single application router. Tabs nest under [MainShellPage] to keep
+/// each tab's widget and scroll state.
 @AutoRouterConfig(replaceInRouteName: 'Page|Screen,Route')
 final class AppRouter extends RootStackRouter {
   @override
@@ -54,8 +51,7 @@ final class AppRouter extends RootStackRouter {
         AutoRoute(page: SettingsTabRoute.page, path: 'settings'),
       ],
     ),
-    // The search bar is a shared Hero with Discover, so use the same
-    // non-predictive transition as wallpaper detail for reverse edge pops.
+    // Shared Hero with Discover: use the non-predictive transition.
     CustomRoute(
       page: SearchRoute.page,
       path: '/search',
@@ -65,9 +61,7 @@ final class AppRouter extends RootStackRouter {
       page: CollectionExploreRoute.page,
       path: '/collections/:collectionId',
     ),
-    // Flutter's predictive-back page transition does not participate in the
-    // Hero flight. Use the normal Material transition here so both the
-    // toolbar button and an edge-back commit share the reverse Hero animation.
+    // Normal transition only, so Hero participates in edge-back too.
     CustomRoute(
       page: WallpaperDetailRoute.page,
       path: '/wallpaper/:wallpaperId',
@@ -118,14 +112,13 @@ Widget heroCompatibleTransitionBuilder(
   );
 }
 
-/// Modal routes carry live widget state and must never be restored from an
-/// external URI without their typed runtime arguments.
+/// Modal routes need typed runtime arguments, so never restore them from a URI.
 Future<Uri> appDeepLinkTransformer(Uri uri) async {
   if (uri.pathSegments.firstOrNull == '_modal') return Uri(path: '/');
   return uri;
 }
 
-/// Builds M3E dialogs as page-backed routes on the root navigator.
+/// Builds M3E dialogs as routes on the root navigator.
 Route<T> m3eDialogRouteBuilder<T>(
   BuildContext context,
   Widget child,
@@ -149,7 +142,7 @@ Route<T> m3eDialogRouteBuilder<T>(
   );
 }
 
-/// Builds the app's spring sheet as a page-backed root route.
+/// Builds the spring sheet as a root route.
 Route<T> springSheetRouteBuilder<T>(
   BuildContext context,
   Widget child,
@@ -162,8 +155,6 @@ Route<T> springSheetRouteBuilder<T>(
   );
 }
 
-/// Destinations in [MainShellPage]'s tab router. The shell's back policy and
-/// the route list must agree on these positions.
 const _discoverTabIndex = 0;
 
 @RoutePage()
@@ -175,12 +166,7 @@ final class MainShellPage extends StatefulWidget {
 }
 
 final class _MainShellPageState extends State<MainShellPage> {
-  /// The active page's "open filters" action.
-  ///
-  /// Discover owns its feed controller, and the toolbar that hosts the action
-  /// is its ancestor, so the page publishes the callback here for as long as
-  /// it is mounted. Other destinations never publish one, so the action is
-  /// absent there instead of being disabled.
+  // Published by the active page while mounted; null elsewhere.
   final ValueNotifier<VoidCallback?> _filterAction = ValueNotifier(null);
 
   @override
@@ -191,15 +177,9 @@ final class _MainShellPageState extends State<MainShellPage> {
 
   @override
   Widget build(BuildContext context) {
-    // `AutoTabsRouter.builder` hands over every destination's navigator, which
-    // is what the shared-axis transition needs: only the pair the user moved
-    // between is laid out and animated, and every other destination keeps its
-    // widgets (feeds, filters, scroll offsets) alive but offstage.
+    // Builder gives every destination's navigator to the tab transition.
     return AutoTabsRouter.builder(
-      // No `homeIndex`: a tab router that owns a home index consumes system
-      // back itself (`TabsRouter.maybePop` jumps straight to its home tab)
-      // before the shell's PopScope can see it. Leaving back to bubble keeps
-      // the whole policy — switch to Discover — in this one place.
+      // No homeIndex: it would consume system back before PopScope can.
       routes: const [
         DiscoverTabRoute(),
         CollectionsTabRoute(),
@@ -208,8 +188,7 @@ final class _MainShellPageState extends State<MainShellPage> {
       ],
       builder: (context, children, tabsRouter) {
         return PopScope<void>(
-          // The shell is the root page, so the nested tabs router must consume
-          // back before the system is allowed to leave the app.
+          // Root page: consume back unless already on Discover.
           canPop: tabsRouter.activeIndex == _discoverTabIndex,
           onPopInvokedWithResult: (didPop, _) {
             if (didPop || tabsRouter.activeIndex == _discoverTabIndex) {
@@ -222,9 +201,7 @@ final class _MainShellPageState extends State<MainShellPage> {
             child: BottomPaddingScope(
               bottomInset: ShellNavigationToolbar.scrollClearance,
               child: Scaffold(
-                // The body runs under the floating bar; the transparent bottom
-                // sheet only tells the Scaffold where the bar is, so a floating
-                // snackbar is placed above it instead of covering it.
+                // Transparent bottom bar only reserves space above the floating bar.
                 extendBody: true,
                 bottomNavigationBar: const SizedBox(
                   height: ShellNavigationToolbar.scrollClearance,
@@ -276,8 +253,7 @@ final class DiscoverTabPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The M3E search bar can report a tap twice (upstream double onTap), so
-    // guard against stacking duplicate search pages.
+    // Guard against the double-tap stacking duplicate search pages.
     void openSearch() {
       if (context.router.root.stack.any(
         (route) => route.name == SearchRoute.name,
@@ -409,7 +385,7 @@ final class WallpaperDetailPage extends StatefulWidget {
 
 final class _WallpaperDetailPageState extends State<WallpaperDetailPage> {
   late final WallpaperDetailController _controller;
-  bool _returnRequested = false;
+  bool _popRequested = false;
   bool _canPopAfterPreparation = false;
 
   @override
@@ -431,8 +407,8 @@ final class _WallpaperDetailPageState extends State<WallpaperDetailPage> {
   String get _heroTag => 'wallpaper-${widget.heroScope}${widget.wallpaperId}';
 
   Future<void> _requestPop() async {
-    if (_returnRequested) return;
-    _returnRequested = true;
+    if (_popRequested) return;
+    _popRequested = true;
     await WallpaperHeroReturn.prepare(_heroTag);
     if (!mounted) return;
     setState(() => _canPopAfterPreparation = true);
@@ -452,10 +428,10 @@ final class _WallpaperDetailPageState extends State<WallpaperDetailPage> {
         controller: _controller,
         onBack: () => unawaited(_requestPop()),
         heroScope: widget.heroScope,
-        onColorTap: (hex) {
-          final normalized = hex.startsWith('#')
-              ? hex.toUpperCase()
-              : '#${hex.toUpperCase()}';
+        onColorTap: (colorHex) {
+          final normalized = colorHex.startsWith('#')
+              ? colorHex.toUpperCase()
+              : '#${colorHex.toUpperCase()}';
           context.router.root.push(
             FilteredWallpapersRoute(title: normalized, colors: normalized),
           );

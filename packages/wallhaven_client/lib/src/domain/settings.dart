@@ -1,8 +1,6 @@
 import 'purity.dart';
 
-/// Authenticated user settings from `/settings`.
-///
-/// The application must work fully without ever calling this endpoint.
+/// User settings from `/settings`. The app must work without calling this.
 final class UserSettings {
   final String? thumbSize;
   final int? perPage;

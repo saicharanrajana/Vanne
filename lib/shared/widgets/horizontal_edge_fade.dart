@@ -1,9 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Fades the leading/trailing edges of a horizontal scrollable only when
-/// there is more content in that direction, hinting that the list scrolls.
-///
-/// Alpha-only mask, so it reads identically in light and dark themes.
+/// Fades a horizontal scrollable's edges only when more content lies
+/// that way. Alpha-only, so it looks the same in both themes.
 final class HorizontalEdgeFade extends StatefulWidget {
   final Widget child;
 

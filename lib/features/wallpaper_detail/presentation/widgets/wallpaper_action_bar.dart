@@ -1,5 +1,4 @@
-// Prefer material_ui over package:flutter widgets/material imports: the app
-// runs on the material_ui widget tree.
+// Use material_ui, not package:flutter/material.
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,11 +16,8 @@ const double _actionSpacing = 8;
 const double _minimumActionHeight = 56;
 const double _regularActionHeight = 64;
 
-/// The detail sheet's action dock: rounded-square secondary actions flank the
-/// independent filled "Set wallpaper" action.
-///
-/// "Set" now follows: tap → wavy indicator while tmp file resolves →
-/// then 4-option sheet (Home/Lock/Both/Crop and set via ATTACH_DATA).
+/// Action dock: download and source flank the filled Set button.
+/// Set resolves the file, then opens the 4-option sheet.
 final class WallpaperActionBar extends StatelessWidget {
   final WallpaperDetailController controller;
   final Future<void> Function()? onBeforeSetPopup;
@@ -44,7 +40,7 @@ final class WallpaperActionBar extends StatelessWidget {
             ? rawDownloadProgress.clamp(0.0, 1.0).toDouble()
             : null;
         final isBusy = controller.download.value.isBusy;
-        // Watch prepare so the primary button shows resolving state.
+        // Prepare state drives the Set button.
         final isPreparing = controller.prepare.value.isResolving;
 
         final theme = Theme.of(context);
@@ -123,8 +119,7 @@ final class WallpaperActionBar extends StatelessWidget {
                         padding: EdgeInsets.symmetric(
                           horizontal: narrow ? 8 : 16,
                         ),
-                        // Keep the resting pill radius through the pressed
-                        // state and into preparation's disabled state.
+                        // Keep pill radius when pressed or preparing.
                         pressedRadius: height / 2,
                       ),
                       child: isPreparing
@@ -179,9 +174,9 @@ final class WallpaperActionBar extends StatelessWidget {
   }) async {
     try {
       await controller.prepareForSet();
-    } on DownloadException catch (e) {
+    } on DownloadException catch (error) {
       if (!context.mounted) return;
-      AppSnack.show(context, e.message, type: AppSnackType.error);
+      AppSnack.show(context, error.message, type: AppSnackType.error);
       return;
     } catch (_) {
       if (!context.mounted) return;
@@ -213,9 +208,7 @@ final class WallpaperActionBar extends StatelessWidget {
     }
   }
 
-  /// Runs the download and reports the terminal outcome. All
-  /// failures are caught: anything escaping here would surface as an
-  /// unhandled zone error instead of user feedback.
+  /// Runs the download; catches all failures (else unhandled zone errors).
   static Future<void> _download(
     BuildContext context,
     WallpaperDetailController controller,
@@ -223,8 +216,7 @@ final class WallpaperActionBar extends StatelessWidget {
     try {
       await controller.saveDownload();
     } catch (_) {
-      // saveDownload already maps known failures; this guards against
-      // unexpected errors becoming unhandled zone exceptions.
+      // Guard unexpected errors becoming unhandled zone exceptions.
       if (!context.mounted) return;
       AppSnack.show(
         context,
@@ -233,14 +225,11 @@ final class WallpaperActionBar extends StatelessWidget {
       );
       return;
     }
-    // The route may have been popped while the transfer was finishing; the
-    // controller's signals are disposed with it, so read them only while the
-    // screen is still mounted.
+    // Route may be popped: signals are disposed, so check mounted first.
     if (!context.mounted) return;
     final state = controller.download.peek();
     if (state.done) {
-      // Report the folder that actually received the file, not whatever is
-      // selected now (the user may have changed it mid-transfer).
+      // Folder actually written to, not the current selection.
       AppToast.show(
         'Saved to ${state.folderPath ?? controller.downloadFolderPath}',
       );
@@ -254,8 +243,8 @@ final class WallpaperActionBar extends StatelessWidget {
     WallpaperDetailController controller,
   ) async {
     final url = Uri.parse(controller.wallpaper.peek().url);
-    final ok = await locator<UrlLauncherService>().openInApp(url);
-    if (!ok && context.mounted) {
+    final opened = await locator<UrlLauncherService>().openInApp(url);
+    if (!opened && context.mounted) {
       AppSnack.show(context, 'No browser available.', type: AppSnackType.error);
     }
   }

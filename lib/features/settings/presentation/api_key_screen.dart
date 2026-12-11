@@ -13,11 +13,8 @@ import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/bottom_padding.dart';
 import '../application/settings_controller.dart';
 
-/// Dedicated Wallhaven API key screen.
-///
-/// Explains why the key is optional and what it enables; stores it only in
-/// platform secure storage. After saving, the full key is never displayed
-/// again — only its presence.
+/// Wallhaven API key screen. Key goes to secure storage only and is
+/// never shown again after saving, only its presence.
 final class ApiKeyScreen extends StatefulWidget {
   final VoidCallback onBack;
 
@@ -29,14 +26,14 @@ final class ApiKeyScreen extends StatefulWidget {
 
 final class _ApiKeyScreenState extends State<ApiKeyScreen> {
   late final SettingsController settings = locator<SettingsController>();
-  final _keyField = TextEditingController();
-  final _keyFocus = FocusNode();
-  bool _obscured = true;
+  final _keyController = TextEditingController();
+  final _keyFocusNode = FocusNode();
+  bool _keyObscured = true;
   bool _saving = false;
   bool _removing = false;
 
-  /// True while the user is entering a replacement for an existing key.
-  bool _replacing = false;
+  /// True while entering a replacement key.
+  bool _enteringReplacementKey = false;
 
   bool get _busy => _saving || _removing;
 
@@ -44,28 +41,28 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !settings.hasApiKey.value) _keyFocus.requestFocus();
+      if (mounted && !settings.hasApiKey.value) _keyFocusNode.requestFocus();
     });
   }
 
   @override
   void dispose() {
-    // Drop the plaintext from memory as soon as the screen leaves.
-    _keyField.dispose();
-    _keyFocus.dispose();
+    // Drop plaintext key on leaving.
+    _keyController.dispose();
+    _keyFocusNode.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     if (_busy) return;
-    final key = _keyField.text.trim();
+    final key = _keyController.text.trim();
     if (key.isEmpty) return;
     setState(() => _saving = true);
     try {
       await settings.saveApiKey(key);
       if (!mounted) return;
-      _keyField.clear();
-      _replacing = false;
+      _keyController.clear();
+      _enteringReplacementKey = false;
       FocusManager.instance.primaryFocus?.unfocus();
       AppToast.show('API key saved securely.');
     } catch (_) {
@@ -90,11 +87,10 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
     setState(() => _removing = true);
     try {
       await settings.removeApiKey();
-      // Signal-driven rebuild may have replaced this screen's subtree by the
-      // time the future resolves — never touch `context` past this point.
+      // Rebuild may have replaced this subtree; do not touch context now.
       AppToast.show('API key removed.');
-      _keyField.clear();
-      _replacing = false;
+      _keyController.clear();
+      _enteringReplacementKey = false;
     } catch (_) {
       AppSnack.showRoot(
         'Couldn’t remove the API key.',
@@ -106,9 +102,9 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
   }
 
   void _replace() {
-    setState(() => _replacing = true);
+    setState(() => _enteringReplacementKey = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _keyFocus.requestFocus();
+      if (mounted) _keyFocusNode.requestFocus();
     });
   }
 
@@ -162,7 +158,7 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (hasKey && !_replacing)
+                          if (hasKey && !_enteringReplacementKey)
                             const M3EListItem(
                               headline: 'A key is saved on this device.',
                               variant: M3ECardVariant.filled,
@@ -170,17 +166,20 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
                             )
                           else
                             TextField(
-                              controller: _keyField,
-                              focusNode: _keyFocus,
+                              controller: _keyController,
+                              focusNode: _keyFocusNode,
                               decoration: InputDecoration(
                                 hintText: 'Paste your API key',
                                 prefixIcon: const Icon(PhosphorIconsFill.key),
                                 suffixIcon: IconButton(
-                                  tooltip: _obscured ? 'Show key' : 'Hide key',
-                                  onPressed: () =>
-                                      setState(() => _obscured = !_obscured),
+                                  tooltip: _keyObscured
+                                      ? 'Show key'
+                                      : 'Hide key',
+                                  onPressed: () => setState(
+                                    () => _keyObscured = !_keyObscured,
+                                  ),
                                   icon: Icon(
-                                    _obscured
+                                    _keyObscured
                                         ? PhosphorIconsFill.eye
                                         : PhosphorIconsFill.eyeSlash,
                                   ),
@@ -211,10 +210,10 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
                                   ),
                                 ),
                               ),
-                              obscureText: _obscured,
+                              obscureText: _keyObscured,
                               textInputAction: TextInputAction.done,
                               onSubmitted: (_) {
-                                if (_keyField.text.trim().isNotEmpty &&
+                                if (_keyController.text.trim().isNotEmpty &&
                                     !_busy) {
                                   _save();
                                 }
@@ -222,7 +221,7 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
                               onChanged: (_) => setState(() {}),
                             ),
                           const SizedBox(height: 16),
-                          if (hasKey && !_replacing) ...[
+                          if (hasKey && !_enteringReplacementKey) ...[
                             M3EButton.tonal(
                               size: M3EButtonSize.md,
                               onPressed: _busy ? null : _replace,
@@ -252,7 +251,8 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
                             M3EButton.icon(
                               style: M3EButtonStyle.filled,
                               size: M3EButtonSize.md,
-                              onPressed: _keyField.text.trim().isEmpty || _busy
+                              onPressed:
+                                  _keyController.text.trim().isEmpty || _busy
                                   ? null
                                   : _save,
                               icon: _saving
@@ -270,7 +270,7 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
                               label: Text(
                                 _saving
                                     ? 'Saving…'
-                                    : _replacing && hasKey
+                                    : _enteringReplacementKey && hasKey
                                     ? 'Save new key'
                                     : 'Save key',
                               ),

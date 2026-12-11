@@ -9,106 +9,74 @@ import 'app_identity.dart';
 import 'download_destination.dart';
 import 'download_destination_controller.dart';
 
-/// Downloads wallpapers at full resolution.
-///
-/// Two destinations:
-/// - [downloadToFile] — cache file, used before applying a wallpaper.
-/// - [saveDownload] — the user's download folder. By default that is
-///   `Pictures/<AppIdentity.storageFolderName>` through MediaStore (gallery
-///   indexed, no storage permission); when the user picked a parent folder in
-///   Settings it is `<parent>/<AppIdentity.storageFolderName>` inside the
-///   persisted tree grant. The cache copy is deleted afterwards; the platform
-///   owns the saved result.
+/// Full-resolution downloads to a cache file ([downloadToFile]) or the
+/// user's download folder ([saveDownload]).
 final class DownloadService {
-  final Dio _dio;
-  final DownloadDestinationController? _destination;
-  final DownloadStoragePlatform _platform;
+  final Dio _httpClient;
+  final DownloadDestinationController? _downloadDestinationController;
+  final DownloadStoragePlatform _storagePlatform;
 
   DownloadService({
     Dio? dio,
     DownloadDestinationController? destinationController,
     DownloadStoragePlatform? platform,
-  }) : _dio = dio ?? _defaultDio(),
-       _destination = destinationController,
-       _platform = platform ?? const DownloadStoragePlatform();
+  }) : _httpClient = dio ?? _createHttpClient(),
+       _downloadDestinationController = destinationController,
+       _storagePlatform = platform ?? const DownloadStoragePlatform();
 
-  /// Transport for full-resolution images.
-  ///
-  /// Timeouts are mandatory here: without them a host that accepts the
-  /// connection but stops sending leaves "Set" and Save spinning forever with
-  /// no way out but leaving the screen. [receiveTimeout] is an inactivity
-  /// window between chunks, not a cap on the whole transfer, so a large
-  /// wallpaper on a slow link still completes.
-  static Dio _defaultDio() => Dio(
+  // Timeouts are mandatory; receiveTimeout is per-chunk, not a total cap.
+  static Dio _createHttpClient() => Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 30),
     ),
   );
 
-  /// Deterministic filename for [wallpaper]: `wallhaven_<id>.<ext>`.
   static String fileNameFor(Wallpaper wallpaper) {
-    final mime = wallpaper.fileType.toLowerCase();
-    final ext = switch (mime) {
+    final mimeType = wallpaper.fileType.toLowerCase();
+    final extension = switch (mimeType) {
       'image/png' => 'png',
       'image/webp' => 'webp',
       _ => 'jpg',
     };
-    return 'wallhaven_${wallpaper.id}.$ext';
+    return 'wallhaven_${wallpaper.id}.$extension';
   }
 
-  /// Folder that receives downloads, phrased for display.
-  ///
-  /// `Pictures/VanneWallpapers` when the user never picked a parent folder, else
-  /// `<picked parent>/VanneWallpapers`.
   String get destinationFolderPath =>
-      _destination?.destination.peek().folderPath ??
+      _downloadDestinationController?.destination.peek().folderPath ??
       const DefaultDownloadDestination().folderPath;
 
-  /// Downloads [wallpaper]'s full image into [destination] (a cache path).
-  ///
-  /// The destination only appears once the transfer is whole: bytes are written
-  /// to a unique scratch file and renamed into place afterwards. Callers rely
-  /// on that — "Set" treats an existing cache file as a complete wallpaper —
-  /// so a killed process, a dropped connection, or a cancellation must leave
-  /// the destination absent rather than half-written.
-  ///
-  /// Throws [DownloadException] with a user-facing message on failure.
-  /// Progress is reported through [onProgress] as 0.0–1.0. Pass a
-  /// [cancelToken] to abort the transfer (e.g. when leaving the screen);
-  /// cancellation surfaces as [DownloadException] with a neutral message.
+  /// Downloads into [destination] via a scratch file, renamed into place,
+  /// so [destination] never appears half-written. Throws [DownloadException].
   Future<void> downloadToFile(
     Wallpaper wallpaper,
     File destination, {
     void Function(double progress)? onProgress,
     CancelToken? cancelToken,
   }) async {
-    final url = wallpaper.path;
-    if (url.isEmpty) {
+    final imageUrl = wallpaper.path;
+    if (imageUrl.isEmpty) {
       throw const DownloadException(
         'No downloadable file is available for this wallpaper.',
       );
     }
-    // Unique per transfer: two downloads of one wallpaper (two detail routes,
-    // or a retry) must never write into the same scratch file.
-    final scratch = File(
+    // Unique per transfer, so concurrent downloads never share a scratch file.
+    final scratchFile = File(
       '${destination.path}.'
-      '${DateTime.now().microsecondsSinceEpoch}_${_scratchSequence++}.part',
+      '${DateTime.now().microsecondsSinceEpoch}_${_scratchCounter++}.part',
     );
     try {
-      await _dio.download(
-        url,
-        scratch.path,
+      await _httpClient.download(
+        imageUrl,
+        scratchFile.path,
         onReceiveProgress: (received, total) =>
             total > 0 ? onProgress?.call(received / total) : null,
         cancelToken: cancelToken,
       );
-      // A 200 with no body is not a wallpaper; publishing it would make every
-      // later attempt reuse an empty file.
-      if (await scratch.length() == 0) {
+      if (await scratchFile.length() == 0) {
         throw const DownloadException('Download failed. Please try again.');
       }
-      await scratch.rename(destination.path);
+      await scratchFile.rename(destination.path);
     } on DioException catch (error) {
       if (error.type == DioExceptionType.cancel) {
         throw const DownloadException('Download cancelled.');
@@ -122,61 +90,47 @@ final class DownloadService {
         _ => 'Download failed. Please try again.',
       });
     } on FileSystemException {
-      // Local cache publication (length check or atomic rename) can fail after
-      // the network transfer succeeds. Keep callers on the same retryable,
-      // user-facing error contract as transport failures.
       throw const DownloadException('Download failed. Please try again.');
     } finally {
-      // The rename consumed the scratch file on success; every other exit path
-      // leaves only garbage behind, which the cache must not accumulate.
       try {
-        if (await scratch.exists()) await scratch.delete();
+        if (await scratchFile.exists()) await scratchFile.delete();
       } on FileSystemException {
-        // Non-fatal: the OS clears cache storage eventually.
+        // Non-fatal.
       }
     }
   }
 
-  /// Downloads [wallpaper]'s full image and saves it to the download folder.
-  ///
-  /// Resolves the destination once, up front, and passes it to the platform:
-  /// a revoked chosen folder fails with an actionable error and is never
-  /// silently replaced by the default folder.
-  ///
-  /// Returns the display folder the file was written to. The value is
-  /// snapshotted when the write starts, so success feedback names the folder
-  /// that actually received the file even if the user picks another one while
-  /// the transfer is still running.
+  /// Saves to the download folder, resolved once up front (never silently
+  /// falls back). Returns the folder written to.
   Future<String> saveDownload(
     Wallpaper wallpaper, {
     void Function(double progress)? onProgress,
     CancelToken? cancelToken,
   }) async {
     final destination =
-        _destination?.destination.peek() ?? const DefaultDownloadDestination();
-    Directory? scratch;
-    _destination?.beginSave();
+        _downloadDestinationController?.destination.peek() ??
+        const DefaultDownloadDestination();
+    Directory? scratchDirectory;
+    _downloadDestinationController?.beginSave();
     try {
-      // One scratch directory per save: two concurrent saves of the same
-      // wallpaper must never overwrite — or clean up — each other's file.
+      // One scratch directory per save, so concurrent saves cannot clash.
       try {
-        scratch = await _createScratchDirectory();
+        scratchDirectory = await _createScratchDirectory();
       } on FileSystemException {
-        // Cache-root lookup succeeded, but creating the per-save directory
-        // failed. Keep setup failures on the same retryable UI contract as
-        // failures while publishing the downloaded file.
         throw const DownloadException('Download failed. Please try again.');
       }
-      final tempFile = File('${scratch.path}/${fileNameFor(wallpaper)}');
+      final scratchFile = File(
+        '${scratchDirectory.path}/${fileNameFor(wallpaper)}',
+      );
       await downloadToFile(
         wallpaper,
-        tempFile,
+        scratchFile,
         onProgress: onProgress,
         cancelToken: cancelToken,
       );
 
-      final result = await _platform.saveDownload(
-        sourcePath: tempFile.path,
+      final result = await _storagePlatform.saveDownload(
+        sourcePath: scratchFile.path,
         folderName: AppIdentity.storageFolderName,
         mimeType: _mimeTypeFor(wallpaper),
         treeUri: destination.treeUri,
@@ -188,7 +142,7 @@ final class DownloadService {
         case DownloadSaveFailure(:final code, :final message):
           if (code == DownloadSaveErrorCode.noPermission ||
               code == DownloadSaveErrorCode.destinationUnavailable) {
-            _destination?.markAccessLost(destination.treeUri);
+            _downloadDestinationController?.markAccessLost(destination.treeUri);
             throw DownloadException(
               'That download folder is no longer available. '
               'Choose it again in Settings, or use the default folder.',
@@ -197,35 +151,32 @@ final class DownloadService {
           throw DownloadException(_messageFor(code, message));
       }
     } finally {
-      // The platform copy owns the file; the cache copy is garbage. Whole
-      // directory, so a failed transfer and its partial file both go.
       try {
-        if (scratch != null && await scratch.exists()) {
-          await scratch.delete(recursive: true);
+        if (scratchDirectory != null && await scratchDirectory.exists()) {
+          await scratchDirectory.delete(recursive: true);
         }
       } on FileSystemException {
-        // Non-fatal: the OS clears cache storage eventually.
+        // Non-fatal.
       }
-      _destination?.endSave();
+      _downloadDestinationController?.endSave();
     }
   }
 
-  /// Monotonic counter that keeps every scratch path unique in this process.
-  static int _scratchSequence = 0;
+  static int _scratchCounter = 0;
 
   static Future<Directory> _createScratchDirectory() async {
     final cacheRoot = await getTemporaryDirectory();
-    final dir = Directory(
+    final directory = Directory(
       '${cacheRoot.path}/vanne_download_'
-      '${DateTime.now().microsecondsSinceEpoch}_${_scratchSequence++}',
+      '${DateTime.now().microsecondsSinceEpoch}_${_scratchCounter++}',
     );
-    await dir.create(recursive: true);
-    return dir;
+    await directory.create(recursive: true);
+    return directory;
   }
 
   static String _mimeTypeFor(Wallpaper wallpaper) {
-    final mime = wallpaper.fileType.toLowerCase();
-    return switch (mime) {
+    final mimeType = wallpaper.fileType.toLowerCase();
+    return switch (mimeType) {
       'image/png' => 'image/png',
       'image/webp' => 'image/webp',
       'image/gif' => 'image/gif',
@@ -239,8 +190,6 @@ final class DownloadService {
         'Not enough storage space to save the wallpaper.',
       DownloadSaveErrorCode.unsupported =>
         'This wallpaper format is not supported.',
-      // The native bridge answered nothing: a build/plugin problem, not a
-      // property of the wallpaper.
       DownloadSaveErrorCode.nativeUnavailable =>
         'Saving downloads is unavailable in this build.',
       DownloadSaveErrorCode.notFound || DownloadSaveErrorCode.invalidArgs =>

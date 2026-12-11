@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:vanne/features/discover/application/discover_controller.dart';
 import 'package:vanne/shared/widgets/feed_filter_sheet.dart';
+import 'package:vanne/shared/widgets/feed_filter_strip.dart';
 
 import '../support/fake_wallhaven.dart';
 import '../support/fixtures.dart';
@@ -208,6 +213,49 @@ void main() {
     );
   });
 
+  appTest('resolution tiers send portrait minimums to the API', (
+    tester,
+    app,
+  ) async {
+    await app.launch(tester);
+    await pumpUntil(tester, _tile('alpha'), reason: 'default feed');
+
+    // Quick filter in the strip (the button group paints each label twice).
+    await app.tap(
+      tester,
+      find
+          .descendant(
+            of: find.byType(FeedFilterStrip),
+            matching: find.text('1440p+'),
+          )
+          .first,
+    );
+    await app.settleUntil(
+      tester,
+      () => app.network.searches.length == 2,
+      reason: 'strip-filtered request sent',
+    );
+    expect(app.network.searches.last.minResolution, '1440x2560');
+
+    // The same tiers in the sheet; 4K is the top option there.
+    await app.tap(tester, _filterTrigger);
+    await pumpUntil(tester, find.text('Sort & Filter'), reason: 'filter sheet');
+    await app.tap(
+      tester,
+      find.descendant(
+        of: find.byType(FeedFilterSheetContent),
+        matching: find.text('4K+'),
+      ),
+    );
+    await app.tap(tester, find.text('Apply'));
+    await app.settleUntil(
+      tester,
+      () => app.network.searches.length == 3,
+      reason: 'sheet-filtered request sent',
+    );
+    expect(app.network.searches.last.minResolution, '2160x3840');
+  });
+
   appTest('dismissing the filter sheet does not refetch', (tester, app) async {
     await app.launch(tester);
     await pumpUntil(tester, _tile('alpha'), reason: 'default feed');
@@ -223,5 +271,124 @@ void main() {
     await pumpFrames(tester, 8);
 
     expect(app.network.searches, hasLength(1));
+  });
+
+  appTest('pull-to-refresh prepends fresh items without a skeleton', (
+    tester,
+    app,
+  ) async {
+    var refreshed = false;
+    final previous = app.network.searchHandler;
+    app.network.searchHandler = (call) async {
+      if (refreshed && call.page == 1) {
+        return searchPageJson(
+          const ['gamma', 'alpha'],
+          currentPage: 1,
+          lastPage: 1,
+        );
+      }
+      return previous!(call);
+    };
+
+    await app.launch(tester);
+    await pumpUntil(tester, _tile('alpha'), reason: 'feed');
+
+    final before = app.network.searches.length;
+    refreshed = true;
+    // Drive the indicator the way its armed state does on release. A
+    // synthetic drag does not reliably arm it here (the tiles' press
+    // recognizers compete in the gesture arena); the gesture itself is
+    // framework behaviour, verified on device.
+    final indicator = tester.state<M3ERefreshIndicatorState>(
+      find.byType(M3ERefreshIndicator),
+    );
+    unawaited(indicator.show());
+    await pumpFrames(tester, 10, const Duration(milliseconds: 100));
+    await pumpUntil(tester, _tile('gamma'), reason: 'prepended fresh tile');
+
+    expect(
+      app.network.searches.length,
+      greaterThan(before),
+      reason: 'the pull fetched page 1 again',
+    );
+    expect(
+      _tile('alpha'),
+      findsOneWidget,
+      reason: 'already-loaded items stay on screen below the fresh ones',
+    );
+  });
+
+  appTest('a stale feed refreshes quietly; a fresh or failed one does not', (
+    tester,
+    app,
+  ) async {
+    await app.launch(tester);
+    await pumpUntil(tester, _tile('alpha'), reason: 'feed');
+
+    var refreshed = false;
+    final previous = app.network.searchHandler;
+    app.network.searchHandler = (call) async {
+      if (refreshed && call.page == 1) {
+        return searchPageJson(
+          const ['gamma', 'alpha'],
+          currentPage: 1,
+          lastPage: 1,
+        );
+      }
+      return previous!(call);
+    };
+
+    late DiscoverController controller;
+    await app.act(tester, () async {
+      controller = DiscoverController(app.repository);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
+    expect(controller.state.value.items.map((w) => w.id), [
+      'alpha',
+      'beta',
+    ], reason: 'standalone feed loaded page 1');
+
+    final before = app.network.searches.length;
+    await app.act(tester, () async {
+      // Fresh data: returning right away must not refetch.
+      await controller.refreshIfStale();
+    });
+    expect(
+      app.network.searches,
+      hasLength(before),
+      reason: 'data younger than the stale threshold is left alone',
+    );
+
+    refreshed = true;
+    await app.act(tester, () async {
+      await controller.refreshIfStale(
+        now: DateTime.now().add(const Duration(minutes: 16)),
+      );
+    });
+    expect(controller.state.value.items.map((w) => w.id), [
+      'gamma',
+      'alpha',
+      'beta',
+    ], reason: 'stale refresh prepends only the unseen items, in order');
+    expect(
+      controller.state.value.loadingFirst,
+      isFalse,
+      reason: 'the quiet refresh never shows the skeleton state',
+    );
+
+    // A failed quiet refresh keeps everything on screen, error-free.
+    app.network.searchHandler = (call) async => throw const FakeOffline();
+    await app.act(tester, () async {
+      await controller.refreshIfStale(
+        now: DateTime.now().add(const Duration(minutes: 32)),
+      );
+    });
+    expect(controller.state.value.items.map((w) => w.id), [
+      'gamma',
+      'alpha',
+      'beta',
+    ], reason: 'failed refresh keeps the loaded content');
+    expect(controller.state.value.error, isNull);
+    controller.dispose();
   });
 }

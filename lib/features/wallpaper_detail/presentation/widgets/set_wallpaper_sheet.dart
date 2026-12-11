@@ -14,16 +14,8 @@ import '../../../../shared/widgets/app_toast.dart';
 import '../../application/wallpaper_detail_controller.dart';
 import '../wallpaper_theme.dart';
 
-/// Opens the "Set wallpaper" dialog — home / lock / both / Crop and Set.
-///
-/// Rendered on the root navigator, so the ambient app theme would win;
-/// the dialog re-derives the wallpaper scheme (same helper the detail
-/// screen uses) and wraps itself in it — every color comes from the
-/// wallpaper's palette, honoring pitch-black mode.
-///
-/// Flow: caller should [WallpaperDetailController.prepareForSet] (wavy
-/// indicator) before opening so the file is ready; the sheet then applies
-/// instantly without re-download.
+/// Opens the Set dialog on the root navigator, re-derived in the
+/// wallpaper theme. Caller should prepare the file first.
 Future<void> showSetWallpaperPopup(
   BuildContext context, {
   required WallpaperDetailController controller,
@@ -33,9 +25,7 @@ Future<void> showSetWallpaperPopup(
   );
 }
 
-/// Rebuilds the wallpaper-derived theme when the palette signal changes
-/// (e.g. deep-linked wallpaper whose colors arrive late), cross-fading
-/// just like the detail screen's [AnimatedTheme].
+/// Rebuilds the wallpaper theme when the palette changes, cross-fading.
 final class SetWallpaperTheme extends StatefulWidget {
   final WallpaperDetailController controller;
   final Widget child;
@@ -118,7 +108,7 @@ final class _SetWallpaperDialogState extends State<SetWallpaperDialog> {
       });
       context.router.root.pop();
     }
-    // On failure, error is shown inline; dialog stays open for retry.
+    // On failure the error shows inline; dialog stays open.
   }
 
   Future<void> _setWith() async {
@@ -139,8 +129,7 @@ final class _SetWallpaperDialogState extends State<SetWallpaperDialog> {
         final state = widget.controller.apply.value;
         final busy = state.isBusy;
 
-        // busyTarget tracks which option is currently applying so only
-        // that row shows the inline wavy indicator (like the Set button).
+        // Only the applying row shows the wavy indicator.
         final busyTarget = state.target;
         final busyPicker = state.isSystemPicker;
         bool isRowBusy(int index) {
@@ -155,13 +144,10 @@ final class _SetWallpaperDialogState extends State<SetWallpaperDialog> {
         }
 
         return M3EDialog(
-          // M3EDialog uses the presence of an icon to center its title. Keep
-          // that header layout without rendering a visible icon.
+          // Invisible icon keeps the centred-title header layout.
           icon: const SizedBox.shrink(),
           title: 'Set wallpaper',
-          // The package's content padding is horizontal-only when no
-          // dividers are used — this restores bottom breathing room below
-          // the last choice button.
+          // Restore bottom padding below the last button.
           contentPadding: const EdgeInsets.only(
             left: 24,
             right: 24,
@@ -222,18 +208,12 @@ final class _SetWallpaperDialogState extends State<SetWallpaperDialog> {
   }
 }
 
-/// One destination choice rendered as a full-width expressive tonal button.
-/// The M3E button owns press motion, disabled de-emphasis, and hit target;
-/// while that destination is applying, the whole content row (icon + label) is
-/// replaced by a centred wavy indicator of the same button.
+/// Destination button; while applying, its content is the wavy indicator.
 final class _ChoiceButton extends StatelessWidget {
-  /// Explicit row height, so the busy indicator can be sized from the real
-  /// button height instead of a hard-coded diameter.
+  /// Row height.
   static const double height = 58;
 
-  /// Fixed wavy-loader size for the pending state. Deliberately not derived
-  /// from [height]: the set actions read better with a slightly smaller ring
-  /// than 60% (58 → 34.8dp) would give.
+  /// Busy loader size (fixed, not derived from [height]).
   static const double loaderDiameter = 32;
 
   final IconData icon;
@@ -259,14 +239,13 @@ final class _ChoiceButton extends StatelessWidget {
       decoration: M3EButtonDecoration(
         backgroundColor: WidgetStatePropertyAll(scheme.primary),
       ),
-      // The label is part of the replaced content row while busy, so the
-      // button itself carries the accessible name during the pending state.
+      // Button carries the name while busy (label is replaced).
       semanticLabel: busy ? '$label in progress' : null,
       onPressed: enabled ? onTap : null,
       child: busy
           ? Center(
               child: ExcludeSemantics(
-                // Indeterminate: no `value`, so no false "0%" announcement.
+                // Indeterminate: no false progress announcement.
                 child: M3EProgressIndicator.circularWavy(
                   size: loaderDiameter,
                   color: scheme.onPrimary,
@@ -278,9 +257,7 @@ final class _ChoiceButton extends StatelessWidget {
               children: [
                 Icon(icon, size: 24, color: scheme.onPrimary),
                 const SizedBox(width: AppSpacing.md),
-                // The longest label ("Home & Lock Screen") is wider than the
-                // dialog's button at phone widths; letting it flex keeps the
-                // glyph+gap centred instead of overflowing the row.
+                // Flex so the longest label cannot overflow.
                 Flexible(
                   child: Text(
                     label,

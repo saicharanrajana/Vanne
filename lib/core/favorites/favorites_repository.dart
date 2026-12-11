@@ -1,59 +1,76 @@
-import 'package:flutter/foundation.dart';
-import 'package:hive_ce_flutter/hive_ce_flutter.dart';
+import 'package:drift/drift.dart';
 
 import '../domain/favorite_wallpaper.dart';
+import '../storage/app_database.dart';
 
-/// Local favorites store backed by a Hive box (`favorites`).
-///
-/// Each entry is the JSON-encoded [FavoriteWallpaper] snapshot keyed by
-/// wallpaper ID, so favorites render fully offline and survive remote
-/// deletion. No Wallhaven authentication involved.
-///
-/// JSON encode/decode runs in a separate isolate via [compute]; decoding
-/// is batched into a single call so restoring N favorites costs one
-/// isolate round-trip, not N.
-/// Not `final` so tests can provide fakes via `implements`.
+/// Favorites in Drift, in insertion order. Not final, so tests can fake it.
 class FavoritesRepository {
-  static const _boxName = 'favorites';
+  final AppDatabase _database;
 
-  Box<String>? _box;
+  FavoritesRepository(this._database);
 
-  Future<void> open() async {
-    _box ??= await Hive.openBox<String>(_boxName);
-  }
-
-  /// All favorites, newest insertion last.
   Future<List<FavoriteWallpaper>> getAll() async {
-    final box = _box;
-    if (box == null) return const [];
-    final raws = box.values.toList(growable: false);
-    if (raws.isEmpty) return const [];
-    // Batched: restoring N favorites costs one isolate round-trip, not N.
-    return compute(_decodeFavorites, raws);
+    final rows = await (_database.select(
+      _database.favoriteWallpapers,
+    )..orderBy([(table) => OrderingTerm.asc(table.seq)])).get();
+    return [for (final row in rows) favoriteFromRow(row)];
   }
 
-  /// Adds [favorite]; returns `true` when the set actually changed.
-  ///
-  /// Encoding inline: one snapshot is a ~300-byte string — an isolate
-  /// round-trip would cost more than it saves.
-  Future<bool> add(FavoriteWallpaper favorite) async {
-    final box = _box;
-    if (box == null || box.containsKey(favorite.id)) return false;
-    await box.put(favorite.id, favorite.encode());
-    return true;
+  /// Adds [favorite] in one transaction; false if already present.
+  Future<bool> add(FavoriteWallpaper favorite) {
+    return _database.transaction(() async {
+      final existing = await _rowById(favorite.id);
+      if (existing != null) return false;
+      await _database
+          .into(_database.favoriteWallpapers)
+          .insert(favoriteToCompanion(favorite));
+      return true;
+    });
   }
 
-  /// Removes [id]; returns `true` when the set actually changed.
   Future<bool> remove(String id) async {
-    final box = _box;
-    if (box == null || !box.containsKey(id)) return false;
-    await box.delete(id);
-    return true;
+    final removed = await (_database.delete(
+      _database.favoriteWallpapers,
+    )..where((table) => table.wallpaperId.equals(id))).go();
+    return removed > 0;
+  }
+
+  Future<FavoriteRow?> _rowById(String id) {
+    return (_database.select(
+      _database.favoriteWallpapers,
+    )..where((table) => table.wallpaperId.equals(id))).getSingleOrNull();
   }
 }
 
-/// Isolate entry point: decode every snapshot; corrupt entries are
-/// skipped rather than failing the whole restore.
-List<FavoriteWallpaper> _decodeFavorites(List<String> raws) => [
-  for (final raw in raws) ?FavoriteWallpaper.decode(raw),
-];
+/// Row to domain snapshot.
+FavoriteWallpaper favoriteFromRow(FavoriteRow row) => FavoriteWallpaper(
+  id: row.wallpaperId,
+  pageUrl: row.pageUrl,
+  imageUrl: row.imageUrl,
+  thumbnailUrl: row.thumbnailUrl,
+  width: row.width,
+  height: row.height,
+  resolution: row.resolution,
+  ratio: row.ratio,
+  fileSizeBytes: row.fileSizeBytes,
+  fileType: row.fileType,
+  createdAt: row.createdAtMicros == null
+      ? null
+      : DateTime.fromMicrosecondsSinceEpoch(row.createdAtMicros!),
+);
+
+/// Snapshot to row insert. `seq` stays absent for the database to assign.
+FavoriteWallpapersCompanion favoriteToCompanion(FavoriteWallpaper favorite) =>
+    FavoriteWallpapersCompanion.insert(
+      wallpaperId: favorite.id,
+      pageUrl: favorite.pageUrl,
+      imageUrl: favorite.imageUrl,
+      thumbnailUrl: Value(favorite.thumbnailUrl),
+      width: favorite.width,
+      height: favorite.height,
+      resolution: favorite.resolution,
+      ratio: favorite.ratio,
+      fileSizeBytes: favorite.fileSizeBytes,
+      fileType: favorite.fileType,
+      createdAtMicros: Value(favorite.createdAt?.microsecondsSinceEpoch),
+    );

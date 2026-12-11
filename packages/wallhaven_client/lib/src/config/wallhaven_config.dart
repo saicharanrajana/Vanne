@@ -7,8 +7,7 @@ final class WallhavenConfig {
   final Duration receiveTimeout;
   final Duration sendTimeout;
 
-  /// Documented server limit is 45 requests/minute; the client throttles
-  /// itself to this rate.
+  /// Client-side limit per minute (server limit is 45).
   final int requestsPerMinute;
 
   /// Enables dio request/response logging (with the API key redacted).

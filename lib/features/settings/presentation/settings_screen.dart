@@ -16,10 +16,7 @@ import '../../../shared/widgets/bottom_padding.dart';
 import '../application/settings_controller.dart';
 import '../../../core/storage/settings_store.dart';
 
-/// Persists a settings mutation and reports a storage failure consistently.
-///
-/// The controller keeps the previous choice when the write fails, so the
-/// visible toggle snaps back and the snack explains why.
+/// Persists a setting; on failure the toggle snaps back and a snack explains.
 Future<void> _persistSetting(
   BuildContext context,
   Future<bool> Function() write,
@@ -38,8 +35,7 @@ Future<void> _persistSetting(
   );
 }
 
-/// Grouped, expressive settings screen. Every toggle mutates a
-/// [SettingsController] signal which persists immediately.
+/// Settings screen. Toggles persist via [SettingsController].
 final class SettingsScreen extends StatelessWidget {
   final VoidCallback onOpenApiKey;
   final VoidCallback onOpenBlockedTags;
@@ -228,9 +224,9 @@ final class _Section extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                  for (var i = 0; i < children.length; i++) ...[
-                    children[i],
-                    if (i != children.length - 1)
+                  for (var index = 0; index < children.length; index++) ...[
+                    children[index],
+                    if (index != children.length - 1)
                       ColoredBox(
                         color: theme.scaffoldBackgroundColor,
                         child: const SizedBox(
@@ -249,7 +245,7 @@ final class _Section extends StatelessWidget {
   }
 }
 
-/// Separates Settings groups without drawing a border around each row.
+/// Space between settings groups.
 final class _SectionDivider extends StatelessWidget {
   const _SectionDivider();
 
@@ -291,9 +287,9 @@ final class _SwitchTile extends StatelessWidget {
         semanticLabel: title,
         onChanged: onChanged == null
             ? null
-            : (v) {
+            : (value) {
                 M3EHaptics.trigger(M3EHapticFeedback.light);
-                onChanged!.call(v);
+                onChanged!.call(value);
               },
       ),
       onTap:
@@ -308,7 +304,7 @@ final class _SwitchTile extends StatelessWidget {
   }
 }
 
-/// System / Light / Dark selection row.
+/// Theme mode row.
 final class _ThemeModeSelector extends StatelessWidget {
   final SettingsController settings;
 
@@ -401,13 +397,7 @@ final class _ActionTile extends StatelessWidget {
   }
 }
 
-/// Where downloads land: one supporting line for the selected folder, or a
-/// concise access warning if its persisted grant is no longer valid.
-///
-/// Tapping opens an explainer dialog (folder-picker constraints + the
-/// explicit way back to the default) with the `Choose folder` action, so the
-/// system picker is never a surprise and "use default" is reachable without
-/// hunting through menus.
+/// Downloads destination row; tap opens the folder dialog.
 final class _DownloadsTile extends StatelessWidget {
   const _DownloadsTile();
 
@@ -434,7 +424,7 @@ final class _DownloadsTile extends StatelessWidget {
   }
 }
 
-/// Standard settings row showing the folder path or its access warning.
+/// Row showing the folder path, or an access warning.
 final class _FolderTile extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -478,7 +468,7 @@ final class _FolderTile extends StatelessWidget {
   }
 }
 
-/// Explains the folder picker, then offers the two destination actions.
+/// Folder dialog, then the chosen destination action.
 Future<void> showDownloadFolderDialog(
   BuildContext context,
   DownloadDestinationController controller,
@@ -610,8 +600,7 @@ int _iconColorIndex(String title) => switch (title) {
   _ => 2,
 };
 
-/// A compact tonal badge keeps the existing iconography while adding the
-/// colorful prefix treatment of the reference.
+/// Tonal circular badge behind a settings icon.
 final class _ColorfulLeadingIcon extends StatelessWidget {
   final IconData icon;
   final int colorIndex;

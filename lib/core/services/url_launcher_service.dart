@@ -1,14 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Opens external URLs (Wallhaven pages) in an in-app browser.
-///
-/// Wrapped so screens don't touch the plugin and tests can fake it.
+/// Opens URLs in an in-app browser, so screens/tests need not touch the plugin.
 final class UrlLauncherService {
-  final Future<bool> Function(Uri) _launch;
+  final Future<bool> Function(Uri) _launchHandler;
 
   UrlLauncherService({Future<bool> Function(Uri)? launch})
-    : _launch = launch ?? _launchUrl;
+    : _launchHandler = launch ?? _launchUrl;
 
   static Future<bool> _launchUrl(Uri url) {
     return launchUrl(
@@ -22,16 +20,11 @@ final class UrlLauncherService {
     );
   }
 
-  /// Launches [url] in an in-app browser (Custom Tabs / SFSafariViewController);
-  /// returns `false` when no handler is available. This keeps Wallhaven
-  /// pages inside the app *with* the system browser's toolbar — back,
-  /// share, open-in-browser, title — unlike a raw `inAppWebView`.
+  /// Launches [url] in-app; false when no handler is available.
   Future<bool> openInApp(Uri url) async {
     try {
-      return await _launch(url);
+      return await _launchHandler(url);
     } on PlatformException {
-      // canLaunchUrl can report false when Android package visibility is
-      // restricted even though launchUrl can still open the URL.
       return false;
     }
   }

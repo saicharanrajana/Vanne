@@ -12,32 +12,29 @@ import '../../../../app/theme/app_shapes.dart';
 
 /// Geometry shared by the two Search filter carousels.
 abstract final class SearchFilterCarouselSpec {
-  /// Leading gutter matching the search bar and section headings.
+  /// Gutter matching the bar and headings.
   static const double gutter = 16;
 
-  /// The card surface the user sees: slightly wider than it is tall.
+  /// Card size, wider than tall.
   static const double cardWidth = 120;
   static const double cardHeight = 104;
 
-  /// Exterior gap between neighbouring cards.
+  /// Gap between cards.
   static const double gap = 6;
 
-  /// One card plus the trailing gap; the stock carousel's item extent.
+  /// Card plus trailing gap (carousel item extent).
   static const double itemExtent = cardWidth + gap;
 
   static const double radius = AppShapes.largeIncreased;
 
-  /// Selection stroke width. Painted inside the card, so selecting one never
-  /// changes the card size or the gap to its neighbours.
+  /// Selection stroke, painted inside so size/gaps never change.
   static const double selectionWidth = 4;
 
-  /// `M3ECarousel` keeps its stock 8dp vertical container padding above and
-  /// below the track, so the row is 16dp taller than a card.
+  /// Card height plus the carousel's 8dp padding above and below.
   static const double height = cardHeight + 16;
 }
 
-/// Section heading above a Search filter carousel: plain, neutral text, one
-/// step above body copy and well below a page title.
+/// Heading above a Search filter carousel.
 final class SearchFilterHeading extends StatelessWidget {
   final String text;
 
@@ -63,22 +60,16 @@ final class SearchFilterHeading extends StatelessWidget {
   }
 }
 
-/// Dominant-color filter row: one card per Wallhaven search color.
-///
-/// Tapping a card toggles it; selection is single-select, so tapping another
-/// card replaces it and tapping the selected card clears it.
-///
-/// Saved colour collections lead the row, ahead of the bundled swatches: they
-/// are the colours the user chose, and each card applies the colour saved with
-/// it. The [FeedColor] swatches follow in their fixed order.
+/// Colour filter row: saved colour collections first, then swatches.
+/// Single-select (tap another replaces, tap again clears).
 final class SearchColorCarousel extends StatelessWidget {
   final Set<FeedColor> selected;
   final ValueChanged<FeedColor> onToggle;
 
-  /// Saved colour collections to lead the row with.
+  /// Saved colour collections leading the row.
   final List<CollectionEntry> entries;
 
-  /// Id of the applied colour collection, or `null` for none.
+  /// Applied colour collection id, or null.
   final String? selectedCollectionId;
   final ValueChanged<CollectionEntry> onToggleCollection;
 
@@ -97,8 +88,7 @@ final class SearchColorCarousel extends StatelessWidget {
     return _FilterCarousel(
       rowKey: 'search-color-carousel',
       cards: [
-        // A saved colour whose hex cannot be parsed has no swatch to show, so
-        // it is skipped rather than rendered as a misleading blank card.
+        // Skip a saved colour with no parseable hex (no swatch to show).
         for (final entry in entries)
           if (_swatchFor(entry) case final Color swatch)
             _collectionCard(entry, swatch, brightness),
@@ -107,8 +97,7 @@ final class SearchColorCarousel extends StatelessWidget {
     );
   }
 
-  /// The colour a saved collection filters by, or `null` when it stores none
-  /// this card can show.
+  /// Saved colour for a collection card, or null when none can be shown.
   static Color? _swatchFor(CollectionEntry entry) {
     if (entry.colors.isEmpty) return null;
     return parseHexColor(entry.colors.first);
@@ -116,10 +105,7 @@ final class SearchColorCarousel extends StatelessWidget {
 
   _FilterCardSpec _colorCard(FeedColor color, Brightness brightness) {
     final swatch = Color(color.colorValue);
-    // The saved RGB stays the card's background; the label takes a
-    // hue-related foreground that clears 4.5:1 against it. The selection
-    // stroke is its own, gentler tone: a text-grade foreground would glare on
-    // a dark card and paint a near-black band on a pale one.
+    // Saved RGB background; readable label; gentler selection stroke.
     final label = ColorDisplay.onColorFor(swatch);
     final isSelected = selected.contains(color);
     return _FilterCardSpec(
@@ -129,8 +115,7 @@ final class SearchColorCarousel extends StatelessWidget {
           'Filter by color ${color.label}${isSelected ? ', selected' : ''}',
       selected: isSelected,
       ringColor: ColorDisplay.selectionColorFor(swatch, brightness: brightness),
-      // A tint of the label colour keeps a white or black card visible as a
-      // card without a fixed outline that would vanish on one of them.
+      // Label tint keeps white/black cards visible without a fixed outline.
       hairlineColor: label.withValues(alpha: 0.28),
       labelColor: label,
       background: ColoredBox(color: swatch),
@@ -138,8 +123,7 @@ final class SearchColorCarousel extends StatelessWidget {
     );
   }
 
-  /// A saved colour collection, drawn as the colour card it stands for: the
-  /// saved swatch is the background and the collection name is the label.
+  /// Saved colour collection as a colour card.
   _FilterCardSpec _collectionCard(
     CollectionEntry entry,
     Color swatch,
@@ -162,12 +146,8 @@ final class SearchColorCarousel extends StatelessWidget {
   }
 }
 
-/// Saved tag-collection row.
-///
-/// Only collections that stand for a tag query are listed: a color-only
-/// collection (or any other saved search without a query) has no tag to
-/// combine with the typed query, so the caller filters those out. The caller
-/// hides the whole section when the list is empty.
+/// Saved tag-collection row. Caller lists only tag collections and
+/// hides the section when the list is empty.
 final class SearchTagCollectionCarousel extends StatelessWidget {
   final List<CollectionEntry> entries;
   final String? selectedId;
@@ -196,10 +176,7 @@ final class SearchTagCollectionCarousel extends StatelessWidget {
     final coverAsset = entry.coverAsset ?? seedCoverAssets[entry.id];
     final coverUrl = entry.coverUrl;
     final hasCover = coverAsset != null || coverUrl != null;
-    // The palette saved with the cover keeps the selection stroke related to
-    // the artwork. A card with no palette (legacy, failed or still loading
-    // cover) falls back to the neutral outline rather than pretending a
-    // theme colour is part of the image.
+    // Saved palette tints the selection stroke; no palette: neutral outline.
     final palette = coverPaletteFor(entry);
     final swatch = palette.isEmpty ? null : parseHexColor(palette.first);
     final isSelected = entry.id == selectedId;
@@ -217,9 +194,8 @@ final class SearchTagCollectionCarousel extends StatelessWidget {
             ),
       labelColor: hasCover ? Colors.white : scheme.onSecondaryContainer,
       labelShadow: hasCover,
-      // The base tint is the cover's own dominant colour, so a cover that is
-      // still decoding or failed to load stays an intentional card instead of
-      // the scrim over nothing.
+      // Cover's dominant colour as base, so a loading/failed cover still
+      // reads as a card.
       background: ColoredBox(
         color: swatch ?? scheme.secondaryContainer,
         child: hasCover
@@ -277,9 +253,7 @@ final class _FilterCardSpec {
   });
 }
 
-/// Both rows share the stock uncontained [M3ECarousel]: one card size, a
-/// gentle shrink at the viewport edges, drag-to-snap and the widget's own
-/// bottom-left label. Nothing here re-implements scrolling or text placement.
+/// Shared carousel shell for both rows (stock [M3ECarousel]).
 final class _FilterCarousel extends StatefulWidget {
   final String rowKey;
   final List<_FilterCardSpec> cards;
@@ -351,8 +325,7 @@ final class _FilterCarouselState extends State<_FilterCarousel> {
           type: M3ECarouselType.uncontained,
           freeScroll: true,
           uncontainedItemExtent: SearchFilterCarouselSpec.itemExtent,
-          // Stops the edge cards shrinking below two thirds of a card: enough
-          // to read as motion without squeezing the label.
+          // Edge cards shrink to at most two thirds.
           uncontainedShrinkExtent: 96,
           itemPadding: const EdgeInsetsDirectional.only(
             end: SearchFilterCarouselSpec.gap,
@@ -360,9 +333,8 @@ final class _FilterCarouselState extends State<_FilterCarousel> {
           childElementBorderRadius: SearchFilterCarouselSpec.radius,
           fixedPulseDelta: 0,
           haptic: M3EHapticFeedback.light,
-          // The carousel only fires its tap haptic when the row itself has a tap
-          // handler; the per-card action lives on each item. Scrolling is left to
-          // the widget, which does not buzz on a snap.
+          // Row tap handler exists only so the carousel fires its haptic;
+          // per-card actions live on each item.
           onTap: (_) {},
           children: [
             for (final card in widget.cards)
@@ -387,8 +359,7 @@ final class _FilterCarouselState extends State<_FilterCarousel> {
                         : null,
                   ),
                 ),
-                // The stock dynamic transform hides a title on slots narrower
-                // than 200dp; these cards are 120dp wide.
+                // Stock transform hides titles under 200dp; cards are 120dp.
                 applyDynamicTextContentTransform: false,
                 semanticLabel: card.semantics,
                 onTap: card.onTap,
@@ -400,11 +371,8 @@ final class _FilterCarouselState extends State<_FilterCarousel> {
   }
 }
 
-/// The card's visual: background, optional image scrim and selection stroke.
-///
-/// The carousel's item extent is animated at the viewport edges, and this
-/// widget is laid out inside that extent, so the whole card — cover, scrim and
-/// stroke — travels and shrinks as one surface.
+/// Card visual: background, scrim, selection stroke. Moves/shrinks as
+/// one surface with the carousel's animated item extent.
 final class _FilterCard extends StatelessWidget {
   final _FilterCardSpec card;
   final bool pressed;
@@ -426,8 +394,7 @@ final class _FilterCard extends StatelessWidget {
           children: [
             card.background,
             if (card.labelShadow)
-              // A light wash and a broad central shade keep a bright cover from
-              // swallowing the label without a hard band.
+              // Wash plus central shade keep the label readable.
               const IgnorePointer(child: ColoredBox(color: Color(0x2E000000))),
             if (card.labelShadow)
               const IgnorePointer(

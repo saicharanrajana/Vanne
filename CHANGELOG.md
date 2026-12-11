@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.5.0](https://github.com/saicharanrajana/Vanne/compare/v0.4.0...v0.5.0) (2026-12-11)
+
+
+### Features
+
+* **feeds:** quietly refresh stale feeds on return ([1b03a4e](https://github.com/saicharanrajana/Vanne/commit/1b03a4e7f4b58b826146a83ed4b3aef39e2d90fe))
+* **grid:** fade in first results ([de98c2e](https://github.com/saicharanrajana/Vanne/commit/de98c2ea52186ee2a39ac64e63144c9bd2d7b335))
+* **search:** search as you type ([723f57e](https://github.com/saicharanrajana/Vanne/commit/723f57eb2b4fb57304ab609d6aa2be7339864a21))
+* **splash:** add native splash screen ([bb2a621](https://github.com/saicharanrajana/Vanne/commit/bb2a6211663a181f2d757886b239f48817478bda))
+
+
+### Bug Fixes
+
+* **ci:** target dev in release-please ([02aeb0b](https://github.com/saicharanrajana/Vanne/commit/02aeb0b8baa63d6a51f4e81f1165fbed45d9a0cc))
+* **ci:** target dev in release-please ([1d705f7](https://github.com/saicharanrajana/Vanne/commit/1d705f745c6839b009771518a841bf33071b5646))
+* **filter:** use portrait minimum resolutions ([c8df73c](https://github.com/saicharanrajana/Vanne/commit/c8df73c33bba02703f59506d33cc068aea331d41))
+* **shell:** keep toolbar and search bar on the system inset ([2167947](https://github.com/saicharanrajana/Vanne/commit/2167947c8bf4b94580d6d86ccfd20c1e99c686a2))
+
 ## [0.4.0](https://github.com/saicharanrajana/Vanne/compare/v0.3.0...v0.4.0) (2026-12-05)
 
 

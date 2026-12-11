@@ -26,13 +26,14 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:vanne/core/collections/collection_entry.dart';
 import 'package:vanne/core/collections/collections_repository.dart';
 import 'package:vanne/core/collections/seed_collections.dart';
 import 'package:vanne/core/domain/favorite_wallpaper.dart';
 import 'package:vanne/core/favorites/favorites_repository.dart';
+import 'package:vanne/core/storage/app_database.dart';
 import 'package:vanne/features/collections/application/collections_controller.dart';
 import 'package:vanne/features/favorites/application/favorites_controller.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
@@ -95,12 +96,17 @@ final class _ScriptedFavoritesRepository implements FavoritesRepository {
 }
 
 /// Collections store with the same gate/failure controls.
+///
+/// Mirrors the real store's ordering contract: [getAll] returns rows in the
+/// persisted order ([saveOrder] / insertion), which is what
+/// `CollectionsController.restore` now trusts.
 final class _ScriptedCollectionsRepository implements CollectionsRepository {
   _ScriptedCollectionsRepository([
     Iterable<CollectionEntry> initial = const [],
   ]) {
     for (final entry in initial) {
       _stored[entry.id] = entry;
+      _order.add(entry.id);
     }
   }
 
@@ -145,12 +151,17 @@ final class _ScriptedCollectionsRepository implements CollectionsRepository {
   }
 
   @override
-  Future<List<CollectionEntry>> getAll() async => _stored.values.toList();
-
-  @override
-  Future<List<String>?> getStoredOrder() async {
-    await _begin('getStoredOrder');
-    return _order.isEmpty ? null : List<String>.from(_order);
+  Future<List<CollectionEntry>> getAll() async {
+    final ordered = <CollectionEntry>[];
+    final seen = <String>{};
+    for (final id in _order) {
+      final entry = _stored[id];
+      if (entry != null && seen.add(id)) ordered.add(entry);
+    }
+    for (final entry in _stored.values) {
+      if (seen.add(entry.id)) ordered.add(entry);
+    }
+    return ordered;
   }
 
   @override
@@ -173,7 +184,9 @@ final class _ScriptedCollectionsRepository implements CollectionsRepository {
       _rejectNextAdd = false;
       return false;
     }
+    if (_stored.containsKey(entry.id)) return false;
     _stored[entry.id] = entry;
+    _order.add(entry.id);
     return true;
   }
 
@@ -181,7 +194,9 @@ final class _ScriptedCollectionsRepository implements CollectionsRepository {
   Future<void> addAll(List<CollectionEntry> entries) async {
     await _begin('addAll');
     for (final entry in entries) {
+      if (_stored.containsKey(entry.id)) continue;
       _stored[entry.id] = entry;
+      _order.add(entry.id);
     }
   }
 
@@ -189,6 +204,7 @@ final class _ScriptedCollectionsRepository implements CollectionsRepository {
   Future<void> remove(String id) async {
     await _begin('remove:$id');
     _stored.remove(id);
+    _order.remove(id);
   }
 
   @override
@@ -677,23 +693,25 @@ void main() {
   });
 
   group('curated reconciliation', () {
-    late Directory hiveDir;
+    late Directory dir;
+    late File dbFile;
 
-    setUp(() async {
-      hiveDir = await Directory.systemTemp.createTemp('vanne-seeding');
-      Hive.init(hiveDir.path);
+    AppDatabase openDb() => AppDatabase(NativeDatabase(dbFile));
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('vanne-seeding');
+      dbFile = File('${dir.path}/vanne.sqlite');
     });
 
-    tearDown(() async {
-      await Hive.close();
-      if (hiveDir.existsSync()) await hiveDir.delete(recursive: true);
+    tearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
     });
 
     test(
       'restores curated collections an older build let the user delete',
       () async {
-        final first = CollectionsRepository();
-        await first.open();
+        final db = openDb();
+        final first = CollectionsRepository(db);
         await reconcileCollections(first);
         expect(
           (await first.getAll()).map((entry) => entry.id).toSet(),
@@ -702,13 +720,12 @@ void main() {
         );
 
         // An older build allowed deleting them; the rows are gone from storage.
-        final box = await Hive.openBox<String>('collections');
-        await box.delete(seedCollections.first.id);
-        await box.delete(seedCollections.last.id);
-        await Hive.close();
+        await first.remove(seedCollections.first.id);
+        await first.remove(seedCollections.last.id);
+        await db.close();
 
-        final restarted = CollectionsRepository();
-        await restarted.open();
+        final restartedDb = openDb();
+        final restarted = CollectionsRepository(restartedDb);
         await reconcileCollections(restarted);
         final restored = (await restarted.getAll())
             .map((entry) => entry.id)
@@ -718,31 +735,28 @@ void main() {
           seedCollections.map((entry) => entry.id).toSet(),
           reason: 'the bundled collections are part of the app, not a gift',
         );
+        await restartedDb.close();
       },
     );
 
     test(
       'repairing curated collections keeps the user\u2019s rows and order',
       () async {
-        final repository = CollectionsRepository();
-        await repository.open();
+        final db = openDb();
+        addTearDown(db.close);
+        final repository = CollectionsRepository(db);
         await repository.add(_entry('custom', 'Custom'));
         await repository.saveOrder(['custom']);
         await reconcileCollections(repository);
 
-        final ids = (await repository.getAll())
-            .map((entry) => entry.id)
-            .toSet();
+        final all = await repository.getAll();
         expect(
-          await repository.getStoredOrder(),
+          all.map((entry) => entry.id),
           ['custom', ...seedCollections.map((entry) => entry.id)],
           reason: 'a restored collection appends behind what the user arranged',
         );
-        expect(ids, {'custom', ...seedCollections.map((entry) => entry.id)});
         expect(
-          (await repository.getAll())
-              .firstWhere((entry) => entry.id == 'custom')
-              .query,
+          all.firstWhere((entry) => entry.id == 'custom').query,
           'custom',
           reason: 'existing rows are never rewritten by reconciliation',
         );
@@ -750,10 +764,11 @@ void main() {
     );
 
     test(
-      'legacy orderless upgrade appends restored defaults after existing users',
+      'restored defaults append after existing collections on upgrade',
       () async {
-        final repository = CollectionsRepository();
-        await repository.open();
+        final db = openDb();
+        addTearDown(db.close);
+        final repository = CollectionsRepository(db);
         await repository.add(
           _entry('user-old', 'Old user', createdAt: DateTime(2025, 6, 1)),
         );
@@ -761,15 +776,10 @@ void main() {
           _entry('user-new', 'New user', createdAt: DateTime(2026, 1, 1)),
         );
 
-        // Simulate a pre-order install with a missing curated default.
-        final collectionsBox = await Hive.openBox<String>('collections');
-        await collectionsBox.delete('seed-nature');
-        final orderBox = await Hive.openBox<dynamic>('collection_order');
-        await orderBox.delete('ids');
-
+        // No curated defaults stored yet, as on an install predating them.
         await reconcileCollections(repository);
 
-        expect(await repository.getStoredOrder(), [
+        expect((await repository.getAll()).map((entry) => entry.id), [
           'user-old',
           'user-new',
           'seed-art',
@@ -781,14 +791,20 @@ void main() {
     );
 
     test('reconciliation is idempotent across launches', () async {
-      final repository = CollectionsRepository();
-      await repository.open();
+      final db = openDb();
+      addTearDown(db.close);
+      final repository = CollectionsRepository(db);
       await reconcileCollections(repository);
-      final orderBefore = await repository.getStoredOrder();
+      final orderBefore = (await repository.getAll())
+          .map((entry) => entry.id)
+          .toList();
 
       await reconcileCollections(repository);
 
-      expect(await repository.getStoredOrder(), orderBefore);
+      expect(
+        (await repository.getAll()).map((entry) => entry.id).toList(),
+        orderBefore,
+      );
       expect(
         (await repository.getAll()).length,
         seedCollections.length,

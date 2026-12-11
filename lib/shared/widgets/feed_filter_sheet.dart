@@ -9,10 +9,7 @@ import '../../app/router/app_route.dart';
 import '../../app/theme/app_spacing.dart';
 import '../../core/domain/feed_filter.dart';
 
-/// Generic feed filter sheet shared by Discover, Search and Collection explore.
-///
-/// Callers pass the current [initial] filter and receive the chosen filter via
-/// [onApply]. The sheet owns a local draft so cancelling discards changes.
+/// Feed filter sheet. Edits a local draft, so cancelling discards changes.
 Future<void> showFeedFilterSheet(
   BuildContext context, {
   required FeedFilter initial,
@@ -55,8 +52,7 @@ final class _FeedFilterSheetState extends State<FeedFilterSheetContent> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final sections = _sections();
-    // Keep color unset so M3EButton supplies the correct foreground for its
-    // style (onPrimary for filled, onSurfaceVariant for outlined).
+    // Color left unset so M3EButton picks the right foreground per style.
     const actionLabelStyle = TextStyle(
       fontSize: 18,
       fontWeight: FontWeight.w600,
@@ -194,14 +190,16 @@ final class _FeedFilterSheetState extends State<FeedFilterSheetContent> {
               type: M3EChipType.filter,
               selected: _draft.categories.contains(cat),
               onPressed: () => setState(() {
-                final next = Set<WallhavenCategory>.from(_draft.categories);
-                if (next.contains(cat)) {
-                  if (next.length == 1) return;
-                  next.remove(cat);
+                final nextCategories = Set<WallhavenCategory>.from(
+                  _draft.categories,
+                );
+                if (nextCategories.contains(cat)) {
+                  if (nextCategories.length == 1) return;
+                  nextCategories.remove(cat);
                 } else {
-                  next.add(cat);
+                  nextCategories.add(cat);
                 }
-                _draft = _draft.copyWith(categories: next);
+                _draft = _draft.copyWith(categories: nextCategories);
               }),
             ),
         ],
@@ -213,15 +211,15 @@ final class _FeedFilterSheetState extends State<FeedFilterSheetContent> {
         spacing: AppSpacing.sm,
         runSpacing: AppSpacing.sm,
         children: [
-          for (final resolution in const ['1920x1080', '2560x1440'])
+          for (final tier in FeedMinResolution.values)
             M3EChip(
-              label: '$resolution+',
+              label: tier.label,
               type: M3EChipType.filter,
-              selected: _draft.minResolution == resolution,
+              selected: _draft.minResolution == tier.wire,
               onPressed: () => setState(() {
-                _draft = _draft.minResolution == resolution
+                _draft = _draft.minResolution == tier.wire
                     ? _draft.copyWith(clearMinResolution: true)
-                    : _draft.copyWith(minResolution: resolution);
+                    : _draft.copyWith(minResolution: tier.wire);
               }),
             ),
         ],

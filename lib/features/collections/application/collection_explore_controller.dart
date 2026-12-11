@@ -11,24 +11,15 @@ import '../../../shared/utils/wallhaven_color_utils.dart';
 final class CollectionExploreController extends FeedController {
   final CollectionEntry entry;
 
-  /// Called once with the cover a successful load can supply.
-  ///
-  /// [coverUrl] is the first wallpaper's thumbnail when the collection has no
-  /// cover yet, or the stored cover when the visit happens to see it again —
-  /// which is how a legacy cover gains the palette saved before palettes
-  /// existed. [coverColors] describes exactly that wallpaper. Errors and empty
-  /// results leave the metadata open for a later retry.
+  /// Called once after a successful load supplies a cover and its palette.
+  /// Errors and empty results leave this open for a later retry.
   final void Function(String coverUrl, List<String> coverColors)?
   onCoverAvailable;
 
   bool _coverCaptured = false;
   bool _disposed = false;
 
-  /// Session-only filter seeded from the persisted entry. Not written back.
-  // TODO(settings-persist-filter): Make filter persistence configurable via
-  // Settings. Currently session-only (signal local, not persisted). If a
-  // global toggle is added it should apply to all locations (Discover,
-  // Search, Collections/Filtered).
+  // Session-only filter. TODO(settings-persist-filter): persist if enabled.
   late final _filter = signal(entry.filter);
 
   late final ReadonlySignal<FeedFilter> filter = _filter.readonly();
@@ -50,8 +41,8 @@ final class CollectionExploreController extends FeedController {
     final items = state.peek().items;
     if (items.isEmpty) return;
 
-    // A missing cover takes the first result; an existing cover is only
-    // revisited so its missing palette can be attached to the same image.
+    // No cover: use the first result. Existing cover: find it again only
+    // to attach its missing palette to the same image.
     final wanted = entry.coverUrl;
     Wallpaper? match;
     for (final wallpaper in items) {
@@ -70,8 +61,7 @@ final class CollectionExploreController extends FeedController {
     if (match == null) return;
 
     final thumbs = match.thumbnails;
-    // A matched legacy cover keeps its exact URL/size. Only a new cover uses
-    // the preferred thumbnail size from the first result.
+    // Keep a matched existing cover's exact URL; a new cover uses large.
     final coverUrl = wanted ?? thumbs.large ?? thumbs.original ?? thumbs.small;
     if (coverUrl == null || coverUrl.isEmpty) return;
     _coverCaptured = true;
@@ -84,8 +74,6 @@ final class CollectionExploreController extends FeedController {
   Future<void> applyFilter(FeedFilter newFilter) async {
     if (newFilter == _filter.value) return;
     _filter.value = newFilter;
-    // TODO(settings-persist-filter): branch on settings toggle to persist
-    // to CollectionEntry/repo if enabled.
     await reload();
   }
 
@@ -96,7 +84,7 @@ final class CollectionExploreController extends FeedController {
     filter: _filter.value,
     colors: {
       for (final hex in entry.colors)
-        if (wallhavenColorForHex(hex) case final WallhavenColor c) c,
+        if (wallhavenColorForHex(hex) case final WallhavenColor color) color,
     },
   );
 

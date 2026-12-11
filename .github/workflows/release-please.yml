@@ -2,7 +2,7 @@ name: Release PR
 
 on:
   push:
-    branches: [main]
+    branches: [dev]
 
 jobs:
   release-please:
@@ -15,10 +15,13 @@ jobs:
       pull-requests: write
     steps:
       - id: release
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@v5
         with:
           config-file: .github/release-please-config.json
           manifest-file: .github/release-please-manifest.json
+          # The action defaults to the repo's default branch (main);
+          # releases are cut from dev, so target it explicitly.
+          target-branch: dev
 
   # Build and attach the signed APKs in the same run: a tag created by
   # release-please (GITHUB_TOKEN) would not fire the `push: tags` trigger.

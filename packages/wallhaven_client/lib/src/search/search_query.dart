@@ -1,9 +1,7 @@
 import '../enums/wallhaven_enums.dart';
 
-/// One token of Wallhaven's `q` search syntax.
-///
-/// The operator prefix is stored verbatim in [text] (e.g. `+anime`,
-/// `-nsfw`, `@username`, `id:123`); no percent-encoding ever happens here.
+/// One token in Wallhaven's `q` syntax. [text] keeps the operator prefix
+/// verbatim (e.g. `+anime`, `id:123`); nothing is encoded here.
 sealed class _QueryToken {
   const _QueryToken();
 
@@ -11,8 +9,8 @@ sealed class _QueryToken {
   String get text;
 }
 
-final class _Term extends _QueryToken {
-  const _Term(this.word);
+final class _PlainTerm extends _QueryToken {
+  const _PlainTerm(this.word);
   final String word;
 
   @override
@@ -67,68 +65,51 @@ final class _SimilarTo extends _QueryToken {
   String get text => 'like:$wallpaperId';
 }
 
-/// An immutable, structured builder for Wallhaven's special `q` syntax:
-///
-/// - plain tags:            `anime`
-/// - excluded tags:         `-nsfw`
-/// - required tags:         `+anime +cyberpunk`
-/// - user uploads:          `@username`
-/// - exact tag lookup:      `id:123`
-/// - file type filter:      `type:png`
-/// - similar wallpapers:    `like:wallpaperId`
-///
-/// All builder methods return a new instance; tokens are immutable.
-///
-/// Encoding contract: [build] returns the literal query string with
-/// operators intact. Percent-encoding happens exactly once later, when the
-/// string is placed into a URL query parameter by dio/`Uri`. Never encode
-/// before calling dio — that would double-encode (`%2B` → `%252B`).
+/// Builds Wallhaven's `q` syntax: plain, `-excluded`, `+required`, `@user`,
+/// `id:123`, `type:png`, `like:<id>`. Methods return new instances.
+/// [build] returns it unencoded; encode once later in the URL, not here.
 final class WallhavenQuery {
-  const WallhavenQuery() : _tokens = const [];
+  const WallhavenQuery() : _queryTokens = const [];
 
-  const WallhavenQuery._(this._tokens);
+  const WallhavenQuery._(this._queryTokens);
 
-  final List<_QueryToken> _tokens;
+  final List<_QueryToken> _queryTokens;
 
   /// Whether any token has been added.
-  bool get isEmpty => _tokens.isEmpty;
+  bool get isEmpty => _queryTokens.isEmpty;
 
-  /// Parses an existing raw query string back into structured tokens,
-  /// enabling round-tripping (e.g. re-hydrating a saved search).
-  ///
-  /// Unrecognized prefixes are kept as plain terms so parsing never loses
-  /// information.
+  /// Parses a raw `q` string into tokens. Unknown forms stay plain terms.
   factory WallhavenQuery.parse(String raw) {
     final tokens = <_QueryToken>[];
-    for (final part in raw.trim().split(RegExp(r'\s+'))) {
-      if (part.isEmpty) continue;
-      if (part.startsWith('+') && part.length > 1) {
-        tokens.add(_Required(part.substring(1)));
-      } else if (part.startsWith('-') && part.length > 1) {
-        tokens.add(_Excluded(part.substring(1)));
-      } else if (part.startsWith('@') && part.length > 1) {
-        tokens.add(_UserUploads(part.substring(1)));
-      } else if (part.startsWith('id:')) {
-        final id = int.tryParse(part.substring(3));
+    for (final rawToken in raw.trim().split(RegExp(r'\s+'))) {
+      if (rawToken.isEmpty) continue;
+      if (rawToken.startsWith('+') && rawToken.length > 1) {
+        tokens.add(_Required(rawToken.substring(1)));
+      } else if (rawToken.startsWith('-') && rawToken.length > 1) {
+        tokens.add(_Excluded(rawToken.substring(1)));
+      } else if (rawToken.startsWith('@') && rawToken.length > 1) {
+        tokens.add(_UserUploads(rawToken.substring(1)));
+      } else if (rawToken.startsWith('id:')) {
+        final id = int.tryParse(rawToken.substring(3));
         if (id != null) {
           tokens.add(_ExactTag(id));
           continue;
         }
-        tokens.add(_Term(part));
-      } else if (part.startsWith('type:')) {
-        final value = part.substring(5);
+        tokens.add(_PlainTerm(rawToken));
+      } else if (rawToken.startsWith('type:')) {
+        final fileTypeWireName = rawToken.substring(5);
         final fileType = WallhavenFileType.values
-            .where((t) => t.wireName == value)
+            .where((candidate) => candidate.wireName == fileTypeWireName)
             .firstOrNull;
         if (fileType != null) {
           tokens.add(_FileTypeToken(fileType));
           continue;
         }
-        tokens.add(_Term(part));
-      } else if (part.startsWith('like:')) {
-        tokens.add(_SimilarTo(part.substring(5)));
+        tokens.add(_PlainTerm(rawToken));
+      } else if (rawToken.startsWith('like:')) {
+        tokens.add(_SimilarTo(rawToken.substring(5)));
       } else {
-        tokens.add(_Term(part));
+        tokens.add(_PlainTerm(rawToken));
       }
     }
     return WallhavenQuery._(List.unmodifiable(tokens));
@@ -136,43 +117,42 @@ final class WallhavenQuery {
 
   /// Adds a plain (fuzzy) tag/keyword term.
   WallhavenQuery term(String tag) =>
-      WallhavenQuery._([..._tokens, _Term(tag)]);
+      WallhavenQuery._([..._queryTokens, _PlainTerm(tag)]);
 
   /// Excludes a tag: `-tag`.
   WallhavenQuery exclude(String tag) =>
-      WallhavenQuery._([..._tokens, _Excluded(tag)]);
+      WallhavenQuery._([..._queryTokens, _Excluded(tag)]);
 
   /// Requires a tag: `+tag`.
   WallhavenQuery require(String tag) =>
-      WallhavenQuery._([..._tokens, _Required(tag)]);
+      WallhavenQuery._([..._queryTokens, _Required(tag)]);
 
   /// Restricts results to a user's uploads: `@username`.
   WallhavenQuery fromUser(String username) =>
-      WallhavenQuery._([..._tokens, _UserUploads(username)]);
+      WallhavenQuery._([..._queryTokens, _UserUploads(username)]);
 
-  /// Exact tag-id search: `id:123`. Cannot be combined with other terms
-  /// server-side; the API resolves it alone.
+  /// Exact tag-id search (`id:123`); the API resolves it on its own.
   WallhavenQuery exactTag(int id) =>
-      WallhavenQuery._([..._tokens, _ExactTag(id)]);
+      WallhavenQuery._([..._queryTokens, _ExactTag(id)]);
 
   /// Filters by file type: `type:png`.
   WallhavenQuery withFileType(WallhavenFileType fileType) =>
-      WallhavenQuery._([..._tokens, _FileTypeToken(fileType)]);
+      WallhavenQuery._([..._queryTokens, _FileTypeToken(fileType)]);
 
   /// Finds wallpapers with similar tags: `like:wallpaperId`.
   WallhavenQuery similarTo(String wallpaperId) =>
-      WallhavenQuery._([..._tokens, _SimilarTo(wallpaperId)]);
+      WallhavenQuery._([..._queryTokens, _SimilarTo(wallpaperId)]);
 
-  /// Builds the literal `q` string. Operators and spaces are preserved
-  /// verbatim; encoding is the transport layer's job (exactly once).
-  String build() => _tokens.map((t) => t.text).join(' ');
+  /// The literal `q` string, unencoded.
+  String build() => _queryTokens.map((token) => token.text).join(' ');
 
   @override
   String toString() => 'WallhavenQuery(${build()})';
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || other is WallhavenQuery && other.build() == build();
+      identical(this, other) ||
+      other is WallhavenQuery && other.build() == build();
 
   @override
   int get hashCode => build().hashCode;

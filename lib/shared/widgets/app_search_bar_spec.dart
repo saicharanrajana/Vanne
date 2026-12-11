@@ -1,26 +1,13 @@
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// One geometry spec for both search bars in the app.
-///
-/// Discover shows a collapsed, read-only bar that opens Search; the Search view
-/// shows the same bar as an editable field. They must be optically identical:
-/// same height, same leading slot, same distance from the bar's edge to the
-/// glyph and to the hint. Only the glyph (magnifier vs back) and the page-level
-/// padding around the bar differ, because each bar aligns with its own screen's
-/// content column.
-///
-/// Both screens build their bar through [buildBar], so the two call sites
-/// cannot drift apart again.
+/// Shared geometry for both search bars, so they stay optically identical.
+/// Both screens build through [buildBar]; only glyph and page padding differ.
 abstract final class AppSearchBarSpec {
   /// Glyph size inside the leading slot.
   static const double leadingIconSize = 20;
 
-  /// The bar's own horizontal padding.
-  ///
-  /// This is the material_3_expressive default (8); it is restated rather than
-  /// left implicit so both bars pass the same value instead of one inheriting
-  /// a wider inset.
+  /// Bar horizontal padding, restated so both bars pass the same value.
   static const double barPadding = 8;
 
   /// Padding applied to both bars.
@@ -29,18 +16,11 @@ abstract final class AppSearchBarSpec {
         EdgeInsetsDirectional.symmetric(horizontal: barPadding),
       );
 
-  /// Resting expand inset.
-  ///
-  /// Zeroed for both bars: the default 8 would make the bar wider while idle
-  /// than when focused, and would stack on top of [barPadding].
+  /// Resting expand inset, kept at 0 so the idle bar is not wider.
   static const double restingExpandPadding = 0;
 
-  /// Leading action as a plain (transparent) icon button.
-  ///
-  /// Discover's magnifier used to be a bare [Icon], which sat 6dp further in
-  /// than Search's back button and left a smaller hit area. Both now use the
-  /// same component, so the glyph sits at the same offset and carries the same
-  /// 48dp target.
+  /// Leading action as a plain icon button, so both bars share offset
+  /// and the same 48dp target.
   static Widget leading({
     required Widget icon,
     required String tooltip,
@@ -53,12 +33,8 @@ abstract final class AppSearchBarSpec {
     onPressed: onPressed,
   );
 
-  /// Builds the app's search bar.
-  ///
-  /// Discover passes the magnifier with [readOnly] and an [onTap]; the Search
-  /// view passes the back glyph with a controller/focus node. Glyph, labels
-  /// and callbacks stay call-site specific; every geometric property is fixed
-  /// here.
+  /// Builds the shared search bar. Glyph, labels and callbacks are
+  /// call-site specific; geometry is fixed here.
   static Widget buildBar({
     required String hintText,
     required IconData glyph,
@@ -70,9 +46,11 @@ abstract final class AppSearchBarSpec {
     FocusNode? focusNode,
     ValueChanged<String>? onSubmitted,
     WidgetStateProperty<Color?>? backgroundColor,
+    BoxConstraints? constraints,
   }) => M3ESearchBar(
     controller: controller,
     focusNode: focusNode,
+    constraints: constraints,
     backgroundColor: backgroundColor,
     hintText: hintText,
     expandRestPadding: restingExpandPadding,

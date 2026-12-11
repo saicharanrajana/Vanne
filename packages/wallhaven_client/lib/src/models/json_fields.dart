@@ -1,8 +1,5 @@
-/// Shared JSON field-parsing helpers for DTOs.
-///
-/// Wallhaven's API is loose about scalar types: numbers sometimes arrive as
-/// strings, booleans as 0/1, timestamps without a timezone. These helpers
-/// absorb those quirks in one place so each `fromJson` stays readable.
+/// JSON parsing helpers for DTOs. Wallhaven sends loose types (numbers as
+/// strings, timestamps without a timezone); these absorb that here.
 library;
 
 import 'package:meta/meta.dart';
@@ -28,25 +25,18 @@ bool? parseBoolField(Object? value) {
   return null;
 }
 
-/// Parses Wallhaven timestamps like `"2018-10-31 01:23:10"`.
-///
-/// The API omits timezone information; we interpret values as UTC for
-/// stable ordering. Returns `null` for missing/unparseable input.
+/// Parses timestamps like `"2018-10-31 01:23:10"` as UTC. Null if
+/// missing or unparseable.
 @internal
 DateTime? parseTimestamp(Object? value) {
   if (value is! String || value.isEmpty) return null;
-  // Convert "2018-10-31 01:23:10" into the ISO-8601 form DateTime.parse
-  // accepts, then pin it to UTC.
+  // Add 'T' and 'Z' so DateTime.parse accepts it as UTC.
   final normalized = '${value.replaceFirst(' ', 'T')}Z';
   return DateTime.tryParse(normalized)?.toUtc();
 }
 
-/// Parses a string, returning `null` for any other JSON type.
-///
-/// A stray number or object where a string is documented must degrade to the
-/// field's default. An untyped cast would throw `TypeError` out of `fromJson`,
-/// which escapes the client's typed-error contract and strands callers that
-/// only handle `WallhavenException`.
+/// Parses a string, else null. A wrong-typed value must degrade to the
+/// field default, not throw past the client's typed errors.
 @internal
 String? parseStringField(Object? value) => value is String ? value : null;
 

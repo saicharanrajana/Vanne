@@ -1,5 +1,4 @@
-// Prefer material_ui over package:flutter widgets/material imports: the app
-// runs on the material_ui widget tree.
+// Use material_ui, not package:flutter/material.
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,16 +11,13 @@ import '../../../../shared/widgets/pressable_scale.dart';
 import '../../application/wallpaper_detail_controller.dart';
 import 'wallpaper_section_card.dart';
 
-/// "Palette" section: up to four dominant colors from Wallhaven as large
-/// rounded swatches.
-///
-/// Tap opens a filtered wallpapers list for that color; long-press copies
-/// Wallhaven's **exact hex string** (leading `#` included) to the clipboard.
+/// Palette: up to four colour swatches. Tap filters by colour;
+/// long-press copies the exact hex (with `#`).
 final class WallpaperColorPalette extends StatelessWidget {
   final WallpaperDetailController controller;
   final ValueChanged<String>? onColorTap;
 
-  /// Maximum swatches shown; Wallhaven can return more.
+  /// Maximum swatches shown.
   static const int maxSwatches = 4;
 
   const WallpaperColorPalette({
@@ -63,7 +59,7 @@ final class WallpaperColorPalette extends StatelessWidget {
   }
 }
 
-/// One tappable color swatch. [hex] is Wallhaven's raw string (`#rrggbb`).
+/// One colour swatch. [hex] is Wallhaven's raw `#rrggbb`.
 final class _Swatch extends StatelessWidget {
   final String hex;
   final double width;
@@ -121,8 +117,7 @@ final class _Swatch extends StatelessWidget {
   }
 
   static void _copy(BuildContext context, String hex) {
-    // Copy the wire value verbatim — `#` included — so what lands on the
-    // clipboard is exactly what Wallhaven published.
+    // Copy verbatim, `#` included.
     Clipboard.setData(ClipboardData(text: hex));
     AppToast.show('$hex copied to clipboard');
   }

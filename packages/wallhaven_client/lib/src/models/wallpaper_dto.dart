@@ -3,9 +3,7 @@ import 'thumbs_dto.dart';
 import 'uploader_dto.dart';
 import 'json_fields.dart';
 
-/// Wallpaper object as delivered by `/w/{id}` and search listings.
-///
-/// Listings omit `uploader` and `tags`; only detail responses carry them.
+/// Wallpaper JSON from listings and detail. Listings omit uploader/tags.
 final class WallpaperDto {
   final String id;
   final String url;
@@ -68,13 +66,15 @@ final class WallpaperDto {
   });
 
   factory WallpaperDto.fromJson(Map<String, dynamic> json) {
-    final uploader = parseObjectField(json['uploader']);
-    final thumbs = parseObjectField(json['thumbs']);
+    final uploaderJson = parseObjectField(json['uploader']);
+    final thumbsJson = parseObjectField(json['thumbs']);
     return WallpaperDto(
       id: parseStringField(json['id']) ?? '',
       url: parseStringField(json['url']) ?? '',
       shortUrl: parseStringField(json['short_url']),
-      uploader: uploader == null ? null : UploaderDto.fromJson(uploader),
+      uploader: uploaderJson == null
+          ? null
+          : UploaderDto.fromJson(uploaderJson),
       views: parseIntField(json['views']) ?? 0,
       favorites: parseIntField(json['favorites']) ?? 0,
       source: parseStringField(json['source']) ?? '',
@@ -90,7 +90,9 @@ final class WallpaperDto {
       // Malformed entries are skipped instead of rejecting the response.
       colors: parseStringListField(json['colors']),
       path: parseStringField(json['path']) ?? '',
-      thumbs: thumbs == null ? const ThumbsDto() : ThumbsDto.fromJson(thumbs),
+      thumbs: thumbsJson == null
+          ? const ThumbsDto()
+          : ThumbsDto.fromJson(thumbsJson),
       tags: [
         for (final tag in parseObjectListField(json['tags']))
           TagDto.fromJson(tag),

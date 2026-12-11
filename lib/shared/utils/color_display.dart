@@ -5,22 +5,14 @@ import 'package:material_ui/material_ui.dart';
 
 import 'hex_color.dart';
 
-/// Presentation helpers for arbitrary wallpaper colors.
-///
-/// Nothing here writes color names back to storage: a saved collection keeps
-/// its original hex name as its identity, while these helpers only make that
-/// identity readable on screen.
+/// Display helpers for arbitrary wallpaper colors.
+// Display only: a saved collection keeps its hex name as its identity.
 abstract final class ColorDisplay {
   /// Minimum WCAG contrast for both a color card's title and its hex.
   static const double minimumContrast = 4.5;
 
-  /// Minimum contrast for a selection stroke against the card it outlines.
-  ///
-  /// Deliberately well below [minimumContrast]: a stroke only has to be
-  /// noticed against its card, and a text-grade tone turns into glare on dark
-  /// cards and a near-black band on pale ones. This is the usual threshold for
-  /// a non-text boundary, and it is only a floor — the tone targets below
-  /// decide how the stroke actually looks.
+  /// Minimum contrast for a selection stroke. A floor only: it must be
+  /// noticed, but a text-grade tone would glare on dark cards.
   static const double minimumSelectionContrast = 3.0;
 
   /// Converts Wallhaven's `#rgb` / `#rrggbb` into normalized `#RRGGBB`.
@@ -31,11 +23,8 @@ abstract final class ColorDisplay {
     return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
   }
 
-  /// Normalizes a wallpaper palette into a small list of `#RRGGBB` values.
-  ///
-  /// Unparseable entries are dropped, duplicates collapsed, and the list is
-  /// capped so a cover's palette stays a summary rather than a copy of every
-  /// colour the API returned.
+  /// Normalizes a palette to `#RRGGBB` values, dropping bad entries and
+  /// duplicates, capped at [limit].
   static List<String> normalizedPalette(Iterable<String> raw, {int limit = 5}) {
     final seen = <String>{};
     for (final value in raw) {
@@ -46,12 +35,8 @@ abstract final class ColorDisplay {
     return List.unmodifiable(seen);
   }
 
-  /// A friendly name for an arbitrary hex color, or `null` when unparseable.
-  ///
-  /// Names are descriptive, not authoritative: the nearest perceptual match
-  /// in a small offline palette is used, and the hex remains on screen as the
-  /// exact value. Matching happens in HCT so similar-looking colors land on
-  /// similar names instead of nearest RGB distance.
+  /// Friendly name for a hex color, or `null` when unparseable.
+  // Nearest match in HCT, so similar-looking colors get similar names.
   static String? nameForHex(String raw) {
     final color = parseHexColor(raw);
     if (color == null) return null;
@@ -69,12 +54,7 @@ abstract final class ColorDisplay {
     return best.name;
   }
 
-  /// A foreground that stays related to [background]'s hue and reaches
-  /// [minimumContrast].
-  ///
-  /// Starts with a lightly tinted tone on the readable side of the background
-  /// (pale for dark colors, deep for light ones) and only approaches pure
-  /// black or white when the shade leaves too little contrast headroom.
+  /// Foreground related to [background]'s hue that reaches [minimumContrast].
   static Color onColorFor(Color background) {
     final opaque = Color(0xFF000000 | (background.toARGB32() & 0xFFFFFF));
     final hct = Hct.fromInt(opaque.toARGB32());
@@ -105,24 +85,9 @@ abstract final class ColorDisplay {
         : black;
   }
 
-  /// A selection stroke for a card painted in [background].
-  ///
-  /// The stroke keeps the swatch's own hue, lightly desaturated, so it reads
-  /// as belonging to the card rather than as a foreign accent. Its direction
-  /// follows the card — a pale stroke on dark cards, a deep one on light cards
-  /// — because a stroke can only separate from the fill it sits on.
-  ///
-  /// [brightness] then decides how far the stroke travels, which is what keeps
-  /// the two themes looking alike: light mode wants a brighter pale and a
-  /// softer deep (a fixed deep target turned yellow and green into near-black
-  /// bands), while dark mode wants a deeper deep and needs no change to its
-  /// pale stroke. [minimumSelectionContrast] is only a floor that pushes a
-  /// too-subtle stroke further out; it never pulls one back.
-  ///
-  /// The stroke flips from pale to deep somewhere near the middle of the tone
-  /// range. That cliff is intentional: between a lighter and a darker stroke
-  /// there is nothing to see, so a mid-tone card can only be outlined by
-  /// committing to one side.
+  /// Selection stroke for a card in [background], in the swatch's hue.
+  // Pale on dark cards, deep on light ones; [brightness] sets how far it
+  // travels, and [minimumSelectionContrast] only pushes it further out.
   static Color selectionColorFor(
     Color background, {
     Brightness brightness = Brightness.light,
@@ -148,10 +113,10 @@ abstract final class ColorDisplay {
 
   /// WCAG 2.1 relative-luminance contrast ratio.
   static double contrastRatio(Color a, Color b) {
-    final la = _relativeLuminance(a);
-    final lb = _relativeLuminance(b);
-    final lighter = math.max(la, lb);
-    final darker = math.min(la, lb);
+    final luminanceA = _relativeLuminance(a);
+    final luminanceB = _relativeLuminance(b);
+    final lighter = math.max(luminanceA, luminanceB);
+    final darker = math.min(luminanceA, luminanceB);
     return (lighter + 0.05) / (darker + 0.05);
   }
 
@@ -167,29 +132,28 @@ abstract final class ColorDisplay {
     return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0);
   }
 
-  static double _distance(Hct a, Hct b) {
-    final hueDelta = _hueDistance(a.hue, b.hue);
-    final chromaDelta = a.chroma - b.chroma;
-    final toneDelta = a.tone - b.tone;
-    // Hue is meaningless for near-gray colors, so fade its weight out as
-    // chroma drops. Tone matters most to how a color reads (light/dark).
-    final hueWeight = (math.min(a.chroma, b.chroma) / 50).clamp(0.0, 1.0);
+  static double _distance(Hct first, Hct second) {
+    final hueDelta = _hueDistance(first.hue, second.hue);
+    final chromaDelta = first.chroma - second.chroma;
+    final toneDelta = first.tone - second.tone;
+    // Hue weight fades out near gray, where hue is meaningless; tone matters most.
+    final hueWeight = (math.min(first.chroma, second.chroma) / 50).clamp(
+      0.0,
+      1.0,
+    );
     return toneDelta * toneDelta * 1.5 +
         chromaDelta * chromaDelta +
         hueDelta * hueDelta * hueWeight;
   }
 
-  static double _hueDistance(double a, double b) {
-    final delta = (a - b).abs() % 360;
+  static double _hueDistance(double first, double second) {
+    final delta = (first - second).abs() % 360;
     return delta > 180 ? 360 - delta : delta;
   }
 }
 
-/// Small offline palette of readable names.
-///
-/// Kept compact on purpose: exact CSS names for every corner of the gamut add
-/// bytes and maintenance for little benefit when the hex is always shown.
-const _palette = <(String, String)>[
+// Small offline palette of readable names; the hex is always shown too.
+const _namedColorPalette = <(String, String)>[
   ('#663399', 'Vivid Purple'),
   ('#800080', 'Purple'),
   ('#4B0082', 'Indigo'),
@@ -273,7 +237,7 @@ const _palette = <(String, String)>[
 ];
 
 final List<_NamedColor> _namedColors = [
-  for (final (hex, name) in _palette) _NamedColor(hex, name),
+  for (final (hex, name) in _namedColorPalette) _NamedColor(hex, name),
 ];
 
 final class _NamedColor {

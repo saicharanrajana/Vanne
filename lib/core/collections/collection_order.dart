@@ -1,29 +1,9 @@
 import 'collection_entry.dart';
 
-/// Reconciles the persisted collection order against the rows that exist.
-///
-/// The order is stored separately from collection content so existing rows keep
-/// their JSON shape. Separate stores mean the two can drift: a crash between a
-/// row write and an order write leaves an id pointing at nothing, or a row with
-/// no position. [resolve] is the single repair step for both directions, and it
-/// is safe to run on every launch because it is idempotent:
-///
-/// * stored ids that no longer exist are dropped,
-/// * duplicate ids keep their first position,
-/// * rows missing from the stored order are appended in creation order,
-/// * two rows created in the same microsecond fall back to id order, so the
-///   result never depends on map iteration.
-///
-/// A `null` [stored] means no order has ever been written (a fresh install, or
-/// an install upgraded from the version that sorted by creation date). Every
-/// row is then placed in creation order, which is exactly what those installs
-/// showed before the upgrade, with restored curated collections appended after
-/// them in their own deterministic creation order.
+/// Joins stored ids against existing rows: drop missing/dupes, append the
+/// rest in creation order (id breaks ties). Result has every row once.
 abstract final class CollectionOrder {
-  /// Returns the display order for [entries] as a list of collection ids.
-  ///
-  /// The result always contains every id in [entries] exactly once, so callers
-  /// can treat it as authoritative.
+  /// Display order of [entries] as ids, each exactly once.
   static List<String> resolve({
     required List<String>? stored,
     required Iterable<CollectionEntry> entries,
@@ -46,8 +26,8 @@ abstract final class CollectionOrder {
     return ordered;
   }
 
-  static int _byCreation(CollectionEntry a, CollectionEntry b) {
-    final byDate = a.createdAt.compareTo(b.createdAt);
-    return byDate != 0 ? byDate : a.id.compareTo(b.id);
+  static int _byCreation(CollectionEntry first, CollectionEntry second) {
+    final byDate = first.createdAt.compareTo(second.createdAt);
+    return byDate != 0 ? byDate : first.id.compareTo(second.id);
   }
 }

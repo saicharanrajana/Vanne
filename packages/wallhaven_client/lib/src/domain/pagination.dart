@@ -1,17 +1,12 @@
 /// Pagination metadata models for listing endpoints.
 library;
 
-/// One page of paginated results with explicit pagination metadata.
-///
-/// Pagination is always explicit in this client: callers request pages via
-/// [currentPage]/[hasNextPage]; nothing ever crawls ahead automatically.
+/// One page of results. Pages are requested explicitly; nothing is
+/// fetched ahead automatically.
 class PaginatedResult<T> {
   final List<T> items;
 
-  /// Full metadata: page counters, query echo and any random-search seed.
-  ///
-  /// The convenience getters below delegate here so there is a single
-  /// source of truth for pagination state.
+  /// Page counters, query echo and random-search seed. Getters read here.
   final SearchMeta meta;
 
   const PaginatedResult({required this.items, required this.meta});
@@ -49,8 +44,7 @@ final class SearchMeta {
   /// Structured echo of an exact-tag search (`id:123`).
   final ExactTagQuery? exactTagQuery;
 
-  /// Seed to pass between pages of a random-sorted search so results do
-  /// not repeat across pages. Null unless sorting was random.
+  /// Seed passed between random-sort pages so results do not repeat.
   final String? seed;
 
   const SearchMeta({

@@ -7,21 +7,16 @@ import 'download_destination.dart';
 /// Result of a user-initiated folder choice, for snack feedback.
 enum DestinationPickOutcome { picked, canceled, failed, busy }
 
-/// Owns the download destination: the persisted parent-folder grant, its live
-/// availability, and the in-progress picker state.
-///
-/// The app keeps the **only** record of which tree it writes into
-/// ([SettingsStore]); the OS owns the grant itself. Restoring re-validates the
-/// grant so a revoked or moved folder surfaces as [DestinationAccess.lost]
-/// instead of failing silently at download time.
+/// Owns the download destination and its grant availability.
+/// Restoring re-validates the grant so a lost folder surfaces early.
 final class DownloadDestinationController {
   DownloadDestinationController(
-    this._store, {
+    this._settingsStore, {
     DownloadStoragePlatform? platform,
-  }) : _platform = platform ?? const DownloadStoragePlatform();
+  }) : _storagePlatform = platform ?? const DownloadStoragePlatform();
 
-  final SettingsStore _store;
-  final DownloadStoragePlatform _platform;
+  final SettingsStore _settingsStore;
+  final DownloadStoragePlatform _storagePlatform;
 
   /// Active destination; defaults to `Pictures/<app folder>`.
   final _destination = signal<DownloadDestination>(
@@ -31,38 +26,36 @@ final class DownloadDestinationController {
   late final ReadonlySignal<DownloadDestination> destination = _destination
       .readonly();
 
-  /// Whether the chosen tree still grants access. Always
-  /// [DestinationAccess.available] for the default destination.
   final _access = signal(DestinationAccess.available);
 
   late final ReadonlySignal<DestinationAccess> access = _access.readonly();
 
   /// True while the system folder picker is open.
-  final _picking = signal(false);
+  final _isPickingFolder = signal(false);
 
-  late final ReadonlySignal<bool> picking = _picking.readonly();
+  late final ReadonlySignal<bool> picking = _isPickingFolder.readonly();
 
   /// Last picker failure, already phrased for display.
   final _error = signal<String?>(null);
 
   late final ReadonlySignal<String?> error = _error.readonly();
 
-  int _activeSaves = 0;
-  final _deferredReleases = <String>{};
+  int _activeSaveCount = 0;
+  final _pendingReleases = <String>{};
 
   /// Restores the persisted destination and re-validates its grant.
   Future<void> restore() async {
-    final treeUri = _store.downloadTreeUri;
-    final label = _store.downloadParentLabel;
+    final treeUri = _settingsStore.downloadTreeUri;
+    final label = _settingsStore.downloadParentLabel;
     if (treeUri == null || label == null) return;
 
     _destination.set(
       ChosenDownloadDestination(treeUri: treeUri, parentLabel: label),
     );
-    final result = await _platform.checkParent(treeUri);
+    final result = await _storagePlatform.checkParent(treeUri);
     switch (result) {
       case ParentAccessAvailable(:final label):
-        // Providers may rename a folder without invalidating the grant.
+        // Folder may have been renamed.
         if (label.isNotEmpty) {
           _destination.set(
             ChosenDownloadDestination(treeUri: treeUri, parentLabel: label),
@@ -72,22 +65,19 @@ final class DownloadDestinationController {
       case ParentAccessLost():
         _access.set(DestinationAccess.lost);
       case ParentAccessUnknown():
-        // Cannot prove the grant is gone; keep it and let a save report the
-        // concrete failure rather than silently redirecting.
+        // Cannot prove the grant is gone; keep it.
         _access.set(DestinationAccess.available);
     }
   }
 
-  /// Opens the system folder picker and persists the picked parent.
-  ///
-  /// Cancelling leaves the previous destination untouched. A concurrent pick
-  /// returns [DestinationPickOutcome.busy] without overwriting the pending one.
+  /// Opens the picker and persists the pick. Cancel keeps the old folder;
+  /// a concurrent pick returns busy.
   Future<DestinationPickOutcome> chooseParent() async {
-    if (_picking.value) return DestinationPickOutcome.busy;
-    _picking.set(true);
+    if (_isPickingFolder.value) return DestinationPickOutcome.busy;
+    _isPickingFolder.set(true);
     _error.set(null);
     try {
-      final result = await _platform.pickParent();
+      final result = await _storagePlatform.pickParent();
       switch (result) {
         case ParentPickCanceled():
           return DestinationPickOutcome.canceled;
@@ -95,10 +85,9 @@ final class DownloadDestinationController {
           _error.set(message);
           return DestinationPickOutcome.failed;
         case ParentPicked(:final treeUri, :final label):
-          // The native side validated read+write before returning, so the
-          // new grant is safe to persist. Only now may the old one go.
+          // Grant was validated natively; only now release the old one.
           final previous = _destination.peek().treeUri;
-          await _store.setDownloadDestination(
+          await _settingsStore.setDownloadDestination(
             treeUri: treeUri,
             parentLabel: label,
           );
@@ -106,24 +95,21 @@ final class DownloadDestinationController {
             ChosenDownloadDestination(treeUri: treeUri, parentLabel: label),
           );
           _access.set(DestinationAccess.available);
-          // Re-selecting a folder that was queued for release keeps it: it is
-          // the live destination again, so its grant must survive.
-          _deferredReleases.remove(treeUri);
+          _pendingReleases.remove(treeUri); // live again: keep its grant
           if (previous != null && previous != treeUri) {
             _release(previous);
           }
           return DestinationPickOutcome.picked;
       }
     } finally {
-      _picking.set(false);
+      _isPickingFolder.set(false);
     }
   }
 
-  /// Returns to the default `Pictures/<app folder>` destination and releases the
-  /// chosen folder's grant.
+  /// Back to the default folder; release the chosen grant.
   Future<void> resetToDefault() async {
     final previous = _destination.peek();
-    await _store.clearDownloadDestination();
+    await _settingsStore.clearDownloadDestination();
     _destination.set(const DefaultDownloadDestination());
     _access.set(DestinationAccess.available);
     _error.set(null);
@@ -131,47 +117,42 @@ final class DownloadDestinationController {
     if (treeUri != null) _release(treeUri);
   }
 
-  /// Marks the destination that actually failed as unusable, so Settings can
-  /// offer "choose again" or "use default".
-  ///
-  /// [treeUri] is the destination snapshotted when the write started. When the
-  /// user has since picked another folder, that newer folder is untouched —
-  /// otherwise a stale failure would accuse a healthy destination.
+  /// Marks the failed (snapshotted) destination unusable. A newer picked
+  /// folder is untouched.
   void markAccessLost(String? treeUri) {
     if (treeUri == null) return;
     if (_destination.peek().treeUri != treeUri) return;
     _access.set(DestinationAccess.lost);
   }
 
-  /// Called by [DownloadService] around a write so grants are never released
-  /// while a save still needs them.
-  void beginSave() => _activeSaves++;
+  // Around writes, so grants are not released mid-save.
+  void beginSave() => _activeSaveCount++;
 
   void endSave() {
-    if (_activeSaves > 0) _activeSaves--;
-    if (_activeSaves > 0 || _deferredReleases.isEmpty) return;
+    if (_activeSaveCount > 0) _activeSaveCount--;
+    if (_activeSaveCount > 0 || _pendingReleases.isEmpty) return;
     final current = _destination.peek().treeUri;
-    final pending = _deferredReleases.toList();
-    _deferredReleases.clear();
+    final pending = _pendingReleases.toList();
+    _pendingReleases.clear();
     for (final treeUri in pending) {
       // Never release the grant the app is currently saving into.
       if (treeUri == current) continue;
-      _platform.releaseParent(treeUri);
+      _storagePlatform.releaseParent(treeUri);
     }
   }
 
   void _release(String treeUri) {
-    if (_activeSaves > 0) {
-      _deferredReleases.add(treeUri);
+    if (_activeSaveCount > 0) {
+      _pendingReleases.add(treeUri);
       return;
     }
-    _platform.releaseParent(treeUri);
+    _storagePlatform.releaseParent(treeUri);
   }
 
   void dispose() {
     _destination.dispose();
     _access.dispose();
-    _picking.dispose();
+    _isPickingFolder.dispose();
     _error.dispose();
   }
 }

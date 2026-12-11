@@ -7,19 +7,9 @@ import 'cache/cache_interceptor.dart';
 import 'cache/cache_store.dart';
 import 'rate_limit_interceptor.dart';
 
-/// Builds the single [Dio] instance used by a [WallhavenClient].
-///
-/// This is the ONLY place in the package where a Dio instance is
-/// constructed, so transport configuration (timeouts, interceptor order)
-/// stays auditable. Tests inject their own Dio instead.
-///
-/// Interceptor order is load-bearing:
-/// 1. [ApiKeyInterceptor] — header present before any other logic runs.
-/// 2. [CacheInterceptor] — may short-circuit before the rate limiter so a
-///    cache hit does not consume rate budget.
-/// 3. [RateLimitInterceptor] — gates actual network sends.
-/// 4. Logging — added LAST per dio's own guidance, so it observes what
-///    earlier interceptors produced (including redaction of the key).
+/// Builds the [Dio] for a [WallhavenClient]; the only place one is made.
+/// Order matters: ApiKey → Cache → RateLimit → redacted logging. Cache
+/// before rate limit, so hits cost no rate budget. Logging is last.
 Dio buildDio(
   WallhavenConfig config, {
   required ApiKeyManager apiKeyManager,
@@ -36,9 +26,7 @@ Dio buildDio(
       responseType: ResponseType.json,
     ),
   );
-  // Decode JSON off the main isolate for every JSON response. Small pages
-  // pay a small isolate round-trip, but keeping all decoding off the UI
-  // thread guarantees no jank as response sizes grow.
+  // Decode JSON in an isolate so parsing never blocks the UI.
   dio.transformer = FusedTransformer(contentLengthIsolateThreshold: 0);
   dio.interceptors.addAll([
     ApiKeyInterceptor(apiKeyManager),
@@ -58,9 +46,8 @@ Dio buildDio(
   return dio;
 }
 
-/// A `LogInterceptor` that omits request headers, so API-key credentials are
-/// never written to debug logs (including a credential pinned before a key
-/// rotation).
+/// Logging with no request headers, so the API key is never logged
+/// (even a key pinned before a rotation).
 Interceptor createRedactingLogInterceptor(
   ApiKeyManager apiKeyManager, {
   void Function(String line)? logPrint,

@@ -6,19 +6,23 @@ import 'package:material_ui/material_ui.dart';
 import 'package:vanne/app/app_startup.dart';
 import 'package:vanne/app/launch_background.dart';
 
-/// Why: between Android's system splash (the real launcher icon on a solid
-/// colour) and the first real screen, the app drew *its own* unrelated icon on
-/// a slightly different background. On a debug build the bootstrap window is
+/// Why: between Android's system splash (the mark on a solid colour) and
+/// the first real screen, the app drew *its own* unrelated icon on a
+/// slightly different background. On a debug build the bootstrap window is
 /// long enough to see that as a "random icon" flash.
 ///
-/// The replacement contract these tests pin:
+/// The contract these tests pin:
 /// 1. the Flutter launch frame is plain — no icon, no mark, nothing to flash;
 /// 2. it is painted in the exact colour Android uses for its launch window, so
-///    the system splash icon simply fades out over an identical background;
-/// 3. the splash uses only the transparent launcher foreground, allowing its
-///    background to stay white/black independently of the fixed-white launcher;
-/// 4. the Android resources are mirrored in the regeneration templates, so
-///    `flutter create` + `tool/apply_android_overrides.sh` cannot lose them.
+///    the system splash simply hands off over an identical background;
+/// 3. the native splash is generated and managed by flutter_native_splash
+///    (preserved until the first screen is ready) — the pre-31 window is
+///    the launch colour plus the centred mark, and API 31+ draws the
+///    generated android12splash with an invisible (background-coloured)
+///    circle;
+/// 4. every generated Android resource is mirrored in the regeneration
+///    templates, so `flutter create` + `tool/apply_android_overrides.sh`
+///    cannot lose them.
 
 const _resDir = 'android/app/src/main/res';
 const _templateResDir = 'tool/android_overrides/res';
@@ -110,19 +114,33 @@ void main() {
       expect(LaunchBackground.dark, const Color(0xFF000000));
     });
 
-    test('launch window uses the colour and draws no app-side icon', () {
+    test('launch window is the colour field plus the centred mark', () {
       for (final drawable in [
         '$_resDir/drawable/launch_background.xml',
         '$_resDir/drawable-v21/launch_background.xml',
+        '$_resDir/drawable-night/launch_background.xml',
+        '$_resDir/drawable-night-v21/launch_background.xml',
       ]) {
         final xml = _read(drawable);
-        expect(xml, contains('@color/launch_background'), reason: drawable);
-        // A bitmap here would be a second, app-drawn splash icon.
-        expect(xml, isNot(contains('<bitmap')), reason: drawable);
+        expect(xml, contains('@drawable/background'), reason: drawable);
+        expect(xml, contains('@drawable/splash'), reason: drawable);
+      }
+      // The solid field behind the mark exists at every density.
+      for (final dir in [
+        'drawable',
+        'drawable-v21',
+        'drawable-night',
+        'drawable-night-v21',
+      ]) {
+        expect(
+          File('$_resDir/$dir/background.png').existsSync(),
+          isTrue,
+          reason: '$dir/background.png must exist',
+        );
       }
     });
 
-    test('API 31+ splash uses the theme colour and transparent mark layer', () {
+    test('API 31+ splash uses the theme colour and generated splash icon', () {
       for (final styles in [
         '$_resDir/values-v31/styles.xml',
         '$_resDir/values-night-v31/styles.xml',
@@ -138,9 +156,20 @@ void main() {
         );
         expect(
           xml,
-          contains('@drawable/ic_launcher_foreground'),
+          contains('@drawable/android12splash'),
           reason:
-              '$styles must use the transparent mark, not the white launcher tile',
+              '$styles must use the generated android12 splash (mark small '
+              'in a 960px canvas), not the launcher tile',
+        );
+        // The circle behind the icon is pinned to the splash background,
+        // so it can never show as a disc around the mark.
+        expect(
+          xml,
+          contains(
+            '<item name="android:windowSplashScreenIconBackgroundColor">'
+            '@color/launch_background</item>',
+          ),
+          reason: styles,
         );
         expect(
           xml,
@@ -158,14 +187,42 @@ void main() {
         'values/launch_colors.xml',
         'values-night/launch_colors.xml',
         'values/colors.xml',
+        'values/styles.xml',
+        'values-night/styles.xml',
         'drawable/launch_background.xml',
         'drawable-v21/launch_background.xml',
+        'drawable-night/launch_background.xml',
+        'drawable-night-v21/launch_background.xml',
         'values-v31/styles.xml',
         'values-night-v31/styles.xml',
       ]) {
         expect(
           _read('$_templateResDir/$rel'),
           _read('$_resDir/$rel'),
+          reason: 'template copy of $rel must match the live resource',
+        );
+      }
+      // The generated bitmaps (flutter_native_splash output) mirror too:
+      // the override script copies the whole res/ tree.
+      const densities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
+      final bitmaps = <String>[
+        for (final d in densities) ...[
+          'drawable-$d/splash.png',
+          'drawable-$d/android12splash.png',
+          'drawable-night-$d/android12splash.png',
+        ],
+        'drawable/background.png',
+        'drawable-v21/background.png',
+        'drawable-night/background.png',
+        'drawable-night-v21/background.png',
+      ];
+      for (final rel in bitmaps) {
+        final live = File('$_resDir/$rel');
+        final template = File('$_templateResDir/$rel');
+        expect(live.existsSync(), isTrue, reason: 'live $rel must exist');
+        expect(
+          template.readAsBytesSync(),
+          live.readAsBytesSync(),
           reason: 'template copy of $rel must match the live resource',
         );
       }

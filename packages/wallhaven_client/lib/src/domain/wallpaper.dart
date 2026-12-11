@@ -4,14 +4,10 @@ library;
 import 'purity.dart';
 import 'tag.dart';
 
-/// A wallpaper's dominant color as a hex string (with `#`), as delivered
-/// by the API. Display-only; not a search parameter.
+/// Dominant color as a hex string with `#`, as sent by the API.
 typedef WallpaperColor = String;
 
-/// Thumbnail URLs for a wallpaper.
-///
-/// The API provides these explicitly; clients must never reconstruct
-/// Wallhaven image URLs themselves.
+/// Thumbnail URLs from the API. Never rebuild these URLs yourself.
 final class Thumbnails {
   /// Large thumbnail (~400px tall).
   final String? large;
@@ -24,8 +20,7 @@ final class Thumbnails {
 
   const Thumbnails({this.large, this.original, this.small});
 
-  /// The best URL for a grid cell: small when available, falling back to
-  /// progressively larger variants.
+  /// Preferred URL for a grid cell: small, then larger fallbacks.
   String? get bestForGrid => small ?? large ?? original;
 }
 
@@ -39,17 +34,11 @@ final class Uploader {
   /// Avatar URLs keyed by size (`200px`, `128px`, `32px`, `20px`).
   final Map<String, String> avatar;
 
-  const Uploader({
-    required this.username,
-    this.group,
-    this.avatar = const {},
-  });
+  const Uploader({required this.username, this.group, this.avatar = const {}});
 }
 
-/// A Wallhaven wallpaper.
-///
-/// Search listings populate every field except [uploader] and [tags]
-/// (those are only included by the detail endpoint `/w/{id}`).
+/// A wallpaper. Listings omit [uploader] and [tags]; only detail
+/// responses (`/w/{id}`) include them.
 final class Wallpaper {
   final String id;
 
@@ -82,8 +71,7 @@ final class Wallpaper {
   final int views;
   final int favorites;
 
-  /// Full-resolution image URL. May be empty for some entries; prefer
-  /// thumbnails for display and treat [path] as nullable-in-practice.
+  /// Full-size image URL; may be empty. Prefer thumbnails for display.
   final String path;
   final Thumbnails thumbnails;
 
@@ -116,8 +104,7 @@ final class Wallpaper {
     this.tags,
   });
 
-  /// True when this object came from the detail endpoint and therefore
-  /// carries uploader/tags.
+  /// True for detail responses, which carry uploader and tags.
   bool get hasDetails => uploader != null && tags != null;
 
   @override

@@ -5,7 +5,7 @@
 #   1. Android activity startup – `am start -W` TotalTime (platform launch
 #      timing: when the system considers the activity started/shown). It is
 #      NOT the Flutter engine's first frame and NOT "content ready";
-#      see docs/performance.md for how to measure those separately.
+#      measure those separately (e.g. engine timeline).
 #   2. idle   – presented frames + app CPU while the UI is at rest
 #   3. scroll – presented/dropped/janky frames and the frame-cadence histogram
 #
@@ -20,7 +20,7 @@
 #   tool/perf/measure.sh emulator-5554 "final" 5 10
 #
 # Run it on a quiet host: builds/tests on the same machine move cold start by
-# seconds. Interpreting results: docs/performance.md.
+# seconds.
 set -u
 
 SER=${1:?usage: measure.sh <serial> [label] [start-runs] [flings]}
@@ -37,7 +37,7 @@ EXIT_WRONG_LAYER=3  # a block was read but it is not a Flutter surface layer
 
 # >>> perf-helpers
 # Pure text helpers. Kept dependency-free so they can be exercised against
-# captured dumps (see docs/performance.md) without a device.
+# captured dumps without a device.
 
 now_ms() { python3 -c 'import time; print(int(time.time() * 1000))'; }
 

@@ -3,12 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 /// Floating trigger for the sort & filter sheet.
-///
-/// Browsing screens (search, tag/colour results, saved collections) show the
-/// sheet's trigger as one expressive FAB rather than a labelled chip: the
-/// glyph says what the control does, so no row of shelf-like text competes
-/// with the wallpaper grid and no empty space is left beside it. Discover
-/// hosts the same action inside the shell toolbar instead.
 final class FeedFilterFab extends StatelessWidget {
   const FeedFilterFab({required this.onPressed, this.triggerKey, super.key});
 
@@ -26,9 +20,7 @@ final class FeedFilterFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Return the button itself so Scaffold can place it above snackbars and
-    // account for safe areas and the on-screen keyboard. A full-body Align
-    // prevents Scaffold from knowing the FAB's bounds.
+    // Return the button itself so Scaffold knows its bounds for placement.
     return M3EFab(
       key: triggerKey,
       icon: const Icon(PhosphorIconsBold.slidersHorizontal, size: 24),

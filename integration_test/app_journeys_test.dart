@@ -10,7 +10,7 @@ import '../test/support/test_app.dart';
 
 /// On-device integration journeys.
 ///
-/// These run the REAL app on an emulator/device (real engine, Hive, isolates
+/// These run the REAL app on an emulator/device (real engine, Drift, isolates
 /// and widget rendering) while the network and platform channels stay faked,
 /// so the run is deterministic and needs no connectivity or OS dialogs.
 ///

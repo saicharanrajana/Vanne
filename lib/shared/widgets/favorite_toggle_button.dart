@@ -8,16 +8,10 @@ import 'image_overlay_control.dart';
 
 /// Where a [FavoriteToggleButton] is painted.
 enum FavoriteToggleSurface {
-  /// Directly on wallpaper imagery (feed tiles, full-bleed detail).
-  ///
-  /// Uses [imageOverlayIconButtonDecoration]: a translucent dark scrim with an
-  /// opaque white glyph, so the control reads on both dark and bright photos.
+  /// On wallpaper imagery; uses [imageOverlayIconButtonDecoration].
   image,
 
   /// On a normal app surface (sheet, card, list row).
-  ///
-  /// Uses a tonal container with its matching foreground; the heart glyph and
-  /// toggle semantics communicate selection.
   surface,
 
   /// Floating over the wallpaper detail page using its derived color scheme.
@@ -27,18 +21,14 @@ enum FavoriteToggleSurface {
   subtle,
 }
 
-/// Shared favorite toggle with M3E press motion and a selected glyph pop.
-///
-/// Selection is conveyed by the glyph (outline versus filled heart) plus the
-/// button's toggle semantics. The outer shape stays stable while it toggles.
+/// Shared favorite toggle. Selection shows in the glyph (outline vs filled).
 final class FavoriteToggleButton extends StatelessWidget {
   final bool selected;
   final VoidCallback? onPressed;
   final M3EIconButtonSize size;
   final Size? visualSize;
 
-  /// Explicit glyph size; `null` inherits the size the component resolves for
-  /// [size], which is what feed tiles want.
+  /// Explicit glyph size; `null` inherits the size resolved for [size].
   final double? iconSize;
   final FavoriteToggleSurface surface;
 

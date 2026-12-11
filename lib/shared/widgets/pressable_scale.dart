@@ -6,19 +6,9 @@ import 'package:motor/motor.dart';
 import '../../app/theme/app_motion.dart';
 import '../utils/motion_preferences.dart';
 
-/// Spring-driven press feedback for tappable content.
-///
-/// The app disables Material ripples/splashes globally ([AppTheme]), which
-/// leaves tiles and icon buttons over imagery with no tactile response.
-/// This restores one: while a pointer is down anywhere over the child, the
-/// child springs to [pressedScale] on [AppMotion.press] and springs back
-/// on release/cancel.
-///
-/// Uses a [Listener] (not [GestureDetector]) so it never competes with
-/// the child's own tap handling; safe to wrap tiles and custom controls.
-///
-/// Honors reduced-motion: when the platform requests fewer animations the
-/// scale snaps instead of springing (`motion.active` off).
+/// Spring press feedback for tappable content. The app disables ripples,
+/// so this is the pressed response; a [Listener] keeps it from competing
+/// with the child's own taps. Reduced motion snaps instead of springing.
 class PressableScale extends StatefulWidget {
   const PressableScale({
     super.key,

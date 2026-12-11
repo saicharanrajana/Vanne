@@ -1,10 +1,11 @@
 name: CI
 
+# PRs to dev only. Direct pushes to dev are blocked, and the strict
+# up-to-date rule means the merge tree is the tree this run tested —
+# re-running on merge to dev would just repeat the same checks.
 on:
   pull_request:
-    branches: [main, dev]
-  push:
-    branches: [main, dev]
+    branches: [dev]
 
 # A superseded run on the same branch/PR is dead work: cancel it instead of
 # paying for a full Gradle build nobody will read.
@@ -25,8 +26,25 @@ jobs:
   quality:
     name: Analyze and test
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
+      # Fail in seconds on a bad title instead of after a full run.
+      # (Was a separate PR-title workflow; folded in here.)
+      - name: Check PR title follows Conventional Commits
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if ! printf '%s' "$TITLE" | grep -qE '^(feat|fix|docs|chore|refactor|test|style|perf|build|ci|revert)(\([a-zA-Z0-9_-]+\))?(!)?: .+'; then
+            echo "PR title does not follow Conventional Commits: $TITLE"
+            echo "Expected: <type>(<optional scope>)!: <description>"
+            echo "Allowed types: feat fix docs chore refactor test style perf build ci revert"
+            exit 1
+          fi
+          if [ "$(printf '%s' "$TITLE" | wc -c)" -gt 72 ]; then
+            echo "PR title is longer than 72 characters: $TITLE"
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
 
       - uses: subosito/flutter-action@v2
@@ -71,7 +89,7 @@ jobs:
   apk:
     name: Build release APK
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -160,26 +178,5 @@ jobs:
           name: vanne-apk
           path: build/app/outputs/flutter-apk/app-release.apk
 
-  # Keeps the workflow's historical job/check name as the single required
-  # status, so existing branch protection keeps working while `quality` and
-  # `apk` run in parallel. Both must succeed for this gate to pass.
-  build:
-    name: Analyze, test and build APK
-    if: always()
-    needs: [quality, apk]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Check required job results
-        env:
-          QUALITY_RESULT: ${{ needs.quality.result }}
-          APK_RESULT: ${{ needs.apk.result }}
-        run: |
-          set -euo pipefail
-          printf 'quality=%s\napk=%s\n' "$QUALITY_RESULT" "$APK_RESULT"
-          for result in "$QUALITY_RESULT" "$APK_RESULT"; do
-            if [ "$result" != "success" ]; then
-              echo "::error::A required CI job did not succeed (result: $result)."
-              exit 1
-            fi
-          done
+  # No gate job: branch protection on dev requires the two job checks
+  # above ("Analyze and test", "Build release APK") directly.

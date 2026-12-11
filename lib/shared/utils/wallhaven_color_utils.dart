@@ -1,37 +1,37 @@
 import 'package:wallhaven_client/wallhaven_client.dart';
 
-/// Maps an arbitrary hex string (with or without `#`, any casing) to the
-/// nearest documented Wallhaven search color.
-///
-/// Wallhaven only supports 29 discrete `colors=` values; wallpapers' palettes
-/// are arbitrary. We pick the Euclidean-nearest wire color so tapping
-/// `#EA4C88` still filters rather than returning unfiltered results.
+/// Nearest Wallhaven search color for a hex string (any case, `#` optional).
+// Wallhaven accepts only 29 discrete colors, so an exact palette color
+// must map to the nearest one instead of filtering nothing.
 WallhavenColor? wallhavenColorForHex(String hex) {
-  var raw = hex.trim().replaceFirst('#', '').toLowerCase();
-  if (raw.length == 3) raw = raw.split('').map((c) => '$c$c').join();
-  if (raw.length != 6) return null;
-  final r = int.tryParse(raw.substring(0, 2), radix: 16);
-  final g = int.tryParse(raw.substring(2, 4), radix: 16);
-  final b = int.tryParse(raw.substring(4, 6), radix: 16);
-  if (r == null || g == null || b == null) return null;
-  // Exact match first — avoids distance work when possible.
-  for (final c in WallhavenColor.values) {
-    if (c.hex.toLowerCase() == raw) return c;
+  var hexText = hex.trim().replaceFirst('#', '').toLowerCase();
+  if (hexText.length == 3) {
+    hexText = hexText.split('').map((digit) => '$digit$digit').join();
   }
-  WallhavenColor? best;
-  var bestDist = double.infinity;
-  for (final c in WallhavenColor.values) {
-    final cr = int.parse(c.hex.substring(0, 2), radix: 16);
-    final cg = int.parse(c.hex.substring(2, 4), radix: 16);
-    final cb = int.parse(c.hex.substring(4, 6), radix: 16);
-    final dr = (r - cr).toDouble();
-    final dg = (g - cg).toDouble();
-    final db = (b - cb).toDouble();
-    final dist = dr * dr + dg * dg + db * db;
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = c;
+  if (hexText.length != 6) return null;
+  final red = int.tryParse(hexText.substring(0, 2), radix: 16);
+  final green = int.tryParse(hexText.substring(2, 4), radix: 16);
+  final blue = int.tryParse(hexText.substring(4, 6), radix: 16);
+  if (red == null || green == null || blue == null) return null;
+  // Exact match first.
+  for (final color in WallhavenColor.values) {
+    if (color.hex.toLowerCase() == hexText) return color;
+  }
+  WallhavenColor? bestColor;
+  var bestDistance = double.infinity;
+  for (final color in WallhavenColor.values) {
+    final candidateRed = int.parse(color.hex.substring(0, 2), radix: 16);
+    final candidateGreen = int.parse(color.hex.substring(2, 4), radix: 16);
+    final candidateBlue = int.parse(color.hex.substring(4, 6), radix: 16);
+    final redDelta = (red - candidateRed).toDouble();
+    final greenDelta = (green - candidateGreen).toDouble();
+    final blueDelta = (blue - candidateBlue).toDouble();
+    final distance =
+        redDelta * redDelta + greenDelta * greenDelta + blueDelta * blueDelta;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestColor = color;
     }
   }
-  return best;
+  return bestColor;
 }

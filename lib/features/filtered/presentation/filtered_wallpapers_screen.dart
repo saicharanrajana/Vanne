@@ -21,14 +21,8 @@ import '../../favorites/application/favorites_controller.dart';
 import '../application/filtered_wallpapers_controller.dart';
 import '../../collections/application/collections_controller.dart';
 
-/// Ephemeral wallpapers list opened from a tapped tag or color.
-///
-/// Looks like collection explore (paginated grid, sort & filter) but offers a
-/// collection toggle in the app bar: an outlined `+ Add` saves this search as
-/// a collection and becomes a filled `✓ Added`, which removes that same
-/// collection again. The browsing page stays exactly where it is either way.
-/// Curated default collections are permanent, so their pages show no toggle at
-/// all rather than a button that cannot be honoured.
+/// Wallpapers for a tapped tag or colour. App-bar toggle saves/removes
+/// this search as a collection; curated defaults show no toggle.
 final class FilteredWallpapersScreen extends StatefulWidget {
   final String title;
   final String query;
@@ -66,13 +60,10 @@ final class _FilteredWallpapersScreenState
     super.dispose();
   }
 
-  /// Guards the collection toggle against double taps: collection create and
-  /// delete are async, and two overlapping calls could create duplicates or
-  /// delete a row that is about to be recreated.
+  /// Guards the collection toggle against double taps.
   bool _collectionBusy = false;
 
-  /// Exact id created by this page instance. A session-only filter change must
-  /// not make the just-saved collection disappear from the toggle state.
+  /// Id this page created; a later filter change must not lose the toggle.
   String? _sessionSavedCollectionId;
 
   String get _heroScope {
@@ -84,12 +75,8 @@ final class _FilteredWallpapersScreenState
 
   String get _displayTitle => formatDisplayTitle(widget.title);
 
-  /// The collection this page's search is already saved as.
-  ///
-  /// Other saved collections require an exact effective search definition.
-  /// The one exception is the exact id this page successfully created: its
-  /// filter is session-only and may change after saving, but the user still
-  /// expects this page's Added toggle to remove that same row.
+  /// Collection this search is saved as. Matches the exact search, except
+  /// for the id this page created (its filter may change after saving).
   CollectionEntry? _savedCollection(CollectionsController collections) {
     final sessionId = _sessionSavedCollectionId;
     if (sessionId != null) {
@@ -107,9 +94,7 @@ final class _FilteredWallpapersScreenState
     );
   }
 
-  /// The collection cover is the first wallpaper already fetched for this
-  /// query. Saving before the first page arrives (or for an empty query)
-  /// leaves the cover empty and falls back to a theme card.
+  /// First fetched wallpaper (the collection cover), or null.
   Wallpaper? get _coverWallpaper {
     final items = _controller.state.value.items;
     return items.isEmpty ? null : items.first;
@@ -120,9 +105,8 @@ final class _FilteredWallpapersScreenState
     return thumbnails?.large ?? thumbnails?.original ?? thumbnails?.small;
   }
 
-  /// Avoid a duplicate display name without treating that collision as proof
-  /// that a different search is already saved. Search identity is independent
-  /// of the generated presentation name.
+  /// Display name made unique; a name clash alone does not mean this
+  /// search is already saved.
   String _uniqueCollectionName(CollectionsController collections) {
     final used = {
       for (final entry in collections.entries.value)
@@ -135,16 +119,11 @@ final class _FilteredWallpapersScreenState
     }
   }
 
-  /// The cover's palette, taken from the listing entry that supplied the
-  /// cover, so nothing extra is fetched and the two always describe the same
-  /// wallpaper.
+  /// Cover palette, from the same wallpaper that supplied the cover.
   List<String> get _coverColors =>
       ColorDisplay.normalizedPalette(_coverWallpaper?.colors ?? const []);
 
-  /// Adds this search to Collections, or removes the collection it already has.
-  /// Persistence goes through the repository behind [CollectionsController],
-  /// which rolls back on failure, so the button only keeps a state that
-  /// actually stuck and the snackbar only reports one.
+  /// Adds this search to Collections, or removes its collection.
   Future<void> _toggleCollection() async {
     if (_collectionBusy) return;
     final collections = locator<CollectionsController>();
@@ -173,8 +152,7 @@ final class _FilteredWallpapersScreenState
         filter: _controller.filter.value,
         coverUrl: _coverUrl,
         coverColors: _coverColors,
-        // The origin is recorded here, where we still know which grid the
-        // user bookmarked. Backfills of old rows cannot recover this.
+        // Record origin here, where the source grid is known.
         origin: widget.colorHexes.isNotEmpty
             ? CollectionOrigin.color
             : CollectionOrigin.tag,
@@ -203,23 +181,20 @@ final class _FilteredWallpapersScreenState
     }
   }
 
-  /// Opens the sort & filter sheet for this tag/colour search.
-  ///
-  /// The trigger is a floating action instead of a chip row, so the results
-  /// grid keeps the full width and the sheet still drives the same request.
+  /// Opens the sort/filter sheet (FAB trigger, so the grid keeps full width).
   void _openFilters() {
     M3EHaptics.trigger(M3EHapticFeedback.light);
     showFeedFilterSheet(
       context,
       initial: _controller.filter.value,
-      onApply: (f) => _controller.applyFilter(f),
+      onApply: (filter) => _controller.applyFilter(filter),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorsController = locator<CollectionsController>();
+    final collectionsController = locator<CollectionsController>();
     final favorites = locator<FavoritesController>();
 
     return Scaffold(
@@ -259,8 +234,8 @@ final class _FilteredWallpapersScreenState
           );
 
           return NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              grid.maybeTriggerLoadMore(n);
+            onNotification: (notification) {
+              grid.maybeTriggerLoadMore(notification);
               return false;
             },
             child: CustomScrollView(
@@ -286,12 +261,12 @@ final class _FilteredWallpapersScreenState
                       ),
                       child: SignalBuilder(
                         builder: (context) {
-                          final saved = _savedCollection(colorsController);
-                          // A curated collection is permanent: it has no
-                          // removal control at all, not a disabled one. Its
-                          // tag page simply shows no toggle.
+                          final saved = _savedCollection(collectionsController);
+                          // Curated: no toggle at all, not a disabled one.
                           if (saved != null &&
-                              colorsController.isCuratedDefault(saved.id)) {
+                              collectionsController.isCuratedDefault(
+                                saved.id,
+                              )) {
                             return const SizedBox.shrink();
                           }
                           return CollectionMembershipButton(

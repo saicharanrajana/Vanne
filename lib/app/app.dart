@@ -13,14 +13,8 @@ import '../core/storage/settings_store.dart' show AppThemeMode;
 import '../features/settings/application/settings_controller.dart';
 import '../shared/widgets/app_snack.dart';
 
-/// Root widget.
-///
-/// Owns one [AppRouter] and rebuilds the M3E theme from settings
-/// signals: dynamic color (Material You with teal fallback), pitch-black
-/// surfaces and system/light/dark mode.
-///
-/// Dynamic schemes update on app resume and Android resource changes without
-/// remounting the router or resetting screen state.
+/// Root widget. Rebuilds the theme from settings and dynamic-color signals,
+/// without remounting the router.
 final class WallpaperApp extends StatefulWidget {
   const WallpaperApp({super.key});
 
@@ -59,12 +53,7 @@ final class _WallpaperAppState extends State<WallpaperApp> {
   Widget build(BuildContext context) {
     final settings = locator<SettingsController>();
 
-    // Single SignalBuilder watches:
-    // - settings.dynamicColor / themeMode / pitchBlack (via AppTheme)
-    // - The last valid light/dark dynamic schemes.
-    // Narrowing further would require splitting MaterialApp props, but the
-    // entire MaterialApp must rebuild to propagate a new ColorScheme anyway,
-    // so one builder is the minimal churn for this infrequent event.
+    // One builder: a new ColorScheme must rebuild MaterialApp anyway.
     return SignalBuilder(
       builder: (context) {
         final useDynamic = settings.dynamicColor.value;
@@ -75,22 +64,19 @@ final class _WallpaperAppState extends State<WallpaperApp> {
         };
         final pitchBlack = settings.pitchBlack.value;
         final lightDynamic = _dynamicPalette.lightScheme.value;
-        final darkDynamicLegacy = _dynamicPalette.darkScheme.value;
-        // Pitch black overwrites the surface ladder, so it keeps the scheme it
-        // has always used; normal dark uses the system-resolved surfaces.
+        final pluginDarkScheme = _dynamicPalette.darkScheme.value;
+        // Pitch black keeps the plugin scheme; normal dark uses resolved surfaces.
         final darkDynamic =
             (pitchBlack
-                ? darkDynamicLegacy
+                ? pluginDarkScheme
                 : _dynamicPalette.darkSurfaceScheme.value) ??
-            darkDynamicLegacy;
+            pluginDarkScheme;
 
         return MaterialApp.router(
           title: 'Prisma Wallpapers',
           debugShowCheckedModeBanner: false,
           scaffoldMessengerKey: AppSnack.messengerKey,
-          // material_ui owns the Material, Cupertino and Widgets delegates for
-          // this tree; the SDK's flutter_localizations equivalent is deprecated
-          // in Flutter 3.50.
+          // material_ui provides the localization delegates for this tree.
           localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
             AppLocalizations.delegate,
             ...GlobalMaterialLocalizations.delegates,

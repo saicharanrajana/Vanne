@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart';
+import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,37 +12,35 @@ import 'app/dependencies.dart';
 import 'shared/widgets/friendly_error_view.dart';
 
 Future<void> main() async {
-  // Plugin calls below need the binding; everything after this line is
-  // synchronous so the first frame can be requested immediately.
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
 
-  // Give the image cache headroom: the app's entire job is displaying large
-  // photos, and Flutter's default (~100 MiB / 1000 entries) evicts grid
-  // tiles after viewing a couple of full-res details, forcing constant disk
-  // re-decodes (visible as placeholder flashes).
+  // Keep the native splash until the first screen (or error) is ready.
+  FlutterNativeSplash.preserve(widgetsBinding: binding);
+
+  // Larger image cache, so grid tiles are not evicted after viewing details.
   PaintingBinding.instance.imageCache.maximumSizeBytes = 256 << 20;
   PaintingBinding.instance.imageCache.maximumSize = 4000;
 
-  // Friendly global error surface instead of the grey release box;
-  // long press copies diagnostics (visible only in debug).
   ErrorWidget.builder = (details) => FriendlyErrorView(details: details);
+
+  // Debug only: mark oversized image decodes so they are easy to spot.
+  if (kDebugMode) debugInvertOversizedImages = true;
 
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
-  // Paint the themed launch surface on the very first frame, then hydrate
-  // storage/DI behind it. Awaiting bootstrap() here used to leave the window
-  // blank for the whole serial I/O chain (observed ~1.7s cold start).
-  runApp(const AppStartup(initialize: _initialize, child: WallpaperApp()));
+  // Paint the first frame now; bootstrap runs behind it in AppStartup.
+  runApp(
+    AppStartup(
+      initialize: _initializeApp,
+      onReady: FlutterNativeSplash.remove,
+      child: const WallpaperApp(),
+    ),
+  );
 }
 
-/// App-wide async initialization, off the first-frame path.
-///
-/// Runs at most once per launch, and again after a failed attempt (services
-/// are reset by [AppStartup] first).
-Future<void> _initialize() async {
-  // Locale data for DateFormat before any UI can format a date (~5 ms).
+/// App-wide initialization, off the first-frame path.
+/// Safe to call again after a failure.
+Future<void> _initializeApp() async {
   await initializeDateFormatting();
-  // Hive, repositories, services, controllers (incl. API-key restore).
-  // Outfit is a bundled asset, so fonts never block or hit the network.
   await bootstrap();
 }

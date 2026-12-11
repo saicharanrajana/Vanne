@@ -1,17 +1,11 @@
 import '../enums/wallhaven_enums.dart';
 import 'search_query.dart';
 
-/// Strongly typed Wallhaven search request.
-///
-/// Maps 1:1 onto the documented `/search` query parameters. Default values
-/// match the API's defaults (latest SFW, all categories, `date_added` desc).
-/// Purity is always serialized because SFW-only and all-purity searches must
-/// remain distinct in transport caches and in-flight request deduplication.
+/// Search parameters for `GET /search`.
+/// Purity is always sent so cache and dedupe keys tell SFW-only and
+/// all-purity requests apart.
 final class WallhavenSearchRequest {
-  /// Raw query string for power users who want full control of `q` syntax.
-  ///
-  /// Mutually exclusive with [structuredQuery] — passing both throws
-  /// [ArgumentError] at construction.
+  /// Raw `q` string. Mutually exclusive with [structuredQuery].
   final String? query;
 
   /// Structured equivalent of [query], built with [WallhavenQuery].
@@ -20,20 +14,17 @@ final class WallhavenSearchRequest {
   /// Categories bitfield (defaults to all three enabled).
   final Set<WallhavenCategory> categories;
 
-  /// Purity bitfield. Defaults to SFW only; including
-  /// [WallhavenPurity.nsfw] requires an API key server-side.
+  /// Purity bitfield. Defaults to SFW only. NSFW needs an API key.
   final Set<WallhavenPurity> purity;
 
   final WallhavenSorting sorting;
 
   final WallhavenOrder order;
 
-  /// Time window; only meaningful when [sorting] is
-  /// [WallhavenSorting.toplist].
+  /// Time window; only when sorting is toplist.
   final WallhavenTopRange? topRange;
 
-  /// Minimum resolution in `WIDTHxHEIGHT` form, e.g. `1920x1080`
-  /// (`atleast` parameter).
+  /// Minimum resolution (`atleast`), e.g. `1920x1080`.
   final String? minResolution;
 
   /// Exact resolutions to include, e.g. `['1920x1080', '2560x1440']`.
@@ -45,26 +36,22 @@ final class WallhavenSearchRequest {
   /// Dominant-color filters.
   final Set<WallhavenColor> colors;
 
-  /// Tags to exclude via `-tag` tokens merged into the `q` parameter.
-  /// Normalized lower-case tag names; each must match `^[a-z0-9_-]+$`.
+  /// Tags to exclude (`-tag` tokens in `q`), each matching `^[a-z0-9_-]+$`.
   final Set<String> excludedTags;
 
   /// 1-based page number.
   final int page;
 
-  /// Seed for [WallhavenSorting.random]. Must match `[a-zA-Z0-9]{6}`.
-  ///
-  /// Pass the seed returned in a previous page's metadata between requests
-  /// so consecutive random pages do not repeat results.
+  /// Seed for random sorting (`[a-zA-Z0-9]{6}`). Pass the previous page's
+  /// seed so random pages do not repeat.
   final String? seed;
 
   static final _resolutionPattern = RegExp(r'^\d+x\d+$');
   static final _ratioPattern = RegExp(r'^(\d+x\d+|portrait|landscape)$');
   static final _seedPattern = RegExp(r'^[a-zA-Z0-9]{6}$');
-  static final _tagPattern = RegExp(r'^[a-z0-9_-]+$');
+  static final _excludedTagPattern = RegExp(r'^[a-z0-9_-]+$');
 
-  /// Creates a search request, validating formats eagerly so malformed
-  /// values fail at the call site rather than as an HTTP 400 later.
+  /// Creates a request, checking formats now rather than failing later with HTTP 400.
   WallhavenSearchRequest({
     this.query,
     this.structuredQuery,
@@ -123,7 +110,7 @@ final class WallhavenSearchRequest {
       throw ArgumentError.value(seed, 'seed', 'must match [a-zA-Z0-9]{6}');
     }
     for (final tag in excludedTags) {
-      if (tag.isEmpty || !_tagPattern.hasMatch(tag)) {
+      if (tag.isEmpty || !_excludedTagPattern.hasMatch(tag)) {
         throw ArgumentError.value(
           excludedTags,
           'excludedTags',
@@ -133,21 +120,19 @@ final class WallhavenSearchRequest {
     }
   }
 
-  /// Convenience copy helper returning a request targeting [newPage],
-  /// preserving every other parameter (including an explicit random seed).
-  WallhavenSearchRequest withPage(int newPage) => _copy(page: newPage);
+  /// Same request at [newPage].
+  WallhavenSearchRequest withPage(int newPage) => _copyWith(newPage: newPage);
 
   /// Convenience copy helper returning the same request with [newSeed]
   /// (pass `null` to drop an existing seed).
   WallhavenSearchRequest withSeed(String? newSeed) =>
-      _copy(seed: newSeed, replaceSeed: true);
+      _copyWith(newSeed: newSeed, replaceSeed: true);
 
-  /// Single copy implementation so a newly added field can never be
-  /// silently dropped by one of the copy helpers. [replaceSeed] selects
-  /// between keeping the current seed and using [seed].
-  WallhavenSearchRequest _copy({
-    int? page,
-    String? seed,
+  /// One copy path for both helpers, so no field is dropped. [replaceSeed]
+  /// picks the [newSeed] argument over the current seed.
+  WallhavenSearchRequest _copyWith({
+    int? newPage,
+    String? newSeed,
     bool replaceSeed = false,
   }) => WallhavenSearchRequest(
     query: query,
@@ -162,47 +147,44 @@ final class WallhavenSearchRequest {
     ratios: ratios,
     colors: colors,
     excludedTags: excludedTags,
-    page: page ?? this.page,
-    seed: replaceSeed ? seed : this.seed,
+    page: newPage ?? page,
+    seed: replaceSeed ? newSeed : seed,
   );
 
-  /// Wire-format query parameters. Null/empty/default-noop entries are
-  /// omitted except purity, which is always explicit; list values are
-  /// comma-joined per the API contract.
+  /// Wire query parameters. Defaults are omitted, except purity (always sent).
   Map<String, String> toQueryParameters() {
-    // Note: keys here are pre-encoding literals. dio/Uri percent-encode them
-    // exactly once when building the request URL.
-    final params = <String, String>{};
-    final rawQ = structuredQuery?.build() ?? query;
-    final tagsQ = excludedTags.map((t) => '-$t').join(' ');
-    final combined = [
-      if (rawQ != null && rawQ.isNotEmpty) rawQ,
-      if (tagsQ.isNotEmpty) tagsQ,
+    // Keys/values are raw here; Uri encodes them once when sending.
+    final queryParameters = <String, String>{};
+    final queryText = structuredQuery?.build() ?? query;
+    final excludedTagsText = excludedTags.map((tag) => '-$tag').join(' ');
+    final combinedQuery = [
+      if (queryText != null && queryText.isNotEmpty) queryText,
+      if (excludedTagsText.isNotEmpty) excludedTagsText,
     ].join(' ');
-    if (combined.isNotEmpty) params['q'] = combined;
+    if (combinedQuery.isNotEmpty) queryParameters['q'] = combinedQuery;
     if (categories.length != WallhavenCategory.values.length) {
-      params['categories'] = encodeCategories(categories);
+      queryParameters['categories'] = encodeCategories(categories);
     }
-    // Keep purity explicit even for SFW and all-purity requests. Although
-    // the API treats omitted/all as equivalent, the client cache and request
-    // deduper key on the wire query and must distinguish these policies.
-    params['purity'] = encodePurities(purity);
+    // Always explicit: cache/dedupe keys must tell purity policies apart.
+    queryParameters['purity'] = encodePurities(purity);
     if (sorting != WallhavenSorting.dateAdded) {
-      params['sorting'] = sorting.wireName;
+      queryParameters['sorting'] = sorting.wireName;
     }
     if (order != WallhavenOrder.desc) {
-      params['order'] = order.wireName;
+      queryParameters['order'] = order.wireName;
     }
-    if (topRange != null) params['topRange'] = topRange!.wireName;
-    if (minResolution != null) params['atleast'] = minResolution!;
-    if (resolutions.isNotEmpty) params['resolutions'] = resolutions.join(',');
-    if (ratios.isNotEmpty) params['ratios'] = ratios.join(',');
+    if (topRange != null) queryParameters['topRange'] = topRange!.wireName;
+    if (minResolution != null) queryParameters['atleast'] = minResolution!;
+    if (resolutions.isNotEmpty) {
+      queryParameters['resolutions'] = resolutions.join(',');
+    }
+    if (ratios.isNotEmpty) queryParameters['ratios'] = ratios.join(',');
     if (colors.isNotEmpty) {
-      params['colors'] = colors.map((c) => c.hex).join(',');
+      queryParameters['colors'] = colors.map((color) => color.hex).join(',');
     }
-    if (page > 1) params['page'] = '$page';
-    if (seed != null) params['seed'] = seed!;
-    return params;
+    if (page > 1) queryParameters['page'] = '$page';
+    if (seed != null) queryParameters['seed'] = seed!;
+    return queryParameters;
   }
 
   @override

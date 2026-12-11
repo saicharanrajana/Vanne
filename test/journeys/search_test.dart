@@ -1,12 +1,10 @@
-import 'dart:convert';
-
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:vanne/app/router/app_route.dart';
+import 'package:vanne/app/router/shell_navigation.dart';
 import 'package:vanne/core/collections/collection_entry.dart';
 
 import '../support/fake_wallhaven.dart';
@@ -85,34 +83,86 @@ double _rowOffset(WidgetTester tester, Finder row) {
 }
 
 void main() {
-  appTest('only a committed, trimmed query searches', (tester, app) async {
+  appTest('the search bar occupies the toolbar footprint', (tester, app) async {
+    await _openSearch(tester, app);
+    await pumpFrames(tester, 20, const Duration(milliseconds: 50));
+
+    final context = tester.element(find.byType(SearchPage));
+    final bar = tester.getRect(find.byType(M3ESearchBar));
+    final screenWidth =
+        tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    final screenHeight =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    final groupWidth = ShellNavigationToolbar.groupWidthOf(context);
+
+    expect(
+      bar.width,
+      closeTo(groupWidth, 0.5),
+      reason: 'same width as pill + FAB',
+    );
+    expect(
+      bar.height,
+      closeTo(ShellNavigationToolbar.barExtent, 0.5),
+      reason: 'same height as the toolbar pill',
+    );
+    expect(
+      bar.left,
+      closeTo((screenWidth - groupWidth) / 2, 0.5),
+      reason: 'centred where the toolbar group sits',
+    );
+    expect(
+      screenHeight - bar.bottom,
+      closeTo(
+        ShellNavigationToolbar.bottomInsetOf(context) +
+            ShellNavigationToolbar.screenOffset +
+            ShellNavigationToolbar.fabDrop,
+        0.5,
+      ),
+      reason: 'same distance from the screen edge as the toolbar',
+    );
+  });
+
+  appTest('typing searches live once, trimmed, after the debounce', (
+    tester,
+    app,
+  ) async {
     await _openSearch(tester, app);
 
-    // Keystrokes alone must not trigger I/O, however long the user types.
-    await app.enterText(tester, _searchField, 'nature');
-    await pumpFrames(tester, 20, const Duration(milliseconds: 50));
+    // Keystrokes alone wait out the trailing debounce — no instant fetch,
+    // however the field content arrives.
+    await app.enterText(tester, _searchField, '  nature  ');
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(
       app.network.searches.where((c) => c.query.isNotEmpty),
       isEmpty,
-      reason: 'keystrokes must not trigger I/O',
+      reason: 'nothing is fetched while the debounce window is open',
     );
-    expect(find.text('Search wallpapers'), findsWidgets);
 
-    // Committing sends the trailing spaces the user left behind trimmed.
-    await _submit(tester, app, '  nature  ');
-    await pumpUntil(tester, _tile('alpha'), reason: 'search results');
+    // Once typing stops, exactly one trimmed request goes out.
+    await pumpFrames(tester, 12, const Duration(milliseconds: 50));
+    await pumpUntil(tester, _tile('alpha'), reason: 'live search results');
 
     final first = app.network.searches.where((c) => c.query.isNotEmpty);
-    expect(first, hasLength(1), reason: 'one committed request per submit');
+    expect(first, hasLength(1), reason: 'one request per settled query');
     expect(first.single.query, 'nature', reason: 'query is trimmed');
 
-    // Two commits inside the debounce window: only the trailing one runs.
+    // Typing away and back to the settled query inside one window does
+    // not refetch it: those results are already on screen.
+    await app.enterText(tester, _searchField, 'naturex');
+    await tester.pump(const Duration(milliseconds: 50));
+    await app.enterText(tester, _searchField, 'nature');
+    await pumpFrames(tester, 12, const Duration(milliseconds: 50));
+    expect(
+      app.network.searches.where((c) => c.query.isNotEmpty),
+      hasLength(1),
+      reason: 'the already-committed query is not refetched',
+    );
+
+    // Two edits inside one debounce window: only the trailing one runs.
     await app.enterText(tester, _searchField, 'first');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pump(const Duration(milliseconds: 50));
     await app.enterText(tester, _searchField, 'second');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
     await pumpFrames(tester, 12, const Duration(milliseconds: 50));
 
     await pumpUntil(tester, _tile('alpha'), reason: 'results');
@@ -347,18 +397,15 @@ void main() {
     // search with no colours, shaped exactly like a tag collection. Beside it,
     // a valid new tag collection that must keep its own origin.
     await app.act(tester, () async {
-      final box = Hive.box<String>('collections');
-      await box.put(
-        'legacy-like',
-        jsonEncode(<String, Object?>{
-          'id': 'legacy-like',
-          'name': 'legacy like',
-          'query': 'like:abc123',
-          'kinds': <String>[],
-          'filter': <String, Object?>{'sorting': 'newest'},
-          'colors': <String>[],
-          'createdAt': DateTime(2025, 1, 1).toIso8601String(),
-        }),
+      // Seeded through the repository with no recorded origin — the legacy
+      // shape (an arbitrary saved search that merely looks like a tag).
+      await app.collectionsRepository.add(
+        CollectionEntry(
+          id: 'legacy-like',
+          name: 'legacy like',
+          query: 'like:abc123',
+          createdAt: DateTime(2025, 1, 1),
+        ),
       );
       await app.collections.restore();
       await app.collections.create(

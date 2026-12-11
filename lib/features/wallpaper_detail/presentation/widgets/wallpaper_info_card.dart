@@ -3,11 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/theme/app_spacing.dart';
 
-/// One expressive rounded metadata card in the detail sheet's 2-column
-/// grid: a leading icon, the prominent value, and a smaller label
-/// (e.g. `1200 x 1697` / `Resolution`).
-///
-/// Colors come from the ambient wallpaper-derived [Theme] — no plumbing.
+/// Metadata card: icon, value, and label.
 final class WallpaperInfoCard extends StatelessWidget {
   final IconData icon;
   final String value;

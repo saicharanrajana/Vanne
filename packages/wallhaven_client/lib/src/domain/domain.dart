@@ -1,8 +1,4 @@
-/// Public domain models — what applications consume.
-///
-/// This barrel is the only file apps should import from `domain/`; it also
-/// re-exports the public wire enums so call sites never reach into
-/// internals. No JSON types leak past [mappers].
+/// Public domain models for apps. No JSON types leak past the mappers.
 library;
 
 export 'collection.dart';

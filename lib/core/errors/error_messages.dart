@@ -1,10 +1,6 @@
 import 'package:wallhaven_client/wallhaven_client.dart';
 
 /// Maps package exceptions to short, user-facing strings.
-///
-/// Kept in one place so the presentation layer never needs to know the
-/// exception taxonomy. Messages are safe to display: the package already
-/// guarantees no secrets inside exception text.
 String describeWallhavenError(WallhavenException error) {
   if (error is NsfwAuthenticationRequiredException) {
     return 'NSFW results need an API key (Settings).';
@@ -16,10 +12,10 @@ String describeWallhavenError(WallhavenException error) {
     return 'Invalid or missing API key.';
   }
   if (error is WallhavenRateLimitExceededException) {
-    final retry = error.retryAfter;
-    return retry == null
+    final retryAfter = error.retryAfter;
+    return retryAfter == null
         ? 'Rate limit reached. Try again in a minute.'
-        : 'Rate limit reached. Retry in ${retry.inSeconds}s.';
+        : 'Rate limit reached. Retry in ${retryAfter.inSeconds}s.';
   }
   if (error is WallhavenNotFoundException) {
     return 'Not found on Wallhaven.';

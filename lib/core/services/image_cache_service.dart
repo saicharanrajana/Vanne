@@ -5,41 +5,39 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// Centralized image cache control.
-///
-/// Delegates to `flutter_cache_manager` (`DefaultCacheManager`) +
-/// `PaintingBinding.imageCache` and handles orphaned legacy dirs.
+/// Image cache control (memory + disk).
 abstract final class ImageCacheService {
   const ImageCacheService._();
 
-  static const _legacyFolderName = 'cacheImageFolderName';
+  static const _legacyCacheFolderName = 'cacheImageFolderName';
 
-  /// Total disk bytes used by the current image cache.
-  /// On web returns 0. Sums `libCachedImageData` (flutter_cache_manager).
+  /// Total disk bytes of current + legacy caches. Web: 0.
   static Future<int> getCachedSizeBytes() async {
     if (kIsWeb) return 0;
     try {
-      final tmp = await getTemporaryDirectory();
+      final temporaryDirectory = await getTemporaryDirectory();
       var total = 0;
-      // Current manager dir.
-      final current = Directory('${tmp.path}/libCachedImageData');
-      if (await current.exists()) {
-        await for (final e in current.list(recursive: true)) {
-          if (e is File) {
+      final currentCacheDirectory = Directory(
+        '${temporaryDirectory.path}/libCachedImageData',
+      );
+      if (await currentCacheDirectory.exists()) {
+        await for (final entry in currentCacheDirectory.list(recursive: true)) {
+          if (entry is File) {
             try {
-              total += await e.length();
+              total += await entry.length();
             } catch (_) {}
           }
         }
       }
-      // Legacy extended_image dir (orphaned after migration) — include so
-      // the tile doesn't hide bytes until manual clear.
-      final legacy = Directory('${tmp.path}/$_legacyFolderName');
-      if (await legacy.exists()) {
-        await for (final e in legacy.list(recursive: true)) {
-          if (e is File) {
+      // Include the legacy folder so its bytes are not hidden.
+      final legacyCacheDirectory = Directory(
+        '${temporaryDirectory.path}/$_legacyCacheFolderName',
+      );
+      if (await legacyCacheDirectory.exists()) {
+        await for (final entry in legacyCacheDirectory.list(recursive: true)) {
+          if (entry is File) {
             try {
-              total += await e.length();
+              total += await entry.length();
             } catch (_) {}
           }
         }
@@ -50,16 +48,11 @@ abstract final class ImageCacheService {
     }
   }
 
-  /// Clears both in-memory and on-disk caches.
-  /// Returns true on success.
   static Future<bool> clearCache() async {
     try {
-      // Memory.
       PaintingBinding.instance.imageCache.clear();
       PaintingBinding.instance.imageCache.clearLiveImages();
-      // Disk (current manager).
       await DefaultCacheManager().emptyCache();
-      // Legacy extended_image files (best-effort).
       await clearLegacyCache();
       return true;
     } catch (_) {
@@ -67,14 +60,15 @@ abstract final class ImageCacheService {
     }
   }
 
-  /// Deletes the orphaned `extended_image` disk folder if it exists.
   static Future<void> clearLegacyCache() async {
     if (kIsWeb) return;
     try {
-      final tmp = await getTemporaryDirectory();
-      final legacy = Directory('${tmp.path}/$_legacyFolderName');
-      if (await legacy.exists()) {
-        await legacy.delete(recursive: true);
+      final temporaryDirectory = await getTemporaryDirectory();
+      final legacyCacheDirectory = Directory(
+        '${temporaryDirectory.path}/$_legacyCacheFolderName',
+      );
+      if (await legacyCacheDirectory.exists()) {
+        await legacyCacheDirectory.delete(recursive: true);
       }
     } catch (_) {}
   }

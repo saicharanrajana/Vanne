@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:vanne/app/router/app_route.dart';
+import 'package:vanne/app/router/shell_navigation.dart';
 import 'package:vanne/core/collections/collection_entry.dart';
 
 import '../support/fake_wallhaven.dart';
@@ -82,6 +83,41 @@ double _rowOffset(WidgetTester tester, Finder row) {
 }
 
 void main() {
+  appTest('the search bar occupies the toolbar footprint', (tester, app) async {
+    await _openSearch(tester, app);
+    await pumpFrames(tester, 20, const Duration(milliseconds: 50));
+
+    final context = tester.element(find.byType(SearchPage));
+    final bar = tester.getRect(find.byType(M3ESearchBar));
+    final screenWidth =
+        tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    final screenHeight =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    final groupWidth = ShellNavigationToolbar.groupWidthOf(context);
+
+    expect(bar.width, closeTo(groupWidth, 0.5), reason: 'same width as pill + FAB');
+    expect(
+      bar.height,
+      closeTo(ShellNavigationToolbar.barExtent, 0.5),
+      reason: 'same height as the toolbar pill',
+    );
+    expect(
+      bar.left,
+      closeTo((screenWidth - groupWidth) / 2, 0.5),
+      reason: 'centred where the toolbar group sits',
+    );
+    expect(
+      screenHeight - bar.bottom,
+      closeTo(
+        ShellNavigationToolbar.bottomInsetOf(context) +
+            ShellNavigationToolbar.screenOffset +
+            ShellNavigationToolbar.fabDrop,
+        0.5,
+      ),
+      reason: 'same distance from the screen edge as the toolbar',
+    );
+  });
+
   appTest('only a committed, trimmed query searches', (tester, app) async {
     await _openSearch(tester, app);
 

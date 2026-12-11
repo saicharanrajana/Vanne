@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
@@ -9,6 +10,7 @@ import 'package:signals/signals_flutter.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
 
 import '../../../app/dependencies.dart';
+import '../../../app/router/shell_navigation.dart';
 import '../../../core/collections/collection_entry.dart';
 import '../../../shared/widgets/app_search_bar_spec.dart';
 import '../../../shared/widgets/app_back_button.dart';
@@ -22,6 +24,9 @@ import '../application/search_controller.dart' as app;
 import 'widgets/search_filter_carousels.dart';
 
 const _searchHeroTag = 'search-bar-hero';
+
+/// Gap between the search bar and the keyboard while it is up.
+const double _barKeyboardGap = 8;
 
 /// Vertical pieces of the collapsing header, in logical pixels. The carousel
 /// rows and headings change size with the text scale, so the sliver's expanded
@@ -246,6 +251,26 @@ final class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // The bar takes the shell toolbar's footprint (pill + FAB group on
+    // Discover), derived from the live screen width and text scale via
+    // the toolbar's own tokens, so the shared-element flight expands
+    // from — and shrinks back into — exactly where the toolbar sits.
+    // While the keyboard is up the bar rides just above it instead;
+    // the two regimes meet continuously as the keyboard animates.
+    final groupWidth = ShellNavigationToolbar.groupWidthOf(context);
+    final sideInset = math.max(
+      0.0,
+      (MediaQuery.sizeOf(context).width - groupWidth) / 2,
+    );
+    final footprintBottom =
+        ShellNavigationToolbar.bottomInsetOf(context) +
+        ShellNavigationToolbar.screenOffset +
+        ShellNavigationToolbar.fabDrop;
+    final barBottom = math.max(
+      footprintBottom - MediaQuery.viewInsetsOf(context).bottom,
+      _barKeyboardGap,
+    );
+
     return Scaffold(
       body: SafeArea(
         top: false,
@@ -316,50 +341,50 @@ final class _SearchScreenState extends State<SearchScreen> {
               },
             ),
             Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surfaceContainerHigh
-                          .withValues(alpha: 0.92),
-                      borderRadius: BorderRadius.circular(32),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.16),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
-                        ),
-                      ],
+              left: sideInset,
+              right: sideInset,
+              bottom: barBottom,
+              height: ShellNavigationToolbar.barExtent,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHigh
+                      .withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(
+                    ShellNavigationToolbar.barExtent / 2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.16),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
                     ),
-                    child: Hero(
-                      tag: _searchHeroTag,
-                      flightShuttleBuilder:
-                          (context, animation, direction, from, to) {
-                            final hero = direction == HeroFlightDirection.push
-                                ? to.widget as Hero
-                                : from.widget as Hero;
-                            return Material(
-                              color: Colors.transparent,
-                              child: hero.child,
-                            );
-                          },
-                      child: AppSearchBarSpec.buildBar(
-                        controller: _textEditing,
-                        focusNode: _focusNode,
-                        hintText: 'Search wallpapers',
-                        glyph: PhosphorIconsBold.magnifyingGlass,
-                        tooltip: 'Search',
-                        onLeadingPressed: () => controller.submit(),
-                        onSubmitted: (_) => controller.submit(),
-                        backgroundColor: const WidgetStatePropertyAll(
-                          Colors.transparent,
-                        ),
-                      ),
+                  ],
+                ),
+                child: Hero(
+                  tag: _searchHeroTag,
+                  flightShuttleBuilder:
+                      (context, animation, direction, from, to) {
+                        final hero = direction == HeroFlightDirection.push
+                            ? to.widget as Hero
+                            : from.widget as Hero;
+                        return Material(
+                          color: Colors.transparent,
+                          child: hero.child,
+                        );
+                      },
+                  child: AppSearchBarSpec.buildBar(
+                    controller: _textEditing,
+                    focusNode: _focusNode,
+                    hintText: 'Search wallpapers',
+                    glyph: PhosphorIconsBold.magnifyingGlass,
+                    tooltip: 'Search',
+                    onLeadingPressed: () => controller.submit(),
+                    onSubmitted: (_) => controller.submit(),
+                    backgroundColor: const WidgetStatePropertyAll(
+                      Colors.transparent,
+                    ),
+                    constraints: const BoxConstraints(
+                      minHeight: ShellNavigationToolbar.barExtent,
                     ),
                   ),
                 ),

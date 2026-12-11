@@ -24,8 +24,21 @@ const double _iconExtent = 24;
 
 /// Gap between the glyph and the label of the selected destination.
 const double _labelGap = 8;
+
+/// Measured width of [label] in [style] under [context]'s text scaler.
+double _labelWidthOf(BuildContext context, String label, TextStyle? style) {
+  final painter = TextPainter(
+    text: TextSpan(text: label, style: style),
+    maxLines: 1,
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
 const double _filterFabDiameter = 64;
-const M3EToolbarColorStyle _toolbarColorStyle = M3EToolbarColorStyle.vibrant;
+const M3EToolbarColorStyle _toolbarColorStyle = M3EToolbarColorStyle.standard;
 
 /// Padding M3E's floating bar keeps inside its pill, either side of the
 /// content: its own floating padding plus the icon target's optical overhang
@@ -59,10 +72,11 @@ enum ShellDestination {
 /// The shell's primary navigation: a floating Material 3 Expressive toolbar
 /// with one shared selection pill that travels between the destinations.
 ///
-/// The toolbar is hosted by [M3EToolbar], so its floating container, elevation
-/// and safe-area treatment come from the design system. The shell supplies no
-/// padding of its own: the distance from the bar to the screen edge is exactly
-/// [screenOffset] on top of the dock-edge system inset, counted once.
+/// The toolbar is hosted by [M3EToolbar], so its floating container and
+/// elevation come from the design system. The shell supplies the stable
+/// bottom view padding itself (see `_buildBar`): the distance from the bar
+/// to the screen edge is exactly [screenOffset] on top of the dock-edge
+/// system inset, counted once.
 final class ShellNavigationToolbar extends StatelessWidget {
   const ShellNavigationToolbar({
     required this.activeIndex,
@@ -137,44 +151,95 @@ final class ShellNavigationToolbar extends StatelessWidget {
 
     return _ToolbarHorizontalCentering(
       filterVisible: showFilter,
-      child: M3EToolbar(
-        key: wallpaperReturnToolbarKey,
-        safeArea: true,
-        screenOffset: screenOffset,
-        alignment: Alignment.bottomCenter,
-        colorStyle: _toolbarColorStyle,
-        elevation: AppSpacing.md,
-        expanded: true,
-        semanticLabel: 'Main navigation',
-        // The filter is the bar's own adjacent FAB rather than an appended
-        // action: M3E lays the FAB out beside the pill, so the two never share
-        // a selection state and the pill stays a destinations-only surface.
-        // `fabExpandsToolbar: false` keeps the pill permanently open and gives
-        // the FAB a single job — run [onFabPressed] — instead of expanding it.
-        onFabPressed: showFilter ? filter : null,
-        fabExpandIcon: const _SearchFabGlyph(),
-        fabCollapseIcon: const _SearchFabGlyph(),
-        fabExpandsToolbar: false,
-        // The slot's surface animates in and out; the slot itself never moves.
-        floatingActionButton: KeyedSubtree(
-          key: wallpaperReturnFabKey,
-          child: _FilterFabSurface(
-            key: const ValueKey('shell-filter-fab'),
-            colorStyle: _toolbarColorStyle,
-            onPressed: showFilter ? filter : null,
-          ),
-        ),
-        actions: [
-          M3EToolbarWidget(
-            child: _DestinationBar(
-              activeIndex: activeIndex,
-              onDestinationSelected: onDestinationSelected,
-              maxWidth: _rowBudget(context),
+      // The bottom system inset is supplied here, not by M3E's safe area:
+      // M3E zeroes that inset while the IME is visible, so a toolbar rebuilt
+      // under the Search route kept the zeroed inset after returning and
+      // sat one inset too low. The inherited padding is no use either —
+      // the route and Scaffold ancestors above consume it (the Scaffold
+      // reports our dummy bottom bar's height instead) — so read the raw
+      // view padding, which the keyboard never changes. Registering the
+      // inherited aspect keeps this correct if the inset itself changes.
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInsetOf(context)),
+        child: M3EToolbar(
+          key: wallpaperReturnToolbarKey,
+          safeArea: false,
+          screenOffset: screenOffset,
+          alignment: Alignment.bottomCenter,
+          colorStyle: _toolbarColorStyle,
+          elevation: AppSpacing.md,
+          expanded: true,
+          semanticLabel: 'Main navigation',
+          // The filter is the bar's own adjacent FAB rather than an appended
+          // action: M3E lays the FAB out beside the pill, so the two never share
+          // a selection state and the pill stays a destinations-only surface.
+          // `fabExpandsToolbar: false` keeps the pill permanently open and gives
+          // the FAB a single job — run [onFabPressed] — instead of expanding it.
+          onFabPressed: showFilter ? filter : null,
+          fabExpandIcon: const _SearchFabGlyph(),
+          fabCollapseIcon: const _SearchFabGlyph(),
+          fabExpandsToolbar: false,
+          // The slot's surface animates in and out; the slot itself never moves.
+          floatingActionButton: KeyedSubtree(
+            key: wallpaperReturnFabKey,
+            child: _FilterFabSurface(
+              key: const ValueKey('shell-filter-fab'),
+              colorStyle: _toolbarColorStyle,
+              onPressed: showFilter ? filter : null,
             ),
           ),
-        ],
+          actions: [
+            M3EToolbarWidget(
+              child: _DestinationBar(
+                activeIndex: activeIndex,
+                onDestinationSelected: onDestinationSelected,
+                maxWidth: _rowBudget(context),
+                colorStyle: _toolbarColorStyle,
+              ),
+            ),
+          ],
+        ),
       ),
     );
+  }
+
+  /// The dock-edge system inset from the raw view, independent of the IME.
+  static double bottomInsetOf(BuildContext context) {
+    // Registered only to rebuild if the system inset itself changes; the
+    // inherited value is consumed by ancestors (see `_buildBar`).
+    MediaQuery.viewPaddingOf(context);
+    return MediaQueryData.fromView(View.of(context)).viewPadding.bottom;
+  }
+
+  /// Visual width of the floating group (pill + FAB circle) at rest.
+  ///
+  /// Search is only ever opened from Discover, so this is the row width
+  /// with Discover selected, plus the pill's inner padding, the gap and
+  /// the FAB — including the FAB glyph surface's scaled overflow past its
+  /// slot. The Search bar sizes itself to this so the shared-element
+  /// flight starts and lands on the toolbar's own footprint.
+  static double groupWidthOf(BuildContext context) {
+    final budget = _rowBudget(context);
+    final maxSelected = math.max(
+      destinationExtent,
+      budget - destinationExtent * (ShellDestination.values.length - 1),
+    );
+    final discover = ShellDestination.discover;
+    final selected =
+        (_labelWidthOf(context, discover.label, Theme.of(context).textTheme.labelLarge) +
+                _iconExtent +
+                _labelGap +
+                _pillPadding * 2)
+            .clamp(destinationExtent, maxSelected)
+            .toDouble();
+    final rowWidth =
+        selected + destinationExtent * (ShellDestination.values.length - 1);
+    final fabOverflow = (_filterFabDiameter - M3EToolbarTokens.fabBaseline) / 2;
+    return rowWidth +
+        _pillInnerPadding * 2 +
+        M3EToolbarTokens.toolbarToFabGap +
+        M3EToolbarTokens.fabBaseline +
+        fabOverflow;
   }
 
   /// Widest the destination row may be without escaping the bar.
@@ -182,7 +247,7 @@ final class ShellNavigationToolbar extends StatelessWidget {
   /// M3E lays a floating bar out at its content's natural width, so the row
   /// has to know its own share: the screen, less the bar's screen offset, less
   /// the pill's inner padding, less the FAB slot.
-  double _rowBudget(BuildContext context) =>
+  static double _rowBudget(BuildContext context) =>
       MediaQuery.sizeOf(context).width -
       2 * (screenOffset + _pillInnerPadding) -
       fabSlotExtent;
@@ -317,8 +382,10 @@ final class _DestinationBar extends StatefulWidget {
     required this.activeIndex,
     required this.onDestinationSelected,
     required this.maxWidth,
+    required this.colorStyle,
   });
 
+  final M3EToolbarColorStyle colorStyle;
   final int activeIndex;
   final ValueChanged<int> onDestinationSelected;
 
@@ -387,17 +454,8 @@ final class _DestinationBarState extends State<_DestinationBar>
     return 0;
   }
 
-  double _labelWidth(BuildContext context, String label, TextStyle? style) {
-    final painter = TextPainter(
-      text: TextSpan(text: label, style: style),
-      maxLines: 1,
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final width = painter.width;
-    painter.dispose();
-    return width;
-  }
+  double _labelWidth(BuildContext context, String label, TextStyle? style) =>
+      _labelWidthOf(context, label, style);
 
   @override
   Widget build(BuildContext context) {
@@ -405,6 +463,20 @@ final class _DestinationBarState extends State<_DestinationBar>
     final textStyle = Theme.of(context).textTheme.labelLarge;
     final reduceMotion = prefersReducedMotion(context);
     const destinations = ShellDestination.values;
+
+    // Spec pairing for the selected toggle: standard selection sits on
+    // secondary container against the surface toolbar; vibrant inverts
+    // to surface container on the primary toolbar.
+    final vibrant = widget.colorStyle == M3EToolbarColorStyle.vibrant;
+    final pillColor = vibrant
+        ? scheme.surfaceContainer
+        : scheme.secondaryContainer;
+    final idleColor = vibrant
+        ? scheme.onPrimaryContainer
+        : scheme.onSurfaceVariant;
+    final selectedColor = vibrant
+        ? scheme.onSurface
+        : scheme.onSecondaryContainer;
 
     // M3E lays its floating content out at its intrinsic width, so without a
     // budget the bar would happily grow wider than the screen.
@@ -491,7 +563,7 @@ final class _DestinationBarState extends State<_DestinationBar>
                       child: DecoratedBox(
                         key: const ValueKey('nav-selection-pill'),
                         decoration: BoxDecoration(
-                          color: scheme.surfaceContainer,
+                          color: pillColor,
                           borderRadius: BorderRadius.circular(
                             ShellNavigationToolbar.contentExtent / 2,
                           ),
@@ -511,8 +583,8 @@ final class _DestinationBarState extends State<_DestinationBar>
                           selected: activations[index] >= 0.5,
                           activation: activations[index],
                           showLabel: labelFits[index],
-                          idleColor: scheme.onSurfaceVariant,
-                          selectedColor: scheme.onSurface,
+                          idleColor: idleColor,
+                          selectedColor: selectedColor,
                           textStyle: textStyle,
                           onTap: () => widget.onDestinationSelected(index),
                         ),

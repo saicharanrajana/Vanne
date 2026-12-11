@@ -20,7 +20,12 @@ import 'theme/app_theme.dart';
 /// * A failed initialize releases anything registered so far and shows a
 ///   retry surface instead of leaving a permanent blank window.
 final class AppStartup extends StatefulWidget {
-  const AppStartup({super.key, required this.initialize, required this.child});
+  const AppStartup({
+    super.key,
+    required this.initialize,
+    required this.child,
+    this.onReady,
+  });
 
   /// One-shot app initialization. Must be safe to call again after a
   /// failure (services are reset in between).
@@ -28,6 +33,13 @@ final class AppStartup extends StatefulWidget {
 
   /// The real application, built only once [initialize] completes.
   final Widget child;
+
+  /// Called once the launch surface is settled — either the real app is
+  /// about to show, or initialization failed and the error surface is.
+  /// `main()` uses it to dismiss the preserved native splash exactly at
+  /// that hand-off, so the system splash covers the whole bootstrap
+  /// instead of fading into the blank launch surface early.
+  final VoidCallback? onReady;
 
   @override
   State<AppStartup> createState() => _AppStartupState();
@@ -48,6 +60,7 @@ final class _AppStartupState extends State<AppStartup> {
       await widget.initialize();
       if (!mounted) return;
       setState(() => _ready = true);
+      widget.onReady?.call();
     } catch (error, stack) {
       debugPrint('App startup failed: $error\n$stack');
       await _releasePartialServices();
@@ -56,6 +69,9 @@ final class _AppStartupState extends State<AppStartup> {
         _ready = false;
         _error = error;
       });
+      // The error surface must become visible rather than sit behind a
+      // splash that will never be dismissed by a successful launch.
+      widget.onReady?.call();
     }
   }
 

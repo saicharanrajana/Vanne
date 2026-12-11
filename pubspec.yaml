@@ -48,6 +48,7 @@ dependencies:
   drift: ^2.36.0
   drift_flutter: ^0.3.1
   shared_preferences: ^2.5.6
+  flutter_native_splash: ^2.4.8
 
 dev_dependencies:
   flutter_test:
@@ -99,3 +100,24 @@ flutter:
           weight: 700
         - asset: assets/fonts/Outfit-Variable.ttf
           weight: 800
+
+# Native splash (Android only — there is no ios/ target). Generated with
+# `dart run flutter_native_splash:create`; the generated res/ files are
+# mirrored into tool/android_overrides/res/ so
+# tool/apply_android_overrides.sh restores them after `flutter create`.
+# Colours must stay exactly LaunchBackground.light/dark
+# (lib/app/launch_background.dart): the splash field and Flutter's first
+# frame are the same colour, so hand-off is invisible. The Android 12
+# source keeps the mark small in a 960px canvas because the system draws
+# the splash icon at 288dp and circle-crops it; icon_background_color
+# equals the background so the circle itself never shows.
+flutter_native_splash:
+  color: "#FFFFFF"
+  color_dark: "#000000"
+  image: assets/branding/vanne_mark.png
+  android_12:
+    color: "#FFFFFF"
+    color_dark: "#000000"
+    icon_background_color: "#FFFFFF"
+    icon_background_color_dark: "#000000"
+    image: assets/branding/splash_android12.png

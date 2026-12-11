@@ -172,55 +172,66 @@ final class _CollectionExploreScreenState
               grid.maybeTriggerLoadMore(n);
               return false;
             },
-            child: CustomScrollView(
-              slivers: [
-                SliverAppBar(
-                  floating: true,
-                  snap: true,
-                  pinned: false,
-                  backgroundColor: theme.scaffoldBackgroundColor,
-                  surfaceTintColor: Colors.transparent,
-                  elevation: 0,
-                  scrolledUnderElevation: 0,
-                  leading: Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 8),
-                    child: AppBackButton(
-                      onPressed: () => context.router.root.maybePop(),
-                    ),
-                  ),
-                  title: Text(entry.displayName),
-                  actions: [
-                    if (!collections.isCuratedDefault(entry.id))
-                      Padding(
-                        // Match the visible 32 dp back-button surface's inset.
-                        padding: const EdgeInsetsDirectional.only(
-                          end: AppSpacing.lg,
-                        ),
-                        child: CollectionMembershipButton(
-                          added: true,
-                          pending: _removing,
-                          subject: entry.displayName,
-                          onPressed: _removing
-                              ? null
-                              : () => _removeCollection(entry),
+            // SafeArea mirrors Discover: the refresh indicator rests below
+            // the status bar instead of at the very top of the window.
+            // Pull-to-refresh prepends fresh items quietly (no skeleton,
+            // no scroll reset); Duration.zero forces the fetch.
+            child: SafeArea(
+              bottom: false,
+              child: M3ERefreshIndicator.contained(
+                onRefresh: () =>
+                    controller.refreshIfStale(maxAge: Duration.zero),
+                child: CustomScrollView(
+                  slivers: [
+                    SliverAppBar(
+                      floating: true,
+                      snap: true,
+                      pinned: false,
+                      backgroundColor: theme.scaffoldBackgroundColor,
+                      surfaceTintColor: Colors.transparent,
+                      elevation: 0,
+                      scrolledUnderElevation: 0,
+                      leading: Padding(
+                        padding: const EdgeInsetsDirectional.only(start: 8),
+                        child: AppBackButton(
+                          onPressed: () => context.router.root.maybePop(),
                         ),
                       ),
+                      title: Text(entry.displayName),
+                      actions: [
+                        if (!collections.isCuratedDefault(entry.id))
+                          Padding(
+                            // Match the visible 32 dp back-button surface's inset.
+                            padding: const EdgeInsetsDirectional.only(
+                              end: AppSpacing.lg,
+                            ),
+                            child: CollectionMembershipButton(
+                              added: true,
+                              pending: _removing,
+                              subject: entry.displayName,
+                              onPressed: _removing
+                                  ? null
+                                  : () => _removeCollection(entry),
+                            ),
+                          ),
+                      ],
+                    ),
+                    FeedFilterStrip(
+                      filter: controller.filter.value,
+                      onChanged: controller.applyFilter,
+                      onOpenFilters: () {
+                        M3EHaptics.trigger(M3EHapticFeedback.light);
+                        showFeedFilterSheet(
+                          context,
+                          initial: controller.filter.value,
+                          onApply: controller.applyFilter,
+                        );
+                      },
+                    ),
+                    ...grid.buildSlivers(context),
                   ],
                 ),
-                FeedFilterStrip(
-                  filter: controller.filter.value,
-                  onChanged: controller.applyFilter,
-                  onOpenFilters: () {
-                    M3EHaptics.trigger(M3EHapticFeedback.light);
-                    showFeedFilterSheet(
-                      context,
-                      initial: controller.filter.value,
-                      onApply: controller.applyFilter,
-                    );
-                  },
-                ),
-                ...grid.buildSlivers(context),
-              ],
+              ),
             ),
           );
         },

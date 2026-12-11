@@ -315,6 +315,32 @@ final class SearchController extends FeedController {
     _committedQuery.set(pending);
   }
 
+  /// Quiet refresh on return, for a search the user is actually running.
+  ///
+  /// A pristine search shows no results, so there is nothing to refresh.
+  /// Otherwise any pending live text is committed first and its debounce
+  /// dropped: the quiet fetch below then runs against the text in the
+  /// field instead of racing the timer that would reload a moment later.
+  @override
+  Future<void> refreshIfStale({
+    Duration maxAge = const Duration(minutes: 15),
+    DateTime? now,
+  }) async {
+    if (!hasCommittedInput.peek() && _pendingLiveQuery == null) return;
+    // Nothing on screen yet (first fetch still pending): the scheduled
+    // debounce owns that fetch, and the quiet path would only strand the
+    // pending text with no request behind it.
+    if (state.value.items.isEmpty) return;
+    _flushPendingQuery();
+    _debounce?.cancel();
+    _debounce = null;
+    if (!hasCommittedInput.peek()) {
+      reset();
+      return;
+    }
+    await super.refreshIfStale(maxAge: maxAge, now: now);
+  }
+
   /// Trailing-edge window that collapses bursts of input into one request.
   static const _debounceWindow = Duration(milliseconds: 350);
 

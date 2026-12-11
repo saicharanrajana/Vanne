@@ -16,7 +16,8 @@ API-key storage.
   sheet (purity, portrait-only).
 - **Search** — power-user query syntax plus M3E carousel rows for dominant
   colors and saved tag collections; typing searches live, debounced into
-  single requests.
+  single requests. Discover and collection feeds also refresh quietly when
+  you return after leaving the app (and via pull-to-refresh).
 - **Collections** — tap `+ Add` on a tag or color grid to save it as a square
   card, with a stable wallpaper cover and readable color names; tap `✓ Added`
   on that same page to remove it again. The grid is ordered by long-press

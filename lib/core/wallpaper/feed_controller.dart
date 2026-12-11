@@ -96,6 +96,12 @@ abstract class FeedController {
   /// Last [WallpaperRepository.policyRevision] this feed has loaded under.
   int _policyRevision = 0;
 
+  /// Wall-clock time of the last successful page load, for
+  /// [refreshIfStale]. Stamped on every successful page (first or appended):
+  /// what matters is when this feed last heard from the server, not which
+  /// page it asked for.
+  DateTime? _lastLoadedAt;
+
   /// Watches policy changes for the lifetime of this controller.
   late final EffectCleanup _policyWatch;
 
@@ -138,6 +144,70 @@ abstract class FeedController {
     final generation = _beginGeneration();
     _state.set(FeedState.initialLoading());
     await _loadPage(append: false, generation: generation);
+  }
+
+  /// Quietly refreshes page 1 when the loaded content has gone stale.
+  ///
+  /// Called when the user returns to the app after really leaving it (see
+  /// `AppResumeListener`): a comeback seconds later re-reads nothing, but
+  /// after [maxAge] the feed prepends whatever page 1 now has that is not
+  /// already on screen — no skeleton, no scroll reset, no error surface.
+  /// Items already loaded stay below the new ones, and pagination continues
+  /// from page 2 of the fresh listing, deduping by ID as usual, so nothing
+  /// loads twice. A failed refresh keeps everything on screen and leaves
+  /// [_lastLoadedAt] untouched, so the next comeback retries.
+  ///
+  /// No-ops while a load is in flight, when nothing is on screen (first
+  /// load and error states have their own retry paths), or when the last
+  /// successful load is younger than [maxAge]. [now] is a test seam.
+  Future<void> refreshIfStale({
+    Duration maxAge = const Duration(minutes: 15),
+    DateTime? now,
+  }) async {
+    if (_disposed || _inFlight) return;
+    final current = _state.value;
+    if (current.items.isEmpty || current.error != null) return;
+    final lastLoadedAt = _lastLoadedAt;
+    if (lastLoadedAt != null &&
+        (now ?? DateTime.now()).difference(lastLoadedAt) < maxAge) {
+      return;
+    }
+
+    final generation = _beginGeneration();
+    _inFlight = true;
+    try {
+      final spec = buildSpec();
+      final outcome = await _repository.search(
+        query: spec.query,
+        colors: spec.colors,
+        categories: spec.categories,
+        filter: spec.filter,
+        page: 1,
+      );
+      if (_disposed || generation != _generation) return;
+      _lastLoadedAt = DateTime.now();
+      _seed = outcome.page.meta.seed ?? _seed;
+      _pagesRequested = 1;
+      final seen = <String>{for (final item in current.items) item.id};
+      final fresh = <Wallpaper>[
+        for (final item in outcome.page.items)
+          if (seen.add(item.id)) item,
+      ];
+      if (fresh.isEmpty) return;
+      _state.set(
+        FeedState(
+          items: [...fresh, ...current.items],
+          hasMore:
+              current.hasMore ||
+              (outcome.page.hasNextPage &&
+                  outcome.page.currentPage < outcome.page.lastPage),
+        ),
+      );
+    } catch (_) {
+      // Quiet by contract: the on-screen content stays exactly as it was.
+    } finally {
+      if (generation == _generation) _inFlight = false;
+    }
   }
 
   /// Drops every loaded page and any response still in flight, without
@@ -201,6 +271,7 @@ abstract class FeedController {
         seed: append ? _seed : null,
       );
       if (!isCurrent()) return; // superseded by reload/dispose — drop result
+      _lastLoadedAt = DateTime.now();
       _seed = outcome.page.meta.seed ?? _seed;
       _pagesRequested = outcome.page.currentPage;
 

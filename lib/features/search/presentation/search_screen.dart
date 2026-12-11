@@ -13,6 +13,7 @@ import '../../../app/dependencies.dart';
 import '../../../app/theme/app_motion.dart';
 import '../../../app/router/shell_navigation.dart';
 import '../../../core/collections/collection_entry.dart';
+import '../../../shared/widgets/app_resume_listener.dart';
 import '../../../shared/widgets/app_search_bar_spec.dart';
 import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/feed_filter_strip.dart';
@@ -289,126 +290,131 @@ final class _SearchScreenState extends State<SearchScreen> {
       _barKeyboardGap,
     );
 
-    return Scaffold(
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            SignalBuilder(
-              builder: (context) {
-                final selectedColorCollection =
-                    controller.selectedColorCollection.value;
-                final selectedTag = controller.selectedTag.value;
-                final colorEntries = _colorEntries();
-                final tagEntries = _tagEntries();
-                final grid = _resultsGrid();
+    // Returning after a real backgrounding quietly refreshes a committed
+    // search whose results have gone stale; see SearchController.
+    return AppResumeListener(
+      onResume: () => unawaited(controller.refreshIfStale()),
+      child: Scaffold(
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              SignalBuilder(
+                builder: (context) {
+                  final selectedColorCollection =
+                      controller.selectedColorCollection.value;
+                  final selectedTag = controller.selectedTag.value;
+                  final colorEntries = _colorEntries();
+                  final tagEntries = _tagEntries();
+                  final grid = _resultsGrid();
 
-                // One scroll view for both the pristine screen and the results.
-                // The header — and the two filter rows inside it — therefore stay
-                // the same elements when the first input is committed, so a row
-                // the user scrolled keeps its offset instead of rewinding to its
-                // first card under the finger that just tapped one.
-                return NotificationListener<ScrollNotification>(
-                  onNotification: (notification) {
-                    grid?.maybeTriggerLoadMore(notification);
-                    return false;
-                  },
-                  child: CustomScrollView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    slivers: [
-                      SliverAppBar(
-                        pinned: true,
-                        automaticallyImplyLeading: false,
-                        toolbarHeight: 56,
-                        backgroundColor: Theme.of(context)
-                            .scaffoldBackgroundColor,
-                        surfaceTintColor: Colors.transparent,
-                        elevation: 0,
-                        scrolledUnderElevation: 0,
-                        leading: Padding(
-                          padding: const EdgeInsetsDirectional.only(start: 8),
-                          child: AppBackButton(
-                            onPressed: () => context.router.root.maybePop(),
+                  // One scroll view for both the pristine screen and the results.
+                  // The header — and the two filter rows inside it — therefore stay
+                  // the same elements when the first input is committed, so a row
+                  // the user scrolled keeps its offset instead of rewinding to its
+                  // first card under the finger that just tapped one.
+                  return NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      grid?.maybeTriggerLoadMore(notification);
+                      return false;
+                    },
+                    child: CustomScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      slivers: [
+                        SliverAppBar(
+                          pinned: true,
+                          automaticallyImplyLeading: false,
+                          toolbarHeight: 56,
+                          backgroundColor: Theme.of(context)
+                              .scaffoldBackgroundColor,
+                          surfaceTintColor: Colors.transparent,
+                          elevation: 0,
+                          scrolledUnderElevation: 0,
+                          leading: Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 8),
+                            child: AppBackButton(
+                              onPressed: () => context.router.root.maybePop(),
+                            ),
                           ),
                         ),
-                      ),
-                      _buildHeader(
-                        context,
-                        colorEntries: colorEntries,
-                        tagEntries: tagEntries,
-                        selectedColorCollection: selectedColorCollection,
-                        selectedTag: selectedTag,
-                      ),
-                      if (grid == null)
-                        _pristineSliver(context)
-                      else ...[
-                        if (controller.state.value.items.isNotEmpty)
-                          FeedFilterStrip(
-                            filter: controller.filter.value,
-                            onChanged: controller.applyFilter,
-                            onOpenFilters: _openFilters,
-                          ),
-                        ...grid.buildSlivers(context),
+                        _buildHeader(
+                          context,
+                          colorEntries: colorEntries,
+                          tagEntries: tagEntries,
+                          selectedColorCollection: selectedColorCollection,
+                          selectedTag: selectedTag,
+                        ),
+                        if (grid == null)
+                          _pristineSliver(context)
+                        else ...[
+                          if (controller.state.value.items.isNotEmpty)
+                            FeedFilterStrip(
+                              filter: controller.filter.value,
+                              onChanged: controller.applyFilter,
+                              onOpenFilters: _openFilters,
+                            ),
+                          ...grid.buildSlivers(context),
+                        ],
                       ],
+                    ),
+                  );
+                },
+              ),
+              Positioned(
+                left: sideInset,
+                right: sideInset,
+                bottom: barBottom,
+                height: ShellNavigationToolbar.barExtent,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHigh
+                        .withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(
+                      ShellNavigationToolbar.barExtent / 2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.16),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
                     ],
                   ),
-                );
-              },
-            ),
-            Positioned(
-              left: sideInset,
-              right: sideInset,
-              bottom: barBottom,
-              height: ShellNavigationToolbar.barExtent,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHigh
-                      .withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(
-                    ShellNavigationToolbar.barExtent / 2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.16),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: Hero(
-                  tag: _searchHeroTag,
-                  flightShuttleBuilder:
-                      (context, animation, direction, from, to) {
-                        final hero = direction == HeroFlightDirection.push
-                            ? to.widget as Hero
-                            : from.widget as Hero;
-                        return Material(
-                          color: Colors.transparent,
-                          child: hero.child,
-                        );
-                      },
-                  child: AppSearchBarSpec.buildBar(
-                    controller: _textEditing,
-                    focusNode: _focusNode,
-                    hintText: 'Search wallpapers',
-                    glyph: PhosphorIconsBold.magnifyingGlass,
-                    tooltip: 'Search',
-                    onLeadingPressed: () => controller.submit(),
-                    onSubmitted: (_) => controller.submit(),
-                    backgroundColor: const WidgetStatePropertyAll(
-                      Colors.transparent,
-                    ),
-                    constraints: const BoxConstraints(
-                      minHeight: ShellNavigationToolbar.barExtent,
+                  child: Hero(
+                    tag: _searchHeroTag,
+                    flightShuttleBuilder:
+                        (context, animation, direction, from, to) {
+                          final hero = direction == HeroFlightDirection.push
+                              ? to.widget as Hero
+                              : from.widget as Hero;
+                          return Material(
+                            color: Colors.transparent,
+                            child: hero.child,
+                          );
+                        },
+                    child: AppSearchBarSpec.buildBar(
+                      controller: _textEditing,
+                      focusNode: _focusNode,
+                      hintText: 'Search wallpapers',
+                      glyph: PhosphorIconsBold.magnifyingGlass,
+                      tooltip: 'Search',
+                      onLeadingPressed: () => controller.submit(),
+                      onSubmitted: (_) => controller.submit(),
+                      backgroundColor: const WidgetStatePropertyAll(
+                        Colors.transparent,
+                      ),
+                      constraints: const BoxConstraints(
+                        minHeight: ShellNavigationToolbar.barExtent,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

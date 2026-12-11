@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals/signals_flutter.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
@@ -5,6 +8,7 @@ import 'package:wallhaven_client/wallhaven_client.dart';
 import '../../../app/dependencies.dart';
 import '../../../app/router/shell_filter_action.dart';
 import '../../../app/router/tab_scroll_coordinator.dart';
+import '../../../shared/widgets/app_resume_listener.dart';
 import '../../../shared/widgets/feed_filter_strip.dart';
 import '../../../shared/widgets/wallpaper_grid.dart';
 import '../../favorites/application/favorites_controller.dart';
@@ -104,47 +108,60 @@ final class _DiscoverScreenState extends State<DiscoverScreen> {
       ),
     );
 
-    return SafeArea(
-      bottom: false,
-      child: SignalBuilder(
-        builder: (context) {
-          final state = controller.state.value;
-          final grid = WallpaperGrid(
-            items: state.items.toList(growable: false),
-            isLoadingFirst: state.loadingFirst,
-            isLoadingMore: state.loadingMore,
-            hasMore: state.hasMore,
-            error: state.error,
-            paginationError: state.paginationError,
-            onRetry: controller.reload,
-            onRetryPagination: controller.retryPagination,
-            onLoadMore: controller.loadMore,
-            favoriteIds: favorites.favoriteIds,
-            onToggleFavorite: favorites.toggle,
-            heroScope: 'discover-',
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-            onOpen: widget.onOpenWallpaper,
-          );
-          return NotificationListener<ScrollNotification>(
-            onNotification: (notification) {
-              grid.maybeTriggerLoadMore(notification);
-              return false;
-            },
-            child: CustomScrollView(
-              controller: locator<TabScrollCoordinator>().discover,
-              slivers: [
-                headerSliver,
-                FeedFilterStrip(
-                  filter: controller.filter.value,
-                  onChanged: controller.applyFilter,
-                  onOpenFilters: () =>
-                      showDiscoverFilterSheet(context, controller: controller),
+    // Returning after a real backgrounding quietly prepends fresh items
+    // when the loaded feed has gone stale; see FeedController.refreshIfStale.
+    return AppResumeListener(
+      onResume: () => unawaited(controller.refreshIfStale()),
+      child: SafeArea(
+        bottom: false,
+        child: SignalBuilder(
+          builder: (context) {
+            final state = controller.state.value;
+            final grid = WallpaperGrid(
+              items: state.items.toList(growable: false),
+              isLoadingFirst: state.loadingFirst,
+              isLoadingMore: state.loadingMore,
+              hasMore: state.hasMore,
+              error: state.error,
+              paginationError: state.paginationError,
+              onRetry: controller.reload,
+              onRetryPagination: controller.retryPagination,
+              onLoadMore: controller.loadMore,
+              favoriteIds: favorites.favoriteIds,
+              onToggleFavorite: favorites.toggle,
+              heroScope: 'discover-',
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              onOpen: widget.onOpenWallpaper,
+            );
+            return NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                grid.maybeTriggerLoadMore(notification);
+                return false;
+              },
+              // Pull-to-refresh prepends fresh items quietly (no skeleton,
+              // no scroll reset); Duration.zero forces the fetch.
+              child: M3ERefreshIndicator.contained(
+                onRefresh: () =>
+                    controller.refreshIfStale(maxAge: Duration.zero),
+                child: CustomScrollView(
+                  controller: locator<TabScrollCoordinator>().discover,
+                  slivers: [
+                    headerSliver,
+                    FeedFilterStrip(
+                      filter: controller.filter.value,
+                      onChanged: controller.applyFilter,
+                      onOpenFilters: () => showDiscoverFilterSheet(
+                        context,
+                        controller: controller,
+                      ),
+                    ),
+                    ...grid.buildSlivers(context),
+                  ],
                 ),
-                ...grid.buildSlivers(context),
-              ],
-            ),
-          );
-        },
+              ),
+            );
+          },
+        ),
       ),
     );
   }

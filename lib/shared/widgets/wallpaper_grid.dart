@@ -6,7 +6,9 @@ import 'package:signals/signals.dart';
 import 'package:signals/signals_flutter.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
 
+import '../../app/theme/app_motion.dart';
 import '../../app/theme/app_shapes.dart';
+import '../utils/motion_preferences.dart';
 import 'bottom_padding.dart';
 import 'wallpaper_tile.dart';
 
@@ -146,27 +148,33 @@ final class WallpaperGrid extends StatelessWidget {
             .round()
             .clamp(240, 1440);
     return [
-      SliverPadding(
-        padding: padding,
-        sliver: SliverMasonryGrid.count(
-          crossAxisCount: _columnsFor(context),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childCount: items.length,
-          itemBuilder: (context, index) {
-            final wallpaper = items[index];
-            return WallpaperTile(
-              key: ValueKey('wallpaper-tile-${wallpaper.id}'),
-              wallpaper: wallpaper,
-              favoriteIds: favoriteIds,
-              memCacheWidth: cacheWidth,
-              heroScope: heroScope,
-              onOpen: () => onOpen(wallpaper),
-              onToggleFavorite: onToggleFavorite == null
-                  ? null
-                  : () => onToggleFavorite!(wallpaper),
-            );
-          },
+      // First results fade in over the placeholder/skeleton instead of
+      // replacing it in one frame. The wrapper mounts fresh whenever the
+      // feed transitions from an empty state, and stays mounted (opacity
+      // settled at 1) across pagination and pull-to-refresh prepends.
+      _FadeInSliver(
+        sliver: SliverPadding(
+          padding: padding,
+          sliver: SliverMasonryGrid.count(
+            crossAxisCount: _columnsFor(context),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childCount: items.length,
+            itemBuilder: (context, index) {
+              final wallpaper = items[index];
+              return WallpaperTile(
+                key: ValueKey('wallpaper-tile-${wallpaper.id}'),
+                wallpaper: wallpaper,
+                favoriteIds: favoriteIds,
+                memCacheWidth: cacheWidth,
+                heroScope: heroScope,
+                onOpen: () => onOpen(wallpaper),
+                onToggleFavorite: onToggleFavorite == null
+                    ? null
+                    : () => onToggleFavorite!(wallpaper),
+              );
+            },
+          ),
         ),
       ),
       SliverToBoxAdapter(
@@ -188,6 +196,65 @@ final class WallpaperGrid extends StatelessWidget {
     // Two columns on typical phones; grows with available width.
     final width = MediaQuery.sizeOf(context).width;
     return (width / 190).floor().clamp(2, 5);
+  }
+}
+
+/// Fades its sliver child in on mount, then stays fully opaque.
+///
+/// Mounted fresh whenever a feed transitions from an empty state
+/// (skeleton / loader / placeholder) to its first items; stays mounted
+/// across pagination and pull-to-refresh prepends, so later arrivals do
+/// not re-fade. Opacity reaches exactly 1.0, where [SliverOpacity] takes
+/// its fast path and no compositing layer is kept. Reduced-motion users
+/// get no fade.
+final class _FadeInSliver extends StatefulWidget {
+  const _FadeInSliver({required this.sliver});
+
+  final Widget sliver;
+
+  @override
+  State<_FadeInSliver> createState() => _FadeInSliverState();
+}
+
+final class _FadeInSliverState extends State<_FadeInSliver>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: AppMotion.transition,
+  );
+  bool _decided = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_decided) return;
+    _decided = true;
+    if (prefersReducedMotion(context)) {
+      _fade.value = 1;
+    } else {
+      _fade.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _fade,
+      builder: (context, child) => SliverOpacity(
+        opacity: AppMotion.arrivalCurve.transform(_fade.value),
+        // Tiles are already interactive while they fade in; keep their
+        // semantics exposed instead of dropping them for the fade window.
+        alwaysIncludeSemantics: true,
+        sliver: child,
+      ),
+      child: widget.sliver,
+    );
   }
 }
 

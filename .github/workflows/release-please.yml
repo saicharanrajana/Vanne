@@ -19,6 +19,9 @@ jobs:
         with:
           config-file: .github/release-please-config.json
           manifest-file: .github/release-please-manifest.json
+          # The action defaults to the repo's default branch (main);
+          # releases are cut from dev, so target it explicitly.
+          target-branch: dev
 
   # Build and attach the signed APKs in the same run: a tag created by
   # release-please (GITHUB_TOKEN) would not fire the `push: tags` trigger.

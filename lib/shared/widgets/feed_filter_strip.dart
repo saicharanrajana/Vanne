@@ -26,7 +26,10 @@ class FeedFilterStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final labels = [
-      ..._categories.map((c) => c.name[0].toUpperCase() + c.name.substring(1)),
+      ..._categories.map(
+        (category) =>
+            category.name[0].toUpperCase() + category.name.substring(1),
+      ),
       for (final tier in FeedMinResolution.values) tier.label,
     ];
     final selected = <int>{
@@ -62,21 +65,29 @@ class FeedFilterStrip extends StatelessWidget {
                     multiSelect: true,
                     selectedIndices: selected,
                     onSelectedIndicesChanged: (indices) {
-                      final cats = <WallhavenCategory>{};
+                      final selectedCategories = <WallhavenCategory>{};
                       for (var i = 0; i < _categories.length; i++) {
-                        if (indices.contains(i)) cats.add(_categories[i]);
+                        if (indices.contains(i)) {
+                          selectedCategories.add(_categories[i]);
+                        }
                       }
                       // The API requires at least one category.
-                      if (cats.isEmpty) cats.add(WallhavenCategory.general);
+                      if (selectedCategories.isEmpty) {
+                        selectedCategories.add(WallhavenCategory.general);
+                      }
                       String? resolution;
-                      for (var i = 0; i < FeedMinResolution.values.length; i++) {
+                      for (
+                        var i = 0;
+                        i < FeedMinResolution.values.length;
+                        i++
+                      ) {
                         if (indices.contains(i + _categories.length)) {
                           resolution = FeedMinResolution.values[i].wire;
                         }
                       }
                       onChanged(
                         filter.copyWith(
-                          categories: cats,
+                          categories: selectedCategories,
                           minResolution: resolution,
                           clearMinResolution: resolution == null,
                         ),

@@ -6,11 +6,8 @@ import '../../../../shared/utils/hex_color.dart';
 import '../../../../shared/widgets/smart_network_image.dart';
 import '../../application/wallpaper_detail_controller.dart';
 
-/// Edge-to-edge wallpaper surface. Shows listing data instantly when the
-/// route carried an `initial`; deep-linked placeholders fall back to the
-/// best available thumbnail until `/w/{id}` resolves. When the full-resolution
-/// URL differs from that thumbnail, the thumbnail remains visible while it
-/// loads.
+/// Full-bleed wallpaper. Falls back to the best thumbnail until the
+/// full-resolution image loads.
 final class WallpaperDetailImage extends StatelessWidget {
   final WallpaperDetailController controller;
   final String heroScope;
@@ -24,14 +21,14 @@ final class WallpaperDetailImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // Decode the original at native screen resolution, NOT its full
-    // sensor size: a 4K+ wallpaper decoded uncropped costs ~30 MB of RAM
-    // and a couple of those evict every grid tile from the image cache
-    // (mass placeholder reloads on back). Clamped to the device's physical
-    // pixels it stays visually lossless on this screen.
+    // Decode at screen size, not sensor size: a full 4K decode evicts
+    // grid tiles from the image cache.
     final size = MediaQuery.sizeOf(context);
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    final decodeWidth = (size.shortestSide * dpr).round().clamp(720, 2160);
+    final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final decodeWidth = (size.shortestSide * devicePixelRatio).round().clamp(
+      720,
+      2160,
+    );
 
     return SignalBuilder(
       builder: (context) {

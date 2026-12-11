@@ -4,90 +4,73 @@ import '../domain/feed_filter.dart';
 import '../storage/app_database.dart';
 import 'collection_entry.dart';
 
-/// Local collections store backed by the Drift `collections` table.
-///
-/// Display order is the row's `sortPosition` column, written in the same
-/// transaction as any row change that affects it, so rows and order can never
-/// drift apart. Every multi-statement mutation runs in a transaction on
-/// Drift's serial executor: an in-flight cover [update] cannot resurrect a
-/// deleted row, because `UPDATE ... WHERE id = ?` on a missing id simply
-/// affects zero rows — no hand-rolled write queue needed.
-///
-/// Not `final` so tests can provide fakes via `implements`.
+/// Collections in Drift. Order is `sortPosition`, written in the same
+/// transaction as the row. Not final, so tests can fake it.
 class CollectionsRepository {
-  final AppDatabase _db;
+  final AppDatabase _database;
 
-  CollectionsRepository(this._db);
+  CollectionsRepository(this._database);
 
-  /// All collections in display order.
   Future<List<CollectionEntry>> getAll() async {
     final rows =
-        await (_db.select(_db.collections)..orderBy([
-              (t) => OrderingTerm.asc(t.sortPosition),
-              (t) => OrderingTerm.asc(t.id),
+        await (_database.select(_database.collections)..orderBy([
+              (table) => OrderingTerm.asc(table.sortPosition),
+              (table) => OrderingTerm.asc(table.id),
             ]))
             .get();
     return [for (final row in rows) collectionFromRow(row)];
   }
 
-  /// Adds [entry] at the end of the order; returns `false` when the id
-  /// already exists (an existing id is never overwritten, which is what makes
-  /// a repeated add idempotent).
+  /// Adds at the end; false if the id already exists (never overwrites).
   Future<bool> add(CollectionEntry entry) {
-    return _db.transaction(() async {
+    return _database.transaction(() async {
       if (await _exists(entry.id)) return false;
       final position = await _nextPosition();
-      await _db
-          .into(_db.collections)
+      await _database
+          .into(_database.collections)
           .insert(collectionToCompanion(entry, sortPosition: position));
       return true;
     });
   }
 
-  /// Inserts [entries] that are not already present, in one transaction;
-  /// used for first-run seeding and restoring curated collections. Fresh
-  /// rows append after the current end of the order, in list order.
+  /// Inserts missing entries in one transaction, appended in list order.
   Future<void> addAll(List<CollectionEntry> entries) async {
     if (entries.isEmpty) return;
-    await _db.transaction(() async {
+    await _database.transaction(() async {
       var position = await _nextPosition();
       for (final entry in entries) {
         if (await _exists(entry.id)) continue;
-        await _db
-            .into(_db.collections)
+        await _database
+            .into(_database.collections)
             .insert(collectionToCompanion(entry, sortPosition: position++));
       }
     });
   }
 
-  /// Deletes one collection. Survivors keep their positions (gaps are
-  /// harmless; [saveOrder] compacts on the next reorder).
   Future<void> remove(String id) async {
-    await (_db.delete(_db.collections)..where((t) => t.id.equals(id))).go();
+    await (_database.delete(
+      _database.collections,
+    )..where((table) => table.id.equals(id))).go();
   }
 
-  /// Rewrites an existing entry (used to fill a missing cover once).
-  ///
-  /// Returns `false` when the row is gone: a cover write that started before
-  /// the user deleted the collection must not bring it back, so this never
-  /// inserts. The row's position is left untouched.
+  /// Rewrites an existing row; never inserts, so it cannot resurrect a
+  /// deleted collection. Position is untouched.
   Future<bool> update(CollectionEntry entry) async {
     final affected =
-        await (_db.update(_db.collections)..where((t) => t.id.equals(entry.id)))
+        await (_database.update(_database.collections)
+              ..where((table) => table.id.equals(entry.id)))
             .write(collectionUpdateCompanion(entry));
     return affected > 0;
   }
 
-  /// Persists [ids] as the display order in one transaction; returns `false`
-  /// when it could not be stored. Ids with no row are ignored by the update;
-  /// readers reconcile against the rows they actually have, so a stale id
-  /// here is harmless and cannot resurrect a deleted collection.
+  /// Persists [ids] as display order; unknown ids are ignored.
   Future<bool> saveOrder(List<String> ids) async {
     try {
-      await _db.transaction(() async {
-        for (var i = 0; i < ids.length; i++) {
-          await (_db.update(_db.collections)..where((t) => t.id.equals(ids[i])))
-              .write(CollectionsCompanion(sortPosition: Value(i)));
+      await _database.transaction(() async {
+        for (var index = 0; index < ids.length; index++) {
+          await (_database.update(_database.collections)
+                ..where((table) => table.id.equals(ids[index])))
+              .write(CollectionsCompanion(sortPosition: Value(index)));
         }
       });
       return true;
@@ -98,31 +81,26 @@ class CollectionsRepository {
 
   Future<bool> _exists(String id) async {
     final rows =
-        await (_db.selectOnly(_db.collections)
-              ..addColumns([_db.collections.id])
-              ..where(_db.collections.id.equals(id))
+        await (_database.selectOnly(_database.collections)
+              ..addColumns([_database.collections.id])
+              ..where(_database.collections.id.equals(id))
               ..limit(1))
             .get();
     return rows.isNotEmpty;
   }
 
-  /// The position a newly appended row should take: current maximum + 1
-  /// (0 for an empty table). Runs on the caller's executor, so inside a
-  /// transaction it sees rows inserted earlier in that transaction.
+  /// Next append position: max + 1, or 0 when empty.
   Future<int> _nextPosition() async {
     final rows =
-        await (_db.select(_db.collections)
-              ..orderBy([(t) => OrderingTerm.desc(t.sortPosition)])
+        await (_database.select(_database.collections)
+              ..orderBy([(table) => OrderingTerm.desc(table.sortPosition)])
               ..limit(1))
             .get();
     return rows.isEmpty ? 0 : rows.first.sortPosition + 1;
   }
 }
 
-/// Maps a stored row back to the domain entry. Enum names that no longer
-/// parse fall back the same way the previous JSON decoder fell back
-/// (newest sorting, no top range); `origin` goes through
-/// [CollectionOrigin.fromName].
+/// Row to domain entry. Unparseable enum names fall back to defaults.
 CollectionEntry collectionFromRow(CollectionRow row) => CollectionEntry(
   id: row.id,
   name: row.name,
@@ -159,7 +137,7 @@ FeedTopRange? _topRangeFromName(String? name) {
   }
 }
 
-/// Maps a domain entry to a row insert at [sortPosition].
+/// Entry to row insert at [sortPosition].
 CollectionsCompanion collectionToCompanion(
   CollectionEntry entry, {
   required int sortPosition,
@@ -181,9 +159,8 @@ CollectionsCompanion collectionToCompanion(
   sortPosition: Value(sortPosition),
 );
 
-/// Maps a domain entry to a row update. The id (used in the `WHERE` clause)
-/// and the position are absent, so an update can neither re-key nor reorder
-/// the row it rewrites.
+/// Entry to row update. Id and position are absent, so updates cannot
+/// re-key or reorder the row.
 CollectionsCompanion collectionUpdateCompanion(CollectionEntry entry) =>
     CollectionsCompanion(
       name: Value(entry.name),

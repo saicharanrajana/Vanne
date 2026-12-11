@@ -1,9 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Parses a CSS-style hex color into a [Color].
-///
-/// Accepts an optional leading `#`, 3-digit shorthand (`#abc` → `#aabbcc`)
-/// and 6-digit RGB form (`#1a2b3c`). Returns null for anything else.
+/// Parses `#abc`, `#aabbcc` (the `#` is optional), or returns `null`.
 Color? parseHexColor(String input) {
   var hex = input.trim().replaceFirst('#', '');
   switch (hex.length) {

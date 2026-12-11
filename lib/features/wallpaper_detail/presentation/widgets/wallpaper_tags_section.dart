@@ -1,5 +1,4 @@
-// Prefer material_ui over package:flutter widgets/material imports: the app
-// runs on the material_ui widget tree.
+// Use material_ui, not package:flutter/material.
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -12,19 +11,12 @@ import '../../../../app/theme/app_spacing.dart';
 import '../../application/wallpaper_detail_controller.dart';
 import 'wallpaper_section_card.dart';
 
-/// "Tags" section with a lightweight expand/collapse.
-///
-/// * Collapsed: the first two tags plus a `+N` pill (only when more exist).
-/// * Expanded: every tag in a wrapping chip layout (never a horizontal
-///   scroll) and a chevron affordance inside the tonal section container.
-/// * Expansion animates via [AnimatedSize] — no nested-scroll concerns.
-/// * Hidden entirely when the wallpaper has no tags (listings before the
-///   detail fetch resolves).
+/// Tags section. Collapsed: first two plus a `+N` pill. Hidden with no tags.
 final class WallpaperTagsSection extends StatefulWidget {
   final WallpaperDetailController controller;
   final ValueChanged<String>? onTagTap;
 
-  /// Tags shown before the `+N` pill in the collapsed state.
+  /// Tags shown before the `+N` pill.
   static const int collapsedPreviewCount = 2;
 
   const WallpaperTagsSection({
@@ -88,12 +80,12 @@ final class _WallpaperTagsSectionState extends State<WallpaperTagsSection> {
     );
   }
 
-  /// Collapsed shows only the preview slice; expanded shows everything.
+  /// Preview slice when collapsed; all tags when expanded.
   Iterable<Tag> _visibleTags(List<Tag> tags) =>
       _expanded ? tags : tags.take(WallpaperTagsSection.collapsedPreviewCount);
 }
 
-/// Plain tappable rotating chevron — down to expand and up to collapse.
+/// Rotating chevron: down expands, up collapses.
 final class _Chevron extends StatelessWidget {
   final bool expanded;
   final VoidCallback onTap;
@@ -102,18 +94,13 @@ final class _Chevron extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Own semantics container: the M3E card wraps its content in one big
-    // semantics node, which would otherwise swallow the chevron's label,
-    // button flag and tap action (and misdirect taps to the card's center).
+    // Own semantics node: the card's node would swallow this label/tap.
     return Semantics(
       container: true,
       child: M3EIconButton(
         onPressed: onTap,
         tooltip: expanded ? 'Show fewer tags' : 'Show all tags',
-        // Explicit standard variant: 1.1.3 changed the default to `filled`,
-        // which painted a primary disc behind a foreground meant for the
-        // sheet surface. The glyph inherits the component's own foreground
-        // instead of pinning onSurfaceVariant against a mismatched container.
+        // Standard variant: default filled would paint a mismatched disc.
         variant: M3EIconButtonVariant.standard,
         icon: AnimatedRotation(
           turns: expanded ? 0.5 : 0,
@@ -125,8 +112,7 @@ final class _Chevron extends StatelessWidget {
   }
 }
 
-/// Stadium tag chip on the wallpaper-derived secondary container. Tappable
-/// when [onTap] is provided.
+/// Tag chip; tappable when [onTap] is provided.
 final class _TagPill extends StatelessWidget {
   final String name;
   final VoidCallback? onTap;
@@ -163,7 +149,7 @@ final class _TagPill extends StatelessWidget {
   }
 }
 
-/// Tappable, distinct `+N` control that expands the section.
+/// `+N` control that expands the section.
 final class _OverflowChip extends StatelessWidget {
   final int count;
   final VoidCallback onTap;

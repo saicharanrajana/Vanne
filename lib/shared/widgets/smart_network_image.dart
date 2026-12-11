@@ -10,16 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme/app_motion.dart';
 import '../utils/motion_preferences.dart';
 
-/// Disk-cached, smoothly fading network image.
-///
-/// Backed by `cached_network_image` (flutter_cache_manager,
-/// `libCachedImageData`) + `flutter_blurhash`.
-/// While loading, an optional disk-cached thumbnail stays beneath the image
-/// until its first frame fades in. Without a thumbnail, a blurhash (if
-/// provided) or tonal/derived color box is shown; on failure a muted
-/// broken-image icon appears.
-/// Fade is 300ms emphasized-decelerate ([AppMotion]); disabled entirely
-/// when the platform requests reduced motion.
+/// Disk-cached network image with a fade-in. Shows a thumbnail, blurhash,
+/// or solid color while loading. No fade when reduced motion is requested.
 class SmartNetworkImage extends StatelessWidget {
   const SmartNetworkImage(
     this.url, {
@@ -33,11 +25,8 @@ class SmartNetworkImage extends StatelessWidget {
     this.placeholderImageUrl,
   });
 
-  /// Test seam: swaps the cache manager backing every [CachedNetworkImage]
-  /// rendered through this widget. Production leaves it null and uses the
-  /// package default; widget tests inject [FakeCacheManager] so
-  /// `flutter_cache_manager`'s store — whose periodic cleanup timer leaks
-  /// into the tests' fake-async zone — is never created.
+  /// Test seam: tests inject a fake cache manager so the real cache
+  /// store (and its cleanup timer) is never created. Null in production.
   @visibleForTesting
   static BaseCacheManager? debugCacheManager;
 
@@ -49,11 +38,7 @@ class SmartNetworkImage extends StatelessWidget {
   final String? blurHash;
   final Color? placeholderColor;
 
-  /// A lower-resolution image to keep visible while [url] loads.
-  ///
-  /// This is intentionally rendered through [CachedNetworkImage] as well, so
-  /// a thumbnail already shown in a preceding screen can be reused from the
-  /// disk cache without downloading it again.
+  /// Lower-resolution image shown while [url] loads, reused from cache.
   final String? placeholderImageUrl;
 
   @override
@@ -87,18 +72,14 @@ class SmartNetworkImage extends StatelessWidget {
       height: height,
       fit: fit,
       cacheManager: debugCacheManager,
-      // Decode at the consuming surface's size for RAM. The optional
-      // placeholder image has its own cache entry and is never promoted to
-      // the full-resolution image.
+      // memCacheWidth keeps decode at cell size, for RAM.
       memCacheWidth: memCacheWidth,
       fadeInDuration: reduceMotion ? Duration.zero : AppMotion.transition,
       fadeInCurve: AppMotion.arrivalCurve,
       fadeOutDuration: reduceMotion
           ? Duration.zero
           : const Duration(milliseconds: 140),
-      // Keep the thumbnail underneath instead of asking OctoImage to fade a
-      // nested placeholder away. A transparent placeholder prevents a color
-      // frame from being painted between the two images.
+      // Transparent placeholder: the thumbnail underneath shows through.
       placeholder: hasThumbnail
           ? (context, _) => const SizedBox.expand()
           : (context, _) => _BlurPlaceholder(

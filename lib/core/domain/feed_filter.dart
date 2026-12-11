@@ -1,12 +1,7 @@
 import 'package:wallhaven_client/wallhaven_client.dart';
 
-/// User-facing feed configuration shared by Discover, Search and collection
-/// exploration. Pure value object — no request types leak into UI.
-///
-/// Portrait-only and purity are intentionally NOT part of this object:
-/// they are global preferences applied by [WallpaperRepository] on every
-/// request, so a filter change in one screen can never silently weaken
-/// another screen's content policy.
+/// Feed filter shared by Discover, Search, and collections.
+/// Portrait/purity are global policy, applied by the repository, not here.
 final class FeedFilter {
   /// Result ordering.
   final FeedSorting sorting;
@@ -17,8 +12,7 @@ final class FeedFilter {
   /// Minimum resolution in `WIDTHxHEIGHT` form, or `null` for no floor.
   final String? minResolution;
 
-  /// Category filters. Defaults to General only per product choice.
-  /// Encoding omits the param only when all three are set (`111`).
+  /// Category filters; defaults to General only.
   final Set<WallhavenCategory> categories;
 
   const FeedFilter({
@@ -28,7 +22,7 @@ final class FeedFilter {
     this.categories = const {WallhavenCategory.general},
   });
 
-  /// The product default for the Discover feed — General only.
+  /// Discover default: General only.
   static const discoverDefault = FeedFilter(
     categories: {WallhavenCategory.general},
   );
@@ -52,8 +46,7 @@ final class FeedFilter {
     categories: categories ?? this.categories,
   );
 
-  /// Human-readable summary shown on the filter button, e.g. `Popular ·
-  /// This week · 1080p+`. Categories are deliberately omitted from the chip.
+  /// Button summary, e.g. `Popular · This week · 1080p+`. No categories.
   String get summary {
     final parts = <String>[
       sorting.label,
@@ -135,13 +128,7 @@ enum FeedTopRange {
   };
 }
 
-/// Minimum-resolution tiers offered in the filter strip and sheet.
-///
-/// Portrait-oriented on purpose: every feed request already forces the
-/// `portrait` ratio, and `atleast` compares each dimension literally, so
-/// a landscape value such as `1920x1080` would demand width ≥ 1920 and
-/// exclude native 1080-wide phone wallpapers. [wire] stays a plain
-/// `WIDTHxHEIGHT` string because [FeedFilter.minResolution] persists as one.
+/// Portrait resolution tiers (`atleast` is literal, so landscape would exclude phones).
 enum FeedMinResolution {
   p1080('1080x1920', '1080p+'),
   p1440('1440x2560', '1440p+'),
@@ -152,8 +139,7 @@ enum FeedMinResolution {
   final String wire;
   final String label;
 
-  /// Friendly label for a stored minimum. Values saved before these
-  /// tiers existed used the landscape spellings of the same names.
+  /// Label for a stored minimum, including old landscape spellings.
   static String labelFor(String wire) {
     switch (wire) {
       case '1920x1080':
@@ -170,7 +156,7 @@ enum FeedMinResolution {
   }
 }
 
-/// Dominant-color filter options (Wallhaven's documented search colors).
+/// Wallhaven search colors.
 enum FeedColor {
   black('000000'),
   white('ffffff'),

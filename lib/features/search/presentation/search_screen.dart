@@ -27,25 +27,20 @@ import 'widgets/search_filter_carousels.dart';
 
 const _searchHeroTag = 'search-bar-hero';
 
-/// Gap between the search bar and the keyboard while it is up.
+/// Gap between search bar and keyboard.
 const double _barKeyboardGap = 8;
 
-/// Vertical pieces of the collapsing header, in logical pixels. The carousel
-/// rows and headings change size with the text scale, so the sliver's expanded
-/// height is computed from these rather than hard-coded per screen state.
+/// Header pieces, in logical pixels. Expanded height is computed from
+/// these, since rows change size with text scale.
 abstract final class _HeaderMetrics {
   static const double headingGap = 10;
 
-  /// Gap between the two filter sections.
+  /// Gap between filter sections.
   static const double sectionGap = 20;
 }
 
-/// Dedicated search destination with scrollable filters and a keyboard-anchored
-/// search bar.
-///
-/// The header floats but never snaps: snapping re-expands the whole block
-/// whenever a scroll ends in the revealing direction, and force-expands it for
-/// `showOnScreen` when the field gains focus.
+/// Search with scrollable filters and a keyboard-anchored bar.
+/// Header floats but never snaps (snap would re-expand it on scroll end).
 final class SearchScreen extends StatefulWidget {
   final String? initialQuery;
   final ValueChanged<Wallpaper> onOpenWallpaper;
@@ -78,9 +73,7 @@ final class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
-    // A deleted collection must not keep filtering through an invisible card:
-    // both rows only show saved collections, so an applied tag or colour is
-    // dropped as soon as its source row is gone.
+    // Drop an applied collection as soon as its row is deleted.
     _pruneTagEffect = effect(() {
       final savedIds = [
         for (final entry in _collections.entries.value) entry.id,
@@ -115,21 +108,14 @@ final class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
-  /// Collections the tag row can offer.
-  ///
-  /// Only positively classified tag collections belong here. A colour
-  /// collection has no tag term, and a legacy collection with no recorded
-  /// origin may hold an arbitrary saved search expression, so neither can
-  /// contribute a tag filter. The row hides entirely when nothing qualifies.
+  /// Tag collections for the tag row. Only positively classified tag
+  /// collections qualify; the row hides when none do.
   List<CollectionEntry> _tagEntries() => [
     for (final entry in _collections.entries.value)
       if (entry.isTagCollection) entry,
   ];
 
-  /// Collections the colour row can offer, in the user's saved order.
-  ///
-  /// The mirror of [_tagEntries]: only positively classified colour
-  /// collections can contribute a colour filter.
+  /// Colour collections for the colour row, in saved order.
   List<CollectionEntry> _colorEntries() => [
     for (final entry in _collections.entries.value)
       if (entry.isColorCollection) entry,
@@ -161,8 +147,7 @@ final class _SearchScreenState extends State<SearchScreen> {
                 onToggleCollection: controller.toggleColorCollection,
               ),
             ),
-            // The whole tag section disappears when no saved collection
-            // stands for a tag — there is nothing to filter by.
+            // Hide the tag section when nothing qualifies.
             if (showTagRow) ...[
               const SizedBox(height: _HeaderMetrics.sectionGap),
               const SearchFilterHeading('By tag'),
@@ -186,19 +171,17 @@ final class _SearchScreenState extends State<SearchScreen> {
     showFeedFilterSheet(
       context,
       initial: controller.filter.value,
-      onApply: (f) => controller.applyFilter(f),
+      onApply: (filter) => controller.applyFilter(filter),
     );
   }
 
-  /// The results feed, or `null` while no input has been committed.
+  /// Results feed, or null while no input has been committed.
   WallpaperGrid? _resultsGrid() {
     if (!controller.hasCommittedInput.value) return null;
     final state = controller.state.value;
     return WallpaperGrid(
       items: state.items.toList(growable: false),
-      // Search commits debounce before fetching. While this list is empty,
-      // show the same compact indicator as pagination rather than rendering
-      // the no-results state during that gap (or the initial-load skeleton).
+      // Debounce gap: compact indicator, not the no-results state.
       isLoadingFirst: false,
       isLoadingMore: state.loadingMore,
       hasMore: state.hasMore,
@@ -211,9 +194,7 @@ final class _SearchScreenState extends State<SearchScreen> {
       onToggleFavorite: favorites.toggle,
       heroScope: 'search-',
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
-      // Loader and no-results placeholder crossfade in place instead of
-      // swapping abruptly; both are centred in the same remaining space,
-      // so the switch happens around one shared centre.
+      // Loader and empty placeholder crossfade around one shared centre.
       emptyState: AnimatedSwitcher(
         duration: AppMotion.transition,
         switchInCurve: AppMotion.arrivalCurve,
@@ -238,15 +219,8 @@ final class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  /// Pristine state, shown until any input has been committed.
-  ///
-  /// Centred in the same remaining space as the loading indicator and the
-  /// no-results placeholder, so committing a search swaps states around
-  /// one shared centre instead of jumping from the top of the area to its
-  /// middle. The box is exactly the remaining viewport height at scroll
-  /// offset zero (viewport extent minus the header slivers before it),
-  /// which is scroll-stable; taller content (keyboard up, short screen)
-  /// simply extends the sliver and scrolls with the page.
+  /// Pristine state, centred like the loader/empty states so committing
+  /// swaps around one centre. Sized to the remaining viewport height.
   Widget _pristineSliver(BuildContext context) {
     return SliverLayoutBuilder(
       builder: (context, constraints) => SliverToBoxAdapter(
@@ -270,12 +244,8 @@ final class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // The bar takes the shell toolbar's footprint (pill + FAB group on
-    // Discover), derived from the live screen width and text scale via
-    // the toolbar's own tokens, so the shared-element flight expands
-    // from — and shrinks back into — exactly where the toolbar sits.
-    // While the keyboard is up the bar rides just above it instead;
-    // the two regimes meet continuously as the keyboard animates.
+    // Bar mirrors the shell toolbar footprint so the hero flight expands
+    // from exactly there; above the keyboard while it is up.
     final groupWidth = ShellNavigationToolbar.groupWidthOf(context);
     final sideInset = math.max(
       0.0,
@@ -290,8 +260,7 @@ final class _SearchScreenState extends State<SearchScreen> {
       _barKeyboardGap,
     );
 
-    // Returning after a real backgrounding quietly refreshes a committed
-    // search whose results have gone stale; see SearchController.
+    // On resume, quietly refresh a stale committed search.
     return AppResumeListener(
       onResume: () => unawaited(controller.refreshIfStale()),
       child: Scaffold(
@@ -310,11 +279,8 @@ final class _SearchScreenState extends State<SearchScreen> {
                   final tagEntries = _tagEntries();
                   final grid = _resultsGrid();
 
-                  // One scroll view for both the pristine screen and the results.
-                  // The header — and the two filter rows inside it — therefore stay
-                  // the same elements when the first input is committed, so a row
-                  // the user scrolled keeps its offset instead of rewinding to its
-                  // first card under the finger that just tapped one.
+                  // One scroll view for pristine and results, so filter
+                  // rows keep their scroll offset when input is committed.
                   return NotificationListener<ScrollNotification>(
                     onNotification: (notification) {
                       grid?.maybeTriggerLoadMore(notification);

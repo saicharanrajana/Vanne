@@ -4,27 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'app_shapes.dart';
 import 'app_typography.dart';
 
-/// Application theme system.
-///
-/// One teal-seeded design language, three layered variations:
-/// 1. light / dark schemes generated from the seed,
-/// 2. Android dynamic color (Material You) mapped onto the same roles,
-/// 3. pitch-black mode — the dark scheme with surfaces collapsed to true
-///    black while preserving every other semantic relationship.
-///
-/// UI code reads semantic roles only (`Theme.of(context).colorScheme`);
-/// no widget ever hard-codes a color from here.
+/// Teal-seeded theme, with optional dynamic color and pitch-black dark.
 abstract final class AppTheme {
-  /// Teal seed — the brand fallback when dynamic color is off or
-  /// unsupported.
+  /// Teal fallback when dynamic color is off or unsupported.
   static const seed = Color(0xFF00897B);
 
-  /// Builds theme data for [brightness], optionally derived from a
-  /// Material You palette and/or flattened to pitch black.
-  ///
-  /// When [pitchBlack] is true and [brightness] is dark, the dark
-  /// ThemeData is taken as-is and only the surface roles are overridden
-  /// to true black — exactly `darkThemeData.copyWith(selective changes)`.
+  /// Builds theme data, optionally from a dynamic palette or pitch-black.
   static ThemeData build({
     required Brightness brightness,
     ColorScheme? dynamicScheme,
@@ -33,9 +18,7 @@ abstract final class AppTheme {
     final base = dynamicScheme != null && dynamicScheme.brightness == brightness
         ? dynamicScheme
         : ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
-    // Harmonize first so seed/dynamic colors are fully resolved, then
-    // selectively override surfaces to true black — guarantees surfaces
-    // stay black instead of being shifted by harmonization.
+    // Harmonize first, then override surfaces, so they stay true black.
     final harmonized = base.harmonized();
     final effective = pitchBlack && brightness == Brightness.dark
         ? toPitchBlack(harmonized)
@@ -134,7 +117,7 @@ abstract final class AppTheme {
         disabledBorder: disabledFieldBorder,
         alignLabelWithHint: true,
       ),
-      // Disable ripple/highlight globally — custom design language.
+      // No ripple/highlight.
       splashColor: Colors.transparent,
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
@@ -210,16 +193,7 @@ abstract final class AppTheme {
     );
   }
 
-  /// Collapses dark surfaces to a true-black ladder while keeping every
-  /// other role (primary, containers, error, expressive accents) intact.
-  ///
-  /// Hierarchy is preserved through near-black steps so elevation still
-  /// reads on AMOLED panels:
-  /// lowest `#000000` → low `#050505` → container `#0A0A0A` → high
-  /// `#101010` → highest `#161616`.
-  ///
-  /// Public so wallpaper-derived schemes (detail sheet) can honor
-  /// pitch-black mode without duplicating the ladder.
+  /// Dark surfaces to a near-black ladder; other roles unchanged.
   static ColorScheme toPitchBlack(ColorScheme dark) => dark.copyWith(
     surface: const Color(0xFF000000),
     surfaceDim: const Color(0xFF000000),

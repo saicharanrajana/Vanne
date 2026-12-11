@@ -2,25 +2,16 @@ import 'package:flutter/foundation.dart';
 
 import 'app_identity.dart';
 
-/// Where downloaded wallpapers are written.
-///
-/// The app never stores a raw filesystem path for a chosen folder: arbitrary
-/// document providers are addressed only through the persisted tree URI the
-/// system picker returned. [parentLabel] is the provider's own display name,
-/// used for UI copy — it is not a path.
+/// Where downloads are written. Chosen folders are addressed only by tree
+/// URI, never a raw path; [parentLabel] is a display name, not a path.
 sealed class DownloadDestination {
   const DownloadDestination();
 
-  /// Folder that receives the files, phrased for display.
   String get folderPath;
-
-  /// Persisted tree URI for [ChosenDownloadDestination], else `null`.
   String? get treeUri;
 }
 
-/// Default destination: the gallery-indexed `Pictures/<app folder>`.
-///
-/// Writes go through MediaStore, so no storage permission is requested.
+/// Default `Pictures/<app folder>` via MediaStore (no permission needed).
 final class DefaultDownloadDestination extends DownloadDestination {
   const DefaultDownloadDestination();
 
@@ -37,12 +28,8 @@ final class DefaultDownloadDestination extends DownloadDestination {
   int get hashCode => (DefaultDownloadDestination).hashCode;
 }
 
-/// A parent folder the user picked from the system folder picker.
-///
-/// Downloads land in `<parentLabel>/<AppIdentity.storageFolderName>`. The
-/// tree URI carries the persisted read/write grant; if the user revokes it or
-/// moves the folder, saves fail with an explicit error rather than silently
-/// writing somewhere else.
+/// User-picked parent folder. A revoked/moved grant fails saves explicitly,
+/// never silently writing elsewhere.
 @immutable
 final class ChosenDownloadDestination extends DownloadDestination {
   const ChosenDownloadDestination({
@@ -53,7 +40,6 @@ final class ChosenDownloadDestination extends DownloadDestination {
   @override
   final String treeUri;
 
-  /// Provider display name of the picked parent folder.
   final String parentLabel;
 
   @override
@@ -69,12 +55,5 @@ final class ChosenDownloadDestination extends DownloadDestination {
   int get hashCode => Object.hash(treeUri, parentLabel);
 }
 
-/// Whether the persisted grant behind a [ChosenDownloadDestination] is still
-/// usable. The default destination is always available.
-enum DestinationAccess {
-  /// Persisted tree URI resolves with read+write access.
-  available,
-
-  /// The grant was revoked, or the folder was moved/deleted.
-  lost,
-}
+/// Whether a chosen folder's grant is still usable. Default is always available.
+enum DestinationAccess { available, lost }

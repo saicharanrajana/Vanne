@@ -1,9 +1,5 @@
-/// Minimal locally-persisted snapshot of a favorited wallpaper.
-///
-/// Favorites must survive even if the wallpaper disappears from the
-/// remote API, so every field the grid and detail screens need to render
-/// gracefully is captured at favorite time. Persisted as a typed row in the
-/// Drift favorites table.
+/// Snapshot of a favorited wallpaper, so favorites render even if the
+/// wallpaper disappears remotely. Stored in Drift.
 final class FavoriteWallpaper {
   final String id;
 

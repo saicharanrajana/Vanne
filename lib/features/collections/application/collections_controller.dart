@@ -8,22 +8,13 @@ import '../../../core/collections/collections_repository.dart';
 import '../../../core/collections/seed_collections.dart';
 import '../../../core/domain/feed_filter.dart';
 
-/// Owns local collections state — CRUD, user ordering and curated protection.
-///
-/// Optimistically updates signals first, then persists. A failed write rolls
-/// back only what that call changed, never a whole-map snapshot that could
-/// discard an unrelated success, and `create` reports every failure as a
-/// message instead of throwing at the bookmark toggle.
-///
-/// Two signals drive the public state: [_entries] holds the rows and [_order]
-/// their display order. [entries] joins them, so a reorder never has to rebuild
-/// the map and a row update never has to touch the order. Every publish goes
-/// through [_publish] → [CollectionOrder.resolve], which keeps the pair
-/// consistent even if a caller hands over a partial order.
+/// Owns local collections: CRUD, order, and curated protection.
+/// Updates signals optimistically, then persists; a failed write rolls
+/// back only what that call changed.
 final class CollectionsController {
-  CollectionsController(this._repo);
+  CollectionsController(this._repository);
 
-  final CollectionsRepository _repo;
+  final CollectionsRepository _repository;
 
   final _entries = signal<Map<String, CollectionEntry>>(
     <String, CollectionEntry>{},
@@ -31,20 +22,19 @@ final class CollectionsController {
 
   final _order = signal<List<String>>(const <String>[]);
 
-  /// Bumped by every order change so a failing older write cannot roll back a
-  /// newer order.
+  /// Bumped on each order change so a failing older write cannot roll
+  /// back a newer order.
   int _orderRevision = 0;
 
-  /// Last order confirmed by storage. Optimistic edits must never become the
-  /// rollback target for a later failed edit.
+  /// Last order confirmed by storage; optimistic edits are not a rollback target.
   List<String> _confirmedOrder = const <String>[];
 
-  /// Collections in the user's order. Always contains every stored row.
+  /// All collections, in the user's order.
   late final entries = computed(() {
-    final map = _entries.value;
+    final entriesById = _entries.value;
     final ordered = <CollectionEntry>[];
     for (final id in _order.value) {
-      final entry = map[id];
+      final entry = entriesById[id];
       if (entry != null) ordered.add(entry);
     }
     return List<CollectionEntry>.unmodifiable(ordered);
@@ -54,27 +44,20 @@ final class CollectionsController {
     () => Set<String>.unmodifiable(_entries.value.keys),
   );
 
-  /// The collection with [id], or `null` when it is gone.
+  /// Collection [id], or null when it is gone.
   CollectionEntry? entryById(String id) => _entries.value[id];
 
-  /// Whether [id] is one of the curated collections shipped with the app.
-  ///
-  /// Curated collections are permanent: they are restored on launch if missing
-  /// and [remove] refuses them. They are ordinary entries otherwise, including
-  /// for ordering.
+  /// True if [id] is a curated collection. Curated collections are permanent:
+  /// restored on launch, and [remove] refuses them.
   bool isCuratedDefault(String id) => isCuratedCollection(id);
 
-  /// Whether [id] could be removed right now — a user collection that exists.
+  /// True if [id] is an existing user collection that can be removed.
   bool canRemove(String id) =>
       !isCuratedDefault(id) && _entries.value.containsKey(id);
 
-  /// The saved collection for [definition], if any.
-  ///
-  /// Matched on the saved search itself, never on the display name: two
-  /// different searches can share a title, and removing the wrong row would be
-  /// silent data loss. An entry whose recorded origin agrees with what the
-  /// definition implies wins over a legacy row that predates origins; both are
-  /// equal saves of the same search, so either is safe to toggle.
+  /// Saved collection matching [definition], or null.
+  /// Matches the saved search, never the display name (different searches
+  /// can share a title). An origin-matching row wins over a legacy row.
   CollectionEntry? findByDefinition(CollectionSearchDefinition definition) {
     CollectionEntry? legacy;
     for (final entry in entries.value) {
@@ -86,23 +69,18 @@ final class CollectionsController {
   }
 
   Future<void> restore() async {
-    // The repository returns rows in display order (positions are stored on
-    // the rows), so the persisted order needs no reconciliation here.
-    final list = await _repo.getAll();
-    final map = <String, CollectionEntry>{
-      for (final entry in list) entry.id: _classifyCuratedSeed(entry),
+    // Repository returns rows in display order.
+    final storedEntries = await _repository.getAll();
+    final entriesById = <String, CollectionEntry>{
+      for (final entry in storedEntries) entry.id: _classifyCuratedSeed(entry),
     };
-    final order = [for (final entry in list) entry.id];
+    final order = [for (final entry in storedEntries) entry.id];
     _confirmedOrder = List<String>.unmodifiable(order);
-    _publish(map, order);
+    _publish(entriesById, order);
   }
 
-  /// Recognises curated seeds persisted before [CollectionOrigin] existed.
-  ///
-  /// Only [curatedSeedIds] qualify, and their queries are tags by
-  /// definition, so this cannot promote an arbitrary legacy saved search. The
-  /// promotion is in-memory: stored rows stay untouched until something else
-  /// rewrites them.
+  /// Recognises curated seeds saved before origins existed.
+  /// In-memory only; stored rows are not rewritten here.
   static CollectionEntry _classifyCuratedSeed(CollectionEntry entry) {
     if (entry.origin != CollectionOrigin.unknown) return entry;
     if (!curatedSeedIds.contains(entry.id)) return entry;
@@ -121,9 +99,11 @@ final class CollectionsController {
   }) async {
     final trimmedName = name.trim();
     if (trimmedName.isEmpty) return 'Name required';
-    final lower = trimmedName.toLowerCase();
-    for (final e in _entries.value.values) {
-      if (e.name.toLowerCase() == lower) return 'Name already exists';
+    final lowercaseName = trimmedName.toLowerCase();
+    for (final existingEntry in _entries.value.values) {
+      if (existingEntry.name.toLowerCase() == lowercaseName) {
+        return 'Name already exists';
+      }
     }
     final now = DateTime.now();
     final id = 'c_${now.microsecondsSinceEpoch}_${trimmedName.hashCode.abs()}';
@@ -140,20 +120,17 @@ final class CollectionsController {
       createdAt: now,
     );
     final previousOrder = _order.peek();
-    // New collections belong at the end: the user's own prioritisation of the
-    // existing grid is never disturbed by adding one more.
+    // New collections go at the end, leaving the existing order alone.
     _publish({..._entries.peek(), id: entry}, [...previousOrder, id]);
     var stored = false;
     try {
-      stored = await _repo.add(entry);
+      stored = await _repository.add(entry);
     } catch (_) {
-      // Storage refused the write (full disk, provider error). The caller
-      // gets the same message as a rejected write instead of an exception
-      // escaping into the dialog, which would leave it stuck on "saving".
+      // Report as a normal failure below, not an exception to the dialog.
     }
     if (stored) return null;
-    // Drop only this row, from the order as it stands now: a reorder that
-    // landed while the write was in flight must survive the rollback.
+    // Drop only this row from the current order, so a reorder made while
+    // the write was in flight survives the rollback.
     _publish(Map<String, CollectionEntry>.from(_entries.peek())..remove(id), [
       for (final existing in _order.peek())
         if (existing != id) existing,
@@ -161,18 +138,8 @@ final class CollectionsController {
     return 'Failed to save';
   }
 
-  /// Fills missing cover metadata for [id] from a grid visit.
-  ///
-  /// The cover itself is only taken when the collection has none, so a
-  /// snapshot never changes underneath the user. A collection that already has
-  /// a cover (including a legacy row saved before palettes existed) still gains
-  /// its missing palette when the visit sees that same cover. Curated seeds keep
-  /// their bundled asset and sampled palette.
-  ///
-  /// Optimistic, rolled back only on persistence failure, so the grid still
-  /// opens when storage is unavailable. If the collection is deleted while the
-  /// write is in flight the repository refuses the write, so the row cannot be
-  /// resurrected by a late cover.
+  /// Fills missing cover metadata for [id]. Takes a cover only when there
+  /// is none (may add a missing palette); optimistic, rolled back on failure.
   Future<void> ensureCover(
     String id, {
     required String coverUrl,
@@ -197,15 +164,13 @@ final class CollectionsController {
     _entries.value = {...current, id: updated};
     var stored = false;
     try {
-      stored = await _repo.update(updated);
+      stored = await _repository.update(updated);
     } catch (_) {
-      // Storage refused the write; cover metadata is presentation-only, so the
-      // fallback card is preferable to surfacing an error on a grid visit.
+      // Cover metadata is presentation-only; ignore a failed write.
     }
     if (stored) return;
 
-    // Roll back only the cover metadata, and only if this call's write is still
-    // the newest one: a later cover for the same collection must win.
+    // Roll back only if this call's cover is still the current one.
     final live = Map<String, CollectionEntry>.from(_entries.peek());
     final currentEntry = live[id];
     if (currentEntry == null || currentEntry.coverUrl != updated.coverUrl) {
@@ -215,13 +180,8 @@ final class CollectionsController {
     _entries.value = live;
   }
 
-  /// Deletes one user collection, optimistically.
-  ///
-  /// Returns `false` when the collection is curated, unknown, or the write
-  /// failed — in which case the row is restored, so callers can surface an
-  /// error instead of a false success. Rollback restores only this row, so a
-  /// collection created or reordered meanwhile is left exactly as the user left
-  /// it.
+  /// Deletes a user collection, optimistically.
+  /// Returns false for curated/unknown ids or a failed write (row restored).
   Future<bool> remove(String id) async {
     final current = _entries.peek();
     final entry = current[id];
@@ -232,7 +192,7 @@ final class CollectionsController {
       previousOrder,
     );
     try {
-      await _repo.remove(id);
+      await _repository.remove(id);
       _confirmedOrder = List<String>.unmodifiable(_order.peek());
       return true;
     } catch (_) {
@@ -249,12 +209,11 @@ final class CollectionsController {
         );
       }
       _publish(live, order);
-      // A reorder issued while this removal was pending may have persisted an
-      // order without [id]. Queue a repaired full order after it so restart
-      // observes the same rollback position as the live grid.
+      // A reorder made while removal was pending may have saved an order
+      // without [id]; save the repaired order so restart matches the grid.
       final repairedOrder = List<String>.unmodifiable(_order.peek());
       try {
-        if (await _repo.saveOrder(repairedOrder)) {
+        if (await _repository.saveOrder(repairedOrder)) {
           _confirmedOrder = repairedOrder;
         }
       } catch (_) {}
@@ -263,16 +222,8 @@ final class CollectionsController {
   }
 
   /// Persists [ids] as the new display order.
-  ///
-  /// The list is the full order the user just arranged, which keeps drag
-  /// semantics (where a card lands after the one it passed) in the widget that
-  /// owns the pointer, instead of splitting them across index conventions.
-  /// Ids that no longer exist are ignored and rows missing from [ids] keep
-  /// their place at the end, so a reorder that races a delete cannot lose a
-  /// collection.
-  ///
-  /// Returns `true` when the order is stored (or already matched). On failure
-  /// the previous order is restored unless a newer reorder has replaced it.
+  /// Unknown ids are ignored; missing rows keep their place at the end.
+  /// Returns false on failure, restoring the previous order unless newer.
   Future<bool> reorder(List<String> ids) async {
     final current = _order.peek();
     final next = CollectionOrder.resolve(
@@ -283,11 +234,7 @@ final class CollectionsController {
     return _applyOrder(next);
   }
 
-  /// Moves the collection [id] so it ends up at [index] (clamped).
-  ///
-  /// Returns `false` when [id] is unknown or the order could not be persisted;
-  /// the previous order is then restored unless a newer move already replaced
-  /// it.
+  /// Moves [id] to [index] (clamped). Returns false if unknown or not saved.
   Future<bool> moveTo(String id, int index) async {
     final current = _order.peek();
     final from = current.indexOf(id);
@@ -306,17 +253,14 @@ final class CollectionsController {
   /// Moves the collection [id] to the last position.
   Future<bool> moveToEnd(String id) => moveTo(id, _order.peek().length - 1);
 
-  /// Shows [next], persists it, and rolls back to [previous] on failure.
-  ///
-  /// The revision guard matters because reorders overlap: without it a failing
-  /// older write would snap the grid back to an order the user has already
-  /// moved past.
+  /// Shows [next], persists it, and rolls back on failure.
+  /// Revision guard: a failing older write must not undo a newer reorder.
   Future<bool> _applyOrder(List<String> next) async {
     final revision = ++_orderRevision;
     _publish(_entries.peek(), next);
     var stored = false;
     try {
-      stored = await _repo.saveOrder(next);
+      stored = await _repository.saveOrder(next);
     } catch (_) {}
     if (stored) {
       _confirmedOrder = List<String>.unmodifiable(
@@ -329,26 +273,22 @@ final class CollectionsController {
     return false;
   }
 
-  /// Publishes a consistent (entries, order) pair.
-  ///
-  /// [CollectionOrder.resolve] drops ids with no row and appends rows with no
-  /// id, so a caller only has to describe the intent — the invariant that the
-  /// order names exactly the stored collections holds afterwards.
-  void _publish(Map<String, CollectionEntry> map, List<String> order) {
+  /// Publishes entries and order together, resolved to name exactly the rows.
+  void _publish(Map<String, CollectionEntry> entriesById, List<String> order) {
     final resolved = CollectionOrder.resolve(
       stored: order,
-      entries: map.values,
+      entries: entriesById.values,
     );
     batch(() {
-      _entries.value = Map<String, CollectionEntry>.unmodifiable(map);
+      _entries.value = Map<String, CollectionEntry>.unmodifiable(entriesById);
       _order.value = List<String>.unmodifiable(resolved);
     });
   }
 
-  static bool _sameOrder(List<String>? a, List<String> b) {
-    if (a == null || a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
+  static bool _sameOrder(List<String>? first, List<String> second) {
+    if (first == null || first.length != second.length) return false;
+    for (var index = 0; index < first.length; index++) {
+      if (first[index] != second[index]) return false;
     }
     return true;
   }

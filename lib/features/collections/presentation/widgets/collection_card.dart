@@ -19,14 +19,11 @@ final class CollectionCard extends StatelessWidget {
   final CollectionEntry entry;
   final VoidCallback onTap;
 
-  /// Reordering actions offered through the card's menu. `null` disables the
-  /// entry (already first/last), which keeps the affordance discoverable
-  /// without letting it promise a no-op.
+  /// Menu actions; null when already first/last (disabled entry).
   final VoidCallback? onMoveToStart;
   final VoidCallback? onMoveToEnd;
 
-  /// Rendered as drag feedback: the same artwork and title, without the
-  /// interactive parts or any keys, because the real card is still mounted.
+  /// Drag-feedback copy, without keys or interactive parts.
   final bool preview;
 
   const CollectionCard({
@@ -53,9 +50,8 @@ final class CollectionCard extends StatelessWidget {
         ? null
         : ColorDisplay.normalizedHex(colorHex) ?? entry.displayName;
 
-    // Color cards keep the saved RGB as the background and pick a foreground
-    // that is both related to its hue and at least 4.5:1 against it. Image
-    // cards always use light text over the fixed scrim below.
+    // Colour cards: saved RGB background, readable foreground. Image
+    // cards: light text over scrim.
     final background = color ?? scheme.secondaryContainer;
     final foreground = color != null
         ? ColorDisplay.onColorFor(color)
@@ -120,9 +116,7 @@ final class CollectionCard extends StatelessWidget {
                   ),
                 ),
               ),
-              // Reorder actions live in the corner so they are reachable
-              // without a drag gesture (keyboard, switch access, small precise
-              // targets) and without a long press the card itself consumes.
+              // Corner menu: reachable without a drag gesture.
               if (onMoveToStart != null || onMoveToEnd != null)
                 PositionedDirectional(
                   end: AppSpacing.sm,
@@ -140,12 +134,9 @@ final class CollectionCard extends StatelessWidget {
     );
   }
 
-  /// Dark shading over the cover so the centred title stays legible on both
-  /// bright and busy artwork.
+  /// Dark shading so the title stays legible over the cover.
   List<Widget> _coverScrims() => const [
-    // A light full-card scrim keeps bright covers from washing out the image
-    // edges, while the broad radial overlay concentrates extra shade behind
-    // the centred text without a hard band or plateau.
+    // Light full-card wash plus a radial shade behind the text.
     IgnorePointer(child: ColoredBox(color: Color(0x2E000000))),
     IgnorePointer(
       child: DecoratedBox(
@@ -160,8 +151,7 @@ final class CollectionCard extends StatelessWidget {
     ),
   ];
 
-  /// The centred title (and, for colour cards, the exact hex) shared by the
-  /// live card and its drag preview.
+  /// Centred title (and hex for colour cards), shared by card and preview.
   Widget _label({
     required BuildContext context,
     required String title,
@@ -172,9 +162,7 @@ final class CollectionCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return LayoutBuilder(
       builder: (context, constraints) {
-        // A narrow card loses vertical room first. Trim the padding before
-        // shrinking text, then scale the whole block down only when even the
-        // compact layout cannot fit (very large accessibility text sizes).
+        // Narrow cards: trim padding first, then shrink text.
         final compact =
             constraints.maxHeight < 160 || constraints.maxWidth < 160;
         final verticalPadding = compact ? AppSpacing.sm : AppSpacing.lg;
@@ -239,9 +227,7 @@ final class CollectionCard extends StatelessWidget {
     );
   }
 
-  /// Keeps the largest word of [title] on one line without shrinking the
-  /// rest of the card. A title longer than a narrow card still wraps at
-  /// spaces; this only prevents mid-word breaks such as `Cornsil / k`.
+  /// Shrinks text so the largest word fits on one line (no mid-word break).
   static double _fittedTitleSize({
     required BuildContext context,
     required String title,
@@ -250,7 +236,7 @@ final class CollectionCard extends StatelessWidget {
   }) {
     final baseSize = style.fontSize ?? 26;
     final scaler = MediaQuery.textScalerOf(context);
-    final words = title.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final words = title.split(RegExp(r'\s+')).where((word) => word.isNotEmpty);
     if (words.isEmpty || maxWidth <= 0) return baseSize;
 
     double widest(double candidate) {
@@ -270,8 +256,7 @@ final class CollectionCard extends StatelessWidget {
 
     var size = baseSize;
     var width = widest(size);
-    // Font metrics are not perfectly linear with size; remeasure once after
-    // scaling so a small correction cannot leave a word one pixel too wide.
+    // Remeasure once: font metrics are not perfectly linear with size.
     for (var attempt = 0; attempt < 2 && width > maxWidth; attempt++) {
       size = (size * maxWidth / width).clamp(14.0, baseSize);
       width = widest(size);
@@ -302,7 +287,7 @@ final class CollectionCard extends StatelessWidget {
   }
 }
 
-/// The card-corner menu with the two non-drag reorder actions.
+/// Corner menu with the non-drag reorder actions.
 final class CollectionReorderMenu extends StatelessWidget {
   final VoidCallback? onMoveToStart;
   final VoidCallback? onMoveToEnd;

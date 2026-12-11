@@ -12,11 +12,8 @@ final wallpaperReturnToolbarKey = GlobalKey(
 );
 final wallpaperReturnFabKey = GlobalKey(debugLabel: 'wallpaper-return-fab');
 
-/// Keeps a tapped Hero's source tile visible before its detail route is popped.
-///
-/// Each grid tile registers its own scroll adjustment under the Hero tag. The
-/// detail route consumes that callback immediately before starting the reverse
-/// Hero flight, so every grid using [WallpaperTile] gets the same behavior.
+/// Scrolls a tapped Hero's source tile into view before the detail route
+/// pops, using the adjustment each tile registered under its Hero tag.
 abstract final class WallpaperHeroReturn {
   static final Map<String, Future<void> Function()> _prepareByTag = {};
 

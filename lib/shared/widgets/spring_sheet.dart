@@ -16,26 +16,18 @@ class SpringSheetRoute<T> extends PopupRoute<T> {
   /// Builds the content of the sheet.
   final WidgetBuilder builder;
 
-  /// Theme captured from the caller's context when the route is created.
-  /// Re-applied in [buildPage] so the sheet's `SheetContainer` and its
-  /// Controls read the app's `ColorScheme` (teal seed / dynamic /
-  /// pitch-black) instead of the baseline Flutter fallback.
+  /// Caller theme, re-applied in [buildPage] so the sheet uses the app's
+  /// color scheme instead of the baseline fallback.
   final ThemeData capturedTheme;
-
-  // Spring physics come from AppMotion so the sheet shares the app-wide
-  // motion vocabulary (SwiftUI's .smooth: critically damped, 300 ms in /
-  // 200 ms out).
 
   // Resistance applied when dragging past fully open.
   static const double _overdragResistance = 100;
 
-  // Thresholds past which a released drag closes the sheet: fling speed in
-  // sheet heights per second, or resting position as a fraction of height.
+  // Close thresholds: fling speed (sheet heights/sec) or resting position.
   static const double _closeVelocity = 0.9;
   static const double _closePosition = 0.5;
 
-  // Release velocity in sheet heights per second (positive is downward),
-  // carried from the drag into the close simulation.
+  // Release velocity (sheet heights/sec, down is positive) for closing.
   double? _releaseVelocity;
 
   bool _popped = false;
@@ -55,9 +47,7 @@ class SpringSheetRoute<T> extends PopupRoute<T> {
   @override
   Duration get reverseTransitionDuration => const Duration(milliseconds: 200);
 
-  // The scrim fades with the clamped animation so that dragging past fully
-  // open does not push the barrier curve out of range. The slide reads the
-  // raw controller.
+  // Scrim uses the clamped animation; the slide reads the raw controller.
   @override
   Animation<double>? get animation {
     final Animation<double>? raw = super.animation;
@@ -115,8 +105,7 @@ class SpringSheetRoute<T> extends PopupRoute<T> {
     final double value = controller.value;
 
     if (value > 1) {
-      // Dragged past fully open. Settle back, damping the velocity by the
-      // same resistance that was applied while dragging.
+      // Past fully open: settle back with the drag resistance applied.
       final double overshoot = value - 1;
       final double damped =
           relativeVelocity / (1 + overshoot * _overdragResistance);
@@ -202,14 +191,8 @@ class SpringSheetRoute<T> extends PopupRoute<T> {
   }
 }
 
-/// The surface used by [SpringSheetRoute].
-///
-/// Uses theme's surfaceContainerLow with rounded top corners, matching the
-/// app's bottom sheet style. No hard-coded white.
-///
-/// The 28 dp top radius is the app's concentric-nesting anchor: content
-/// inside a sheet picks `AppShapes.extraLarge - padding` so nested curves
-/// share centers (see [AppShapes]).
+/// Sheet surface: themed color, rounded top corners. Content inside
+/// picks `AppShapes.extraLarge - padding` so nested curves share centers.
 class SheetContainer extends StatelessWidget {
   const SheetContainer({super.key, required this.child});
 
@@ -230,9 +213,7 @@ class SheetContainer extends StatelessWidget {
   }
 }
 
-/// An animation that forwards [parent] with its value clamped to the range
-/// 0.0 to 1.0, for consumers such as the modal barrier that should not see
-/// values past fully open.
+/// Forwards [parent] clamped to 0.0–1.0, for the modal barrier.
 class _ClampedAnimation extends Animation<double>
     with AnimationWithParentMixin<double> {
   _ClampedAnimation(this.parent);

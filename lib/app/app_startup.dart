@@ -7,18 +7,8 @@ import 'dependencies.dart';
 import 'launch_background.dart';
 import 'theme/app_theme.dart';
 
-/// Runs app-wide initialization *after* the first frame has been painted.
-///
-/// `main()` used to `await bootstrap()` before `runApp()`, so the window was
-/// blank for the whole serial chain of disk, secure-storage and repository
-/// work. Mounting this widget first means the user sees the themed launch
-/// surface immediately, while [initialize] runs off the first-frame path.
-///
-/// Failure handling is explicit:
-/// * [child] is never mounted until [initialize] succeeds, so no screen can
-///   observe partially registered services.
-/// * A failed initialize releases anything registered so far and shows a
-///   retry surface instead of leaving a permanent blank window.
+/// Runs initialization after the first frame, then shows [child].
+/// [child] is not mounted until initialization succeeds.
 final class AppStartup extends StatefulWidget {
   const AppStartup({
     super.key,
@@ -27,18 +17,13 @@ final class AppStartup extends StatefulWidget {
     this.onReady,
   });
 
-  /// One-shot app initialization. Must be safe to call again after a
-  /// failure (services are reset in between).
+  /// Must be safe to call again after a failure.
   final Future<void> Function() initialize;
 
-  /// The real application, built only once [initialize] completes.
   final Widget child;
 
-  /// Called once the launch surface is settled — either the real app is
-  /// about to show, or initialization failed and the error surface is.
-  /// `main()` uses it to dismiss the preserved native splash exactly at
-  /// that hand-off, so the system splash covers the whole bootstrap
-  /// instead of fading into the blank launch surface early.
+  /// Called when the real app or the error surface is about to show.
+  /// Pairs with `FlutterNativeSplash.preserve` in `main()`.
   final VoidCallback? onReady;
 
   @override
@@ -69,14 +54,12 @@ final class _AppStartupState extends State<AppStartup> {
         _ready = false;
         _error = error;
       });
-      // The error surface must become visible rather than sit behind a
-      // splash that will never be dismissed by a successful launch.
+      // Dismiss the splash so the error surface is visible.
       widget.onReady?.call();
     }
   }
 
-  /// Bootstrap registers services incrementally; a failure halfway through
-  /// would otherwise make every retry fail on duplicate registration.
+  // Clear partially registered services so a retry does not fail on duplicates.
   Future<void> _releasePartialServices() async {
     try {
       await locator.reset();
@@ -101,15 +84,7 @@ final class _AppStartupState extends State<AppStartup> {
 }
 
 /// Launch/error surface shown before [AppStartup] completes.
-///
-/// The healthy state is a plain screen in [LaunchBackground], the same colour
-/// Android paints behind its splash icon. The system splash icon therefore
-/// fades out into an identical background instead of flashing a second,
-/// unrelated mark before the first screen appears.
-///
-/// Deliberately static: no ticker, no network, no font fetch. It is the first
-/// frame the user sees, so it must be cheap and must not keep animating if
-/// initialization is slow.
+/// Deliberately static and cheap: it is the first frame.
 final class _StartupSurface extends StatelessWidget {
   const _StartupSurface({required this.error, required this.onRetry});
 
@@ -124,8 +99,7 @@ final class _StartupSurface extends StatelessWidget {
       supportedLocales: AppLocalizations.supportedLocales,
       theme: AppTheme.build(brightness: Brightness.light),
       darkTheme: AppTheme.build(brightness: Brightness.dark),
-      // `Builder` so the surface can read the theme MaterialApp resolved
-      // (the platform brightness, since no user preference is loaded yet).
+      // Builder reads the theme MaterialApp resolved.
       home: Builder(
         builder: (context) => Scaffold(
           key: const ValueKey('startup-surface'),

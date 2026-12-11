@@ -3,59 +3,46 @@ import 'package:drift/drift.dart';
 import '../domain/favorite_wallpaper.dart';
 import '../storage/app_database.dart';
 
-/// Local favorites store backed by the Drift `favorite_wallpapers` table.
-///
-/// Each row is one [FavoriteWallpaper] snapshot, so favorites render fully
-/// offline and survive remote deletion. Rows come back in insertion order
-/// (the autoincrement `seq`); a delete followed by a re-add lands at the end.
-///
-/// Not `final` so tests can provide fakes via `implements`.
+/// Favorites in Drift, in insertion order. Not final, so tests can fake it.
 class FavoritesRepository {
-  final AppDatabase _db;
+  final AppDatabase _database;
 
-  FavoritesRepository(this._db);
+  FavoritesRepository(this._database);
 
-  /// All favorites, oldest insertion first.
   Future<List<FavoriteWallpaper>> getAll() async {
-    final rows = await (_db.select(
-      _db.favoriteWallpapers,
-    )..orderBy([(t) => OrderingTerm.asc(t.seq)])).get();
+    final rows = await (_database.select(
+      _database.favoriteWallpapers,
+    )..orderBy([(table) => OrderingTerm.asc(table.seq)])).get();
     return [for (final row in rows) favoriteFromRow(row)];
   }
 
-  /// Adds [favorite]; returns `true` when the set actually changed.
-  ///
-  /// The existence check and the insert run in one transaction, so a
-  /// duplicate id can never slip in between them.
+  /// Adds [favorite] in one transaction; false if already present.
   Future<bool> add(FavoriteWallpaper favorite) {
-    return _db.transaction(() async {
+    return _database.transaction(() async {
       final existing = await _rowById(favorite.id);
       if (existing != null) return false;
-      await _db
-          .into(_db.favoriteWallpapers)
+      await _database
+          .into(_database.favoriteWallpapers)
           .insert(favoriteToCompanion(favorite));
       return true;
     });
   }
 
-  /// Removes [id]; returns `true` when the set actually changed.
   Future<bool> remove(String id) async {
-    final removed = await (_db.delete(
-      _db.favoriteWallpapers,
-    )..where((t) => t.wallpaperId.equals(id))).go();
+    final removed = await (_database.delete(
+      _database.favoriteWallpapers,
+    )..where((table) => table.wallpaperId.equals(id))).go();
     return removed > 0;
   }
 
-  /// The stored row for [id], or `null`. Used inside [add]'s transaction,
-  /// where it reads through the transaction's executor.
   Future<FavoriteRow?> _rowById(String id) {
-    return (_db.select(
-      _db.favoriteWallpapers,
-    )..where((t) => t.wallpaperId.equals(id))).getSingleOrNull();
+    return (_database.select(
+      _database.favoriteWallpapers,
+    )..where((table) => table.wallpaperId.equals(id))).getSingleOrNull();
   }
 }
 
-/// Maps a stored row back to the domain snapshot.
+/// Row to domain snapshot.
 FavoriteWallpaper favoriteFromRow(FavoriteRow row) => FavoriteWallpaper(
   id: row.wallpaperId,
   pageUrl: row.pageUrl,
@@ -72,8 +59,7 @@ FavoriteWallpaper favoriteFromRow(FavoriteRow row) => FavoriteWallpaper(
       : DateTime.fromMicrosecondsSinceEpoch(row.createdAtMicros!),
 );
 
-/// Maps a domain snapshot to a row insert/update. The autoincrement `seq`
-/// stays absent so the database assigns it.
+/// Snapshot to row insert. `seq` stays absent for the database to assign.
 FavoriteWallpapersCompanion favoriteToCompanion(FavoriteWallpaper favorite) =>
     FavoriteWallpapersCompanion.insert(
       wallpaperId: favorite.id,

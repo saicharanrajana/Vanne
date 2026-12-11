@@ -1,14 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Runs [onResume] when the user returns to the app after really leaving
-/// it — not when the app merely loses focus.
-///
-/// Pulling down the notification shade, opening the app switcher or a
-/// permission dialog makes the app inactive and then resumed again; the
-/// user never went anywhere, so refreshing then would waste a fetch.
-/// [AppLifecycleListener.onHide] fires only on a genuine backgrounding, so
-/// gating [AppLifecycleListener.onShow] on a preceding hide makes
-/// [onResume] mean "the user came back".
+/// Runs [onResume] only after the app was really hidden, not after a
+/// brief focus loss (notification shade, app switcher, permission dialog).
 final class AppResumeListener extends StatefulWidget {
   const AppResumeListener({
     super.key,
@@ -16,9 +9,7 @@ final class AppResumeListener extends StatefulWidget {
     required this.child,
   });
 
-  /// Called after the app returns from being hidden. Fire-and-forget work
-  /// belongs here (e.g. a quiet feed refresh); the caller decides what
-  /// "worth refreshing" means.
+  /// Called on return from being hidden; the caller decides what to refresh.
   final VoidCallback onResume;
 
   final Widget child;

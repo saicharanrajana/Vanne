@@ -19,16 +19,9 @@ import '../../favorites/application/favorites_controller.dart';
 import '../application/collection_explore_controller.dart';
 import '../application/collections_controller.dart';
 
-/// Wallhaven search screen scoped to one [CollectionEntry].
-///
-/// Stateful so its [CollectionExploreController] is created exactly once
-/// per navigation — resolving it in `build` would spawn a fresh controller
-/// (and a fresh page-1 request) on every rebuild.
-///
-/// A user collection offers the same `✓ Added` control as the browsing page it
-/// was saved from, and tapping it removes this exact collection: the screen is
-/// addressed by that id, so it leaves with the row instead of staying behind
-/// on a dead route. Curated defaults are permanent and show no control.
+/// Search screen for one [CollectionEntry]. Stateful so the controller is
+/// created once per navigation, not on every build. Removing a user
+/// collection pops this screen; curated defaults show no control.
 final class CollectionExploreScreen extends StatefulWidget {
   final String collectionId;
   final ValueChanged<Wallpaper> onOpenWallpaper;
@@ -50,15 +43,14 @@ final class _CollectionExploreScreenState
   CollectionExploreController? _controller;
   CollectionEntry? _entry;
 
-  /// Guards the removal against double taps; the row is only gone once the
-  /// write lands, and the screen must not pop twice.
+  /// Guards removal against double taps.
   bool _removing = false;
 
   @override
   void initState() {
     super.initState();
     final entry = locator<CollectionsController>().entries.value
-        .where((e) => e.id == widget.collectionId)
+        .where((candidateEntry) => candidateEntry.id == widget.collectionId)
         .firstOrNull;
     if (entry != null) {
       _entry = entry;
@@ -72,11 +64,8 @@ final class _CollectionExploreScreenState
     super.dispose();
   }
 
-  /// Removes this user collection, then returns to Collections.
-  ///
-  /// The detail content stays mounted while the write is in flight, and a
-  /// failure keeps the user here with its grid intact — the row is restored by
-  /// the controller, so nothing looks deleted that is not.
+  /// Removes this collection, then returns to Collections. On failure the
+  /// grid stays; the controller restores the row.
   Future<void> _removeCollection(CollectionEntry entry) async {
     if (_removing) return;
     setState(() => _removing = true);
@@ -97,8 +86,7 @@ final class _CollectionExploreScreenState
       router.maybePop();
       return;
     }
-    // Opened by a deep link, so there is no Collections screen underneath: land
-    // on the Collections destination instead of staying on a row that is gone.
+    // Deep link: no Collections screen underneath, so replace it.
     router.replacePath('/collections');
   }
 
@@ -168,14 +156,12 @@ final class _CollectionExploreScreenState
             onOpen: widget.onOpenWallpaper,
           );
           return NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              grid.maybeTriggerLoadMore(n);
+            onNotification: (notification) {
+              grid.maybeTriggerLoadMore(notification);
               return false;
             },
-            // SafeArea mirrors Discover: the refresh indicator rests below
-            // the status bar instead of at the very top of the window.
-            // Pull-to-refresh prepends fresh items quietly (no skeleton,
-            // no scroll reset); Duration.zero forces the fetch.
+            // SafeArea keeps the indicator below the status bar.
+            // Duration.zero forces the pull-to-refresh fetch.
             child: SafeArea(
               bottom: false,
               child: M3ERefreshIndicator.contained(
@@ -201,7 +187,7 @@ final class _CollectionExploreScreenState
                       actions: [
                         if (!collections.isCuratedDefault(entry.id))
                           Padding(
-                            // Match the visible 32 dp back-button surface's inset.
+                            // Match the back button's inset.
                             padding: const EdgeInsetsDirectional.only(
                               end: AppSpacing.lg,
                             ),

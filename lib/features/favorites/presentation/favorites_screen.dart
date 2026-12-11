@@ -9,17 +9,7 @@ import '../../../shared/widgets/wallpaper_grid.dart';
 import '../../../shared/widgets/bottom_padding.dart';
 import '../application/favorites_controller.dart';
 
-/// Locally-persisted favorites rendered through the shared staggered grid.
-///
-/// Favorites are persisted via [FavoritesRepository] (Drift table
-/// `favorite_wallpapers`) — typed snapshots keyed by wallpaper ID, loaded at
-/// `bootstrap()` and surviving app restarts. Snapshots carry enough metadata that
-/// favorites render even if the wallpaper is deleted remotely.
-///
-/// Layout is full slivers: a floating [SliverAppBar] header plus the masonry
-/// grid slivers, so scrolling hides the header. The header is static; only
-/// the grid slivers subscribe to the favorites signal. The feed is finite
-/// (`hasMore: false`), so there is no scroll listener or load-more wiring.
+/// Persisted favorites in the shared grid. Finite feed: no load-more.
 final class FavoritesScreen extends StatelessWidget {
   final ValueChanged<Wallpaper> onOpenWallpaper;
 
@@ -60,12 +50,11 @@ final class FavoritesScreen extends StatelessWidget {
       bottom: false,
       child: SignalBuilder(
         builder: (context) {
-          // The feed is finite (hasMore: false): no scroll listener or
-          // load-more wiring needed.
+          // Finite feed: no load-more wiring.
           final grid = WallpaperGrid(
             items: controller.wallpapers.value,
             hasMore: false,
-            // A finite local list: an "end of feed" marker adds nothing.
+            // Finite local list: no end-of-feed marker.
             showEndOfFeed: false,
             favoriteIds: controller.favoriteIds,
             onToggleFavorite: controller.toggle,

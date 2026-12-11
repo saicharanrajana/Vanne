@@ -3,8 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../shared/widgets/feed_filter_sheet.dart';
 import '../../application/discover_controller.dart';
 
-/// Opens the Discover filter/sort sheet — spring-driven. Thin wrapper over
-/// the generic [showFeedFilterSheet] for backward compat.
+/// Opens the Discover filter sheet (thin wrapper).
 Future<void> showDiscoverFilterSheet(
   BuildContext context, {
   required DiscoverController controller,

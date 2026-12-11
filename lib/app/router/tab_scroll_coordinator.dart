@@ -2,12 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/app_motion.dart';
 
-/// App-lifetime scroll controllers for the four primary destinations.
-///
-/// The bottom navigation bar uses these so tapping the destination the user
-/// is already on scrolls that page back to top — the native reselection
-/// gesture. Controllers outlive individual screens because the shell keeps
-/// every tab alive in an IndexedStack.
+/// App-lifetime scroll controllers for the four destinations.
+/// Tapping the active destination scrolls it to the top.
 final class TabScrollCoordinator {
   final ScrollController _discover = ScrollController();
   final ScrollController _collections = ScrollController();

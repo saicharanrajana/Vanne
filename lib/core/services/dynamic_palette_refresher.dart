@@ -9,39 +9,33 @@ import 'package:signals/signals.dart';
 
 import '../../app/theme/dynamic_dark_surfaces.dart';
 
-/// Keeps the app's dynamic schemes in sync with the system palette.
-///
-/// Android configuration notifications and app resume request fresh reads.
-/// The last valid palette stays visible during reads and temporary failures.
+/// Keeps dynamic schemes in sync with the system palette.
+/// Last valid palette stays visible during reads/failures.
 final class DynamicPaletteController {
-  static const _changes = MethodChannel(
+  static const _paletteChangeChannel = MethodChannel(
     'com.saicharanrajana.vanne/dynamic_palette',
   );
 
   // CorePalette is the type returned by dynamic_color's current public API.
   // ignore: deprecated_member_use
   final _palette = signal<CorePalette?>(null);
-  bool _listening = false;
-  Future<void>? _running;
-  bool _dirty = false;
-  bool _started = false;
-  bool _disposed = false;
+  bool _isListening = false;
+  Future<void>? _activeRefresh;
+  bool _needsRefresh = false;
+  bool _hasStarted = false;
+  bool _isDisposed = false;
 
   /// The light scheme from the last valid system palette.
   late final lightScheme = computed<ColorScheme?>(
     () => _palette.value?.toColorScheme(),
   );
 
-  /// The dark scheme from the last valid system palette.
-  ///
-  /// Kept for pitch-black mode and for anything that expects the plugin's
-  /// own conversion unchanged.
+  /// Dark scheme as the plugin converts it (used for pitch-black).
   late final darkScheme = computed<ColorScheme?>(
     () => _palette.value?.toColorScheme(brightness: Brightness.dark),
   );
 
-  /// Normal dark mode, with its surface family resolved from the system
-  /// palettes instead of a regenerated seed.
+  /// Normal dark, surfaces resolved from system palettes.
   late final darkSurfaceScheme = computed<ColorScheme?>(() {
     final palette = _palette.value;
     final legacy = darkScheme.value;
@@ -51,39 +45,42 @@ final class DynamicPaletteController {
 
   /// Subscribes to platform changes and reads the initial palette.
   void start() {
-    if (_started || _disposed) return;
-    _started = true;
+    if (_hasStarted || _isDisposed) return;
+    _hasStarted = true;
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      _changes.setMethodCallHandler((call) async {
+      _paletteChangeChannel.setMethodCallHandler((call) async {
         if (call.method != 'changed') throw MissingPluginException();
         await refresh();
       });
-      _listening = true;
+      _isListening = true;
     }
     // Install the handler before reading so a concurrent change is not lost.
     unawaited(refresh());
   }
 
-  /// Reconciles the palette, sharing one read loop across concurrent requests.
-  ///
-  /// A notification during a read marks its result stale and requests another
-  /// read. Only the latest completed snapshot is published.
+  /// Shares one read loop; a notification mid-read requests another read.
+  /// Only the latest completed snapshot is published.
   Future<void> refresh() {
-    if (_disposed) return Future<void>.value();
-    _dirty = true;
-    return _running ??= _readUntilCurrent().whenComplete(() => _running = null);
+    if (_isDisposed) return Future<void>.value();
+    _needsRefresh = true;
+    return _activeRefresh ??= _readUntilCurrent().whenComplete(
+      () => _activeRefresh = null,
+    );
   }
 
   Future<void> _readUntilCurrent() async {
-    while (_dirty && !_disposed) {
-      _dirty = false;
+    while (_needsRefresh && !_isDisposed) {
+      _needsRefresh = false;
       try {
-        final next = await DynamicColorPlugin.getCorePalette();
-        if (!_disposed && !_dirty && next != null && next != _palette.peek()) {
-          _palette.value = next;
+        final nextPalette = await DynamicColorPlugin.getCorePalette();
+        if (!_isDisposed &&
+            !_needsRefresh &&
+            nextPalette != null &&
+            nextPalette != _palette.peek()) {
+          _palette.value = nextPalette;
         }
       } catch (error) {
-        // A transient platform failure must not replace a valid theme.
+        // Keep the last valid palette.
         debugPrint('Could not refresh the dynamic palette: $error');
       }
     }
@@ -91,9 +88,9 @@ final class DynamicPaletteController {
 
   /// Stops notifications and prevents pending reads from publishing changes.
   void dispose() {
-    if (_disposed) return;
-    _disposed = true;
-    if (_listening) _changes.setMethodCallHandler(null);
+    if (_isDisposed) return;
+    _isDisposed = true;
+    if (_isListening) _paletteChangeChannel.setMethodCallHandler(null);
     lightScheme.dispose();
     darkScheme.dispose();
     darkSurfaceScheme.dispose();

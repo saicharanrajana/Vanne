@@ -3,11 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/theme/app_shapes.dart';
 import '../../../../app/theme/app_spacing.dart';
 
-/// A titled, tonal section in the expanded wallpaper detail sheet.
-///
-/// The heading sits above the rounded container, matching Settings. A
-/// [trailing] control, when supplied, is placed inside the container beside
-/// its content.
+/// Titled section in the detail sheet; [trailing] sits beside the content.
 final class WallpaperSectionCard extends StatelessWidget {
   final String? title;
   final Widget? trailing;

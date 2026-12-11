@@ -7,11 +7,7 @@ import 'package:wallhaven_client/wallhaven_client.dart';
 
 part 'app_database.g.dart';
 
-/// JSON-text converter for plain string lists (collection colors, cover palette).
-///
-/// Decoding is defensive — a malformed payload reads as an empty list rather
-/// than throwing. Rows are well-formed by construction (only this app writes
-/// them), so this is belt-and-braces.
+/// JSON-text converter for string lists. Malformed payloads read as empty.
 final class StringListConverter extends TypeConverter<List<String>, String> {
   const StringListConverter();
 
@@ -42,8 +38,8 @@ final class CategoryListConverter
       final decoded = jsonDecode(fromDb);
       if (decoded is! List) return const [];
       return [
-        for (final raw in decoded)
-          if (raw is String) ?_categoryByName(raw),
+        for (final rawValue in decoded)
+          if (rawValue is String) ?_categoryByName(rawValue),
       ];
     } catch (_) {
       return const [];
@@ -52,7 +48,7 @@ final class CategoryListConverter
 
   @override
   String toSql(List<WallhavenCategory> value) =>
-      jsonEncode([for (final c in value) c.name]);
+      jsonEncode([for (final category in value) category.name]);
 
   static WallhavenCategory? _categoryByName(String name) {
     try {
@@ -63,10 +59,7 @@ final class CategoryListConverter
   }
 }
 
-/// JSON-text converter for `WallhavenCategory` sets (feed-filter categories).
-///
-/// An empty payload decodes to an empty set, preserving the all-off bitfield
-/// semantics the previous JSON rows had.
+/// JSON-text converter for category sets. Empty payload means empty set.
 final class CategorySetConverter
     extends TypeConverter<Set<WallhavenCategory>, String> {
   const CategorySetConverter();
@@ -77,8 +70,9 @@ final class CategorySetConverter
       final decoded = jsonDecode(fromDb);
       if (decoded is! List) return const {};
       return {
-        for (final raw in decoded)
-          if (raw is String) ?CategoryListConverter._categoryByName(raw),
+        for (final rawValue in decoded)
+          if (rawValue is String)
+            ?CategoryListConverter._categoryByName(rawValue),
       };
     } catch (_) {
       return const {};
@@ -87,16 +81,11 @@ final class CategorySetConverter
 
   @override
   String toSql(Set<WallhavenCategory> value) =>
-      jsonEncode([for (final c in value) c.name]);
+      jsonEncode([for (final category in value) category.name]);
 }
 
-/// Persisted favorite wallpapers.
-///
-/// [seq] is the autoincrement primary key and doubles as insertion order: a
-/// delete followed by a re-add lands at the end, matching the iteration order
-/// the previous key-value box provided. `createdAtMicros` is stored as epoch microseconds
-/// (not a Drift DateTime column, which truncates) to preserve the exact
-/// timestamps the domain models carry.
+/// Persisted favorites. [seq] doubles as insertion order.
+/// Timestamps are epoch micros to preserve exact values.
 @DataClassName('FavoriteRow')
 class FavoriteWallpapers extends Table {
   IntColumn get seq => integer().autoIncrement()();
@@ -124,13 +113,8 @@ class FavoriteWallpapers extends Table {
   IntColumn get createdAtMicros => integer().nullable()();
 }
 
-/// Persisted collections (named shortcuts to Wallhaven searches).
-///
-/// Display order is the [sortPosition] column, written in the same transaction
-/// as the row it belongs to — there is no separate order store to drift from
-/// the rows. Enum-valued fields (`sorting`, `topRange`, `origin`) are stored
-/// as enum *names* in plain TEXT columns and mapped by the repository; list
-/// fields use JSON-text converters. [createdAtMicros] — see [FavoriteWallpapers].
+/// Persisted collections. Order is [sortPosition], written with the row.
+/// Enum fields are stored as names; list fields use JSON converters.
 @DataClassName('CollectionRow')
 class Collections extends Table {
   TextColumn get id => text()();
@@ -175,13 +159,8 @@ class Collections extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// The app's Drift database: favorites and collections only.
-///
-/// Settings live in `SettingsStore` (SharedPreferences) and the API key in
-/// secure storage; this database holds the library data that benefits from
-/// transactions and typed rows. Production opens it via `drift_flutter`
-/// (background isolate, application-support directory); tests pass an explicit
-/// executor (`NativeDatabase.memory()` or a foreground file database).
+/// Drift database: favorites and collections only.
+/// Settings and the API key live elsewhere.
 @DriftDatabase(tables: [FavoriteWallpapers, Collections])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());

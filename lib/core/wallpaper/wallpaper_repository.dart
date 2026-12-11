@@ -6,13 +6,8 @@ import '../domain/feed_filter.dart';
 import '../errors/error_messages.dart';
 import '../security/api_key_store.dart';
 
-/// Application-level facade over the Wallhaven client.
-///
-/// Owns the API-key lifecycle (secure storage ↔ in-memory manager), the
-/// global content policy (purity) and feed-filter → request
-/// translation. Portrait filtering is always on — the app is a phone
-/// wallpaper app and no longer exposes a toggle. Presentation code depends
-/// on this class — never on Dio, JSON, or client internals.
+/// Facade over the Wallhaven client: API key, content policy, request filters.
+/// Portrait-only is always on.
 class WallpaperRepository {
   final WallhavenClient client;
   final SecureApiKeyStore keyStore;
@@ -24,21 +19,13 @@ class WallpaperRepository {
     required this.settingsStore,
   });
 
-  /// Number of changes to the content policy (purity, blocked tags, or the
-  /// active API key) since the process started.
-  ///
-  /// Live feeds read the policy fresh on every request, so a change would
-  /// otherwise leave already-loaded pages on screen under the old policy and
-  /// mix the two in later pages. [FeedController] watches this signal and
-  /// restarts the feed; it is deliberately a counter rather than a boolean so
-  /// consecutive changes are never coalesced away.
+  // Counter (not bool) so consecutive policy changes are never coalesced.
+  // Live feeds restart when it changes.
   final _policyRevision = signal(0);
 
-  /// Readonly view of the content-policy counter. Consumers may watch it but
-  /// only this repository decides when the policy actually changed.
   ReadonlySignal<int> get policyRevision => _policyRevision;
 
-  void _bumpPolicy() => _policyRevision.value++;
+  void _incrementPolicyRevision() => _policyRevision.value++;
 
   /// Whether an API key is currently active.
   bool get isAuthenticated => client.apiKeyManager.isAuthenticated;
@@ -47,8 +34,7 @@ class WallpaperRepository {
 
   Set<String> get blockedTags => settingsStore.blockedTags;
 
-  /// Loads a previously saved key from secure storage into the active
-  /// client. Called once at startup.
+  /// Loads the saved key into the client. Called once at startup.
   Future<void> restoreApiKey() async {
     final key = await keyStore.read();
     if (key != null && key.isNotEmpty) {
@@ -61,69 +47,53 @@ class WallpaperRepository {
     final previous = client.apiKeyManager.apiKey;
     await keyStore.save(apiKey);
     client.apiKeyManager.setApiKey(apiKey);
-    if (previous != apiKey) _bumpPolicy();
+    if (previous != apiKey) _incrementPolicyRevision();
   }
 
-  /// Removes the key from storage and deactivates it.
-  ///
-  /// NSFW is disabled here rather than by the caller: no request may ever ask
-  /// for it unauthenticated, and doing both in one step means live feeds
-  /// restart once instead of twice.
-  ///
-  /// The preference is written before the key is deleted so a failed write
-  /// leaves the key and the policy untouched. If deleting the key itself
-  /// fails, the preference is restored; if that restore also fails, the
-  /// preference stays off and the policy is bumped, which is the safe
-  /// direction while the key remains active.
+  /// Removes the key and disables NSFW in one step.
+  /// Writes the preference first, so a failed write leaves key/policy untouched.
+  /// If restoring it also fails, bump policy (safe direction: NSFW off).
   Future<void> removeApiKey() async {
     final hadKey = client.apiKeyManager.apiKey != null;
-    final hadNsfw = settingsStore.nsfwEnabled;
+    final hadNsfwEnabled = settingsStore.nsfwEnabled;
 
-    if (hadNsfw) await _writeNsfw(false);
+    if (hadNsfwEnabled) await _writeNsfwEnabled(false);
     try {
       await keyStore.delete();
     } catch (error, stackTrace) {
-      if (hadNsfw) {
+      if (hadNsfwEnabled) {
         try {
-          await _writeNsfw(true);
+          await _writeNsfwEnabled(true);
         } catch (_) {
-          // The key is still active but its preference is now off. Make live
-          // feeds restart under the persisted policy rather than keep NSFW
-          // results the store no longer grants.
-          _bumpPolicy();
+          _incrementPolicyRevision();
         }
       }
       Error.throwWithStackTrace(error, stackTrace);
     }
     client.apiKeyManager.setApiKey(null);
-    if (hadKey || hadNsfw) _bumpPolicy();
+    if (hadKey || hadNsfwEnabled) _incrementPolicyRevision();
   }
 
-  /// Persists [enabled] and bumps the policy only after it reached storage.
+  /// Persists [enabled]; bumps policy only after it reaches storage.
   Future<void> setNsfwEnabled(bool enabled) async {
     if (settingsStore.nsfwEnabled == enabled) return;
-    await _writeNsfw(enabled);
-    _bumpPolicy();
+    await _writeNsfwEnabled(enabled);
+    _incrementPolicyRevision();
   }
 
-  /// Persists [tags] and bumps the policy only after they reached storage.
+  /// Persists [tags]; bumps policy only after they reach storage.
   Future<void> setBlockedTags(Set<String> tags) async {
     if (_sameTags(settingsStore.blockedTags, tags)) return;
     await _writeBlockedTags(tags);
-    _bumpPolicy();
+    _incrementPolicyRevision();
   }
 
-  /// Writes the NSFW flag, tolerating a failure that actually landed.
-  ///
-  /// A storage future can fail after the value already landed in the
-  /// in-memory cache. Reading it back keeps the policy aligned with what a
-  /// restart would restore instead of treating a completed write as a
-  /// failure.
-  Future<void> _writeNsfw(bool enabled) async {
+  // Tolerate a failed write that actually landed in the cache.
+  Future<void> _writeNsfwEnabled(bool enabled) async {
     try {
       await settingsStore.setNsfwEnabled(enabled);
     } catch (error, stackTrace) {
-      if (!_storedNsfwIs(enabled)) {
+      if (!_isStoredNsfwEnabled(enabled)) {
         Error.throwWithStackTrace(error, stackTrace);
       }
     }
@@ -140,7 +110,7 @@ class WallpaperRepository {
     }
   }
 
-  bool _storedNsfwIs(bool enabled) {
+  bool _isStoredNsfwEnabled(bool enabled) {
     try {
       return settingsStore.nsfwEnabled == enabled;
     } catch (_) {
@@ -156,17 +126,14 @@ class WallpaperRepository {
     }
   }
 
-  static bool _sameTags(Set<String> a, Set<String> b) =>
-      a.length == b.length && a.containsAll(b);
+  static bool _sameTags(Set<String> firstTags, Set<String> secondTags) =>
+      firstTags.length == secondTags.length &&
+      firstTags.containsAll(secondTags);
 
   Set<String> _excludedTagsForRequest() => settingsStore.blockedTags;
 
-  /// Runs a search applying global content policy plus the caller's
-  /// filter/query.
-  ///
-  /// When the user has NSFW enabled but no API key, purity is downgraded
-  /// to SFW so the request still succeeds; [SearchOutcome.nsfwClamped]
-  /// reports that the preference could not be honored.
+  /// Search with global policy applied. NSFW without a key downgrades to
+  /// SFW; [SearchOutcome.nsfwClamped] reports that.
   Future<SearchOutcome> search({
     String query = '',
     Set<WallhavenColor> colors = const {},
@@ -176,10 +143,10 @@ class WallpaperRepository {
     String? seed,
   }) async {
     var purity = _purityForRequest();
-    var clamped = false;
+    var isNsfwClamped = false;
     if (nsfwEnabled && !isAuthenticated) {
       purity = const {WallhavenPurity.sfw};
-      clamped = true;
+      isNsfwClamped = true;
     }
     try {
       final excludedTags = _excludedTagsForRequest();
@@ -204,23 +171,18 @@ class WallpaperRepository {
           seed: seed,
         ),
       );
-      return SearchOutcome(page: result, nsfwClamped: clamped);
+      return SearchOutcome(page: result, nsfwClamped: isNsfwClamped);
     } on WallhavenException catch (error) {
       throw WallhavenUserException(describeWallhavenError(error));
     }
   }
 
-  /// Always portrait — the app is a phone wallpaper app.
-  /// `portrait` matches any `h > w` (9x16, 9x18, 10x16, etc.).
+  /// Always portrait (`h > w`).
   List<String> _ratiosForRequest() => const ['portrait'];
 
   Set<WallhavenPurity> _purityForRequest() {
     if (!nsfwEnabled) return const {WallhavenPurity.sfw};
-    if (!isAuthenticated) {
-      // Preference can't be honored without a key; request stays SFW.
-      return const {WallhavenPurity.sfw};
-    }
-    // NSFW rides with sketchy; both require an authenticated client.
+    if (!isAuthenticated) return const {WallhavenPurity.sfw};
     return const {
       WallhavenPurity.sfw,
       WallhavenPurity.sketchy,
@@ -228,7 +190,7 @@ class WallpaperRepository {
     };
   }
 
-  /// Fetches full details for a wallpaper; errors are pre-translated.
+  /// Fetches wallpaper details; errors are pre-translated.
   Future<Wallpaper> wallpaperDetails(String id) async {
     try {
       return await client.wallpaper(id);
@@ -242,15 +204,13 @@ class WallpaperRepository {
 final class SearchOutcome {
   final PaginatedResult<Wallpaper> page;
 
-  /// True when the user's NSFW preference could not be honored because no
-  /// API key was configured.
+  /// True when NSFW could not be honored (no API key).
   final bool nsfwClamped;
 
   const SearchOutcome({required this.page, required this.nsfwClamped});
 }
 
-/// A wallhaven failure already translated for display. Thrown only by the
-/// repository; screens render `message` directly.
+/// Wallhaven failure already translated for display.
 final class WallhavenUserException implements Exception {
   final String message;
   const WallhavenUserException(this.message);

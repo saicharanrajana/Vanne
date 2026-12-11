@@ -6,20 +6,14 @@ import '../../../core/wallpaper/feed_controller.dart';
 import '../../../core/wallpaper/wallpaper_repository.dart';
 import '../../../shared/utils/wallhaven_color_utils.dart';
 
-/// Ephemeral wallpapers feed for a tapped tag or color from wallpaper details.
-///
-/// Not persisted — offers a collection toggle to save the query as a
-/// [CollectionEntry]. Supports sort & filter like Discover.
+/// Feed for a tapped tag or color. Not persisted; the screen can save
+/// this search as a collection.
 final class FilteredWallpapersController extends FeedController {
   final String title;
   final String query;
   final List<String> colorHexes;
 
-  /// Session-only filter.
-  // TODO(settings-persist-filter): Make filter persistence configurable via
-  // Settings. Currently session-only (signal local, not persisted). If a
-  // global toggle is added it should apply to all locations (Discover,
-  // Search, Collections/Filtered).
+  // TODO(settings-persist-filter): persist this filter if a setting enables it.
   final _filter = signal(const FeedFilter());
 
   late final ReadonlySignal<FeedFilter> filter = _filter.readonly();
@@ -38,8 +32,6 @@ final class FilteredWallpapersController extends FeedController {
   Future<void> applyFilter(FeedFilter newFilter) async {
     if (newFilter == _filter.value) return;
     _filter.value = newFilter;
-    // TODO(settings-persist-filter): branch on settings toggle to persist
-    // globally if enabled.
     await reload();
   }
 
@@ -48,7 +40,7 @@ final class FilteredWallpapersController extends FeedController {
     query: query,
     colors: {
       for (final hex in colorHexes)
-        if (wallhavenColorForHex(hex) case final WallhavenColor c) c,
+        if (wallhavenColorForHex(hex) case final WallhavenColor color) color,
     },
     filter: _filter.value,
   );

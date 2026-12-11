@@ -1,10 +1,8 @@
 import '../../core/collections/collection_entry.dart';
 import 'color_display.dart';
 
-/// Presentation naming shared by saved-collection surfaces.
-///
-/// Color collections use the same human-readable color title as the
-/// Collections page, while retaining the saved collection name as a fallback.
+/// Shared naming for saved-collection surfaces.
+// Color collections show a readable color title, falling back to the saved name.
 abstract final class CollectionDisplay {
   /// The exact saved hex represented by a color collection, if available.
   static String? colorHexFor(CollectionEntry entry) {

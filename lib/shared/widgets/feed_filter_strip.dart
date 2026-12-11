@@ -23,20 +23,18 @@ class FeedFilterStrip extends StatelessWidget {
     WallhavenCategory.general,
     WallhavenCategory.anime,
   ];
-  static const _resolutions = ['1920x1080', '2560x1440'];
-
   @override
   Widget build(BuildContext context) {
     final labels = [
       ..._categories.map((c) => c.name[0].toUpperCase() + c.name.substring(1)),
-      '1080p+',
-      '1440p+',
+      for (final tier in FeedMinResolution.values) tier.label,
     ];
     final selected = <int>{
       for (var i = 0; i < _categories.length; i++)
         if (filter.categories.contains(_categories[i])) i,
-      for (var i = 0; i < _resolutions.length; i++)
-        if (filter.minResolution == _resolutions[i]) i + _categories.length,
+      for (var i = 0; i < FeedMinResolution.values.length; i++)
+        if (filter.minResolution == FeedMinResolution.values[i].wire)
+          i + _categories.length,
     };
     return SliverToBoxAdapter(
       child: Padding(
@@ -71,9 +69,9 @@ class FeedFilterStrip extends StatelessWidget {
                       // The API requires at least one category.
                       if (cats.isEmpty) cats.add(WallhavenCategory.general);
                       String? resolution;
-                      for (var i = 0; i < _resolutions.length; i++) {
+                      for (var i = 0; i < FeedMinResolution.values.length; i++) {
                         if (indices.contains(i + _categories.length)) {
-                          resolution = _resolutions[i];
+                          resolution = FeedMinResolution.values[i].wire;
                         }
                       }
                       onChanged(

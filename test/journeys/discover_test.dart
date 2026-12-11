@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:vanne/shared/widgets/feed_filter_sheet.dart';
+import 'package:vanne/shared/widgets/feed_filter_strip.dart';
 
 import '../support/fake_wallhaven.dart';
 import '../support/fixtures.dart';
@@ -206,6 +207,46 @@ void main() {
       findsNothing,
       reason: 'the header does not carry a shelf of filter text',
     );
+  });
+
+  appTest('resolution tiers send portrait minimums to the API', (tester, app) async {
+    await app.launch(tester);
+    await pumpUntil(tester, _tile('alpha'), reason: 'default feed');
+
+    // Quick filter in the strip (the button group paints each label twice).
+    await app.tap(
+      tester,
+      find
+          .descendant(
+            of: find.byType(FeedFilterStrip),
+            matching: find.text('1440p+'),
+          )
+          .first,
+    );
+    await app.settleUntil(
+      tester,
+      () => app.network.searches.length == 2,
+      reason: 'strip-filtered request sent',
+    );
+    expect(app.network.searches.last.minResolution, '1440x2560');
+
+    // The same tiers in the sheet; 4K is the top option there.
+    await app.tap(tester, _filterTrigger);
+    await pumpUntil(tester, find.text('Sort & Filter'), reason: 'filter sheet');
+    await app.tap(
+      tester,
+      find.descendant(
+        of: find.byType(FeedFilterSheetContent),
+        matching: find.text('4K+'),
+      ),
+    );
+    await app.tap(tester, find.text('Apply'));
+    await app.settleUntil(
+      tester,
+      () => app.network.searches.length == 3,
+      reason: 'sheet-filtered request sent',
+    );
+    expect(app.network.searches.last.minResolution, '2160x3840');
   });
 
   appTest('dismissing the filter sheet does not refetch', (tester, app) async {

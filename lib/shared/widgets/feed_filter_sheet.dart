@@ -213,15 +213,15 @@ final class _FeedFilterSheetState extends State<FeedFilterSheetContent> {
         spacing: AppSpacing.sm,
         runSpacing: AppSpacing.sm,
         children: [
-          for (final resolution in const ['1920x1080', '2560x1440'])
+          for (final tier in FeedMinResolution.values)
             M3EChip(
-              label: '$resolution+',
+              label: tier.label,
               type: M3EChipType.filter,
-              selected: _draft.minResolution == resolution,
+              selected: _draft.minResolution == tier.wire,
               onPressed: () => setState(() {
-                _draft = _draft.minResolution == resolution
+                _draft = _draft.minResolution == tier.wire
                     ? _draft.copyWith(clearMinResolution: true)
-                    : _draft.copyWith(minResolution: resolution);
+                    : _draft.copyWith(minResolution: tier.wire);
               }),
             ),
         ],

@@ -58,7 +58,7 @@ final class FeedFilter {
     final parts = <String>[
       sorting.label,
       if (sorting == FeedSorting.popular && topRange != null) topRange!.label,
-      if (minResolution != null) '$minResolution+',
+      if (minResolution != null) FeedMinResolution.labelFor(minResolution!),
     ];
     return parts.join(' · ');
   }
@@ -133,6 +133,41 @@ enum FeedTopRange {
     FeedTopRange.month => WallhavenTopRange.month1,
     FeedTopRange.year => WallhavenTopRange.year1,
   };
+}
+
+/// Minimum-resolution tiers offered in the filter strip and sheet.
+///
+/// Portrait-oriented on purpose: every feed request already forces the
+/// `portrait` ratio, and `atleast` compares each dimension literally, so
+/// a landscape value such as `1920x1080` would demand width ≥ 1920 and
+/// exclude native 1080-wide phone wallpapers. [wire] stays a plain
+/// `WIDTHxHEIGHT` string because [FeedFilter.minResolution] persists as one.
+enum FeedMinResolution {
+  p1080('1080x1920', '1080p+'),
+  p1440('1440x2560', '1440p+'),
+  uhd4k('2160x3840', '4K+');
+
+  const FeedMinResolution(this.wire, this.label);
+
+  final String wire;
+  final String label;
+
+  /// Friendly label for a stored minimum. Values saved before these
+  /// tiers existed used the landscape spellings of the same names.
+  static String labelFor(String wire) {
+    switch (wire) {
+      case '1920x1080':
+        return '1080p+';
+      case '2560x1440':
+        return '1440p+';
+      case '3840x2160':
+        return '4K+';
+    }
+    for (final tier in values) {
+      if (tier.wire == wire) return tier.label;
+    }
+    return '$wire+';
+  }
 }
 
 /// Dominant-color filter options (Wallhaven's documented search colors).

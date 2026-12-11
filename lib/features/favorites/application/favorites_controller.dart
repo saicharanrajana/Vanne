@@ -5,7 +5,6 @@ import 'package:wallhaven_client/wallhaven_client.dart';
 
 import '../../../core/domain/favorite_wallpaper.dart';
 import '../../../core/favorites/favorites_repository.dart';
-import '../../../shared/widgets/app_toast.dart';
 
 /// Reactive favorites state shared by grids, detail screens and the
 /// Favorites tab. Toggling updates every visible instance instantly.
@@ -112,15 +111,12 @@ final class FavoritesController {
 
     _setEntry(id, before == null ? _snapshotOf(wallpaper) : null);
 
-    return _serialize(id, () async {
-      final succeeded = await _sync(id, revision: revision);
-      if (succeeded && _revisions[id] == revision) {
-        await AppToast.show(
-          before == null ? 'Added to favorites' : 'Removed from favorites',
-        );
-      }
-      return succeeded;
-    });
+    // No success toast: the heart itself is the feedback, and a toast per
+    // tap just reappears noisefully when a wallpaper is favourited and
+    // unfavourited in quick succession (the write-chain rules above keep
+    // disk in agreement either way). Failures still report `false` so
+    // callers can surface real errors.
+    return _serialize(id, () => _sync(id, revision: revision));
   }
 
   /// Makes storage match the current state for [id].

@@ -15,8 +15,8 @@ API-key storage.
 - **Discover** — infinite masonry feed with a collapsible header and filter
   sheet (purity, portrait-only).
 - **Search** — power-user query syntax plus M3E carousel rows for dominant
-  colors and saved tag collections; rapid input is debounced into single
-  requests.
+  colors and saved tag collections; typing searches live, debounced into
+  single requests.
 - **Collections** — tap `+ Add` on a tag or color grid to save it as a square
   card, with a stable wallpaper cover and readable color names; tap `✓ Added`
   on that same page to remove it again. The grid is ordered by long-press

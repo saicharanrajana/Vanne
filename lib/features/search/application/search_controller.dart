@@ -9,11 +9,17 @@ import '../../../core/wallpaper/feed_controller.dart';
 import '../../../shared/utils/wallhaven_color_utils.dart';
 
 /// Owns the dedicated Search experience: typed query plus colour and saved
-/// collection filters, submitted explicitly (never per keystroke).
+/// collection filters.
 ///
-/// Reload triggers (submit key, chip taps) pass through one trailing
-/// [Timer]-based debounce so rapid inputs collapse into a single network
-/// request — only the latest committed state is fetched.
+/// Typing searches live: each keystroke parks the trimmed text as pending
+/// and restarts one trailing [Timer]-based debounce, so a burst of input
+/// collapses into a single network request for the latest text only.
+/// Dropping below two characters (with no colour/tag filter applied)
+/// resets to the pristine state immediately instead of waiting out the
+/// window, and a debounced text that matches the already-committed query
+/// is skipped. The submit key and chip taps flush any pending text and go
+/// through the same debounce. Stale responses cannot overwrite newer ones:
+/// [FeedController]'s generation guard discards superseded results.
 final class SearchController extends FeedController {
   SearchController(super.repository);
 
@@ -55,6 +61,13 @@ final class SearchController extends FeedController {
 
   /// Trailing-edge debounce timer; null when no request is pending.
   Timer? _debounce;
+
+  /// Trimmed field text typed since the last commit, waiting for the
+  /// debounce window to elapse; null when nothing is pending. Submitting
+  /// or tapping a filter flushes it into [_committedQuery] (see
+  /// [_flushPendingQuery]) so those searches run against what the field
+  /// actually shows.
+  String? _pendingLiveQuery;
 
   /// Whether a committed search is waiting for its trailing-edge request.
   bool get isDebouncing => _debounce?.isActive ?? false;
@@ -122,12 +135,39 @@ final class SearchController extends FeedController {
   /// Submitting an empty field with no filters commits nothing, which returns
   /// the screen to its pristine state without a request.
   void submit() {
-    _committedQuery.set(_queryText.value.trim());
+    _flushPendingQuery();
     _commitChange();
   }
 
-  /// Updates the live text-field content without committing a search.
-  void setQueryText(String value) => _queryText.set(value);
+  /// Mirrors the live text-field content and schedules its search.
+  ///
+  /// Text of two characters or more waits out the trailing debounce, then
+  /// commits and fetches once. Shorter text with no colour/tag filter
+  /// applied has nothing meaningful to search: the pending window is
+  /// dropped and the screen resets to pristine right away instead of
+  /// spending a request on a one-character query. With a filter applied
+  /// the text rides along with it through the normal debounce.
+  void setQueryText(String value) {
+    _queryText.set(value);
+    final trimmed = value.trim();
+    final hasFilterInput =
+        _selectedColors.value.isNotEmpty ||
+        _selectedColorCollection.value != null ||
+        _selectedTag.value != null;
+    if (trimmed.length < _minLiveQueryLength && !hasFilterInput) {
+      _pendingLiveQuery = null;
+      _debounce?.cancel();
+      _debounce = null;
+      _committedQuery.set('');
+      reset();
+      return;
+    }
+    _pendingLiveQuery = trimmed;
+    _scheduleDebounce();
+  }
+
+  /// Minimum trimmed length for a live text search on its own.
+  static const _minLiveQueryLength = 2;
 
   /// Toggles a color chip; single-select: tapping a color selects it
   /// exclusively (replacing any previous, including a saved colour
@@ -200,6 +240,9 @@ final class SearchController extends FeedController {
     }
 
     if (!changed) return;
+    // Typed text still in its debounce window is a real input too: commit
+    // it before deciding whether anything remains to search for.
+    _flushPendingQuery();
     // A reload queued before the prune would fetch the stale spec (or the
     // generic feed once nothing is left), so drop it before deciding.
     _debounce?.cancel();
@@ -227,13 +270,49 @@ final class SearchController extends FeedController {
   /// response still in flight) are discarded instead of spending a request on
   /// the generic feed.
   void _commitChange() {
+    _flushPendingQuery();
     _debounce?.cancel();
     if (!hasCommittedInput.peek()) {
       _debounce = null;
       reset();
       return;
     }
-    _debounce = Timer(_debounceWindow, reload);
+    _scheduleDebounce();
+  }
+
+  /// (Re)starts the trailing-edge window; its firing commits any pending
+  /// live text and reloads (see [_onDebounceFired]).
+  void _scheduleDebounce() {
+    _debounce?.cancel();
+    _debounce = Timer(_debounceWindow, _onDebounceFired);
+  }
+
+  /// Trailing edge of the debounce window, shared by live typing and
+  /// explicit commits: applies pending text, then fetches — unless the
+  /// pending text is the query already on screen, in which case those
+  /// results are already correct and refetching would only flash.
+  void _onDebounceFired() {
+    _debounce = null;
+    final pending = _pendingLiveQuery;
+    _pendingLiveQuery = null;
+    if (pending != null) {
+      if (pending == _committedQuery.peek()) return;
+      _committedQuery.set(pending);
+    }
+    if (!hasCommittedInput.peek()) {
+      reset();
+      return;
+    }
+    unawaited(reload());
+  }
+
+  /// Moves typed-but-uncommitted text into [_committedQuery] so a submit,
+  /// filter tap or prune sees (and searches) what the field shows.
+  void _flushPendingQuery() {
+    final pending = _pendingLiveQuery;
+    if (pending == null) return;
+    _pendingLiveQuery = null;
+    _committedQuery.set(pending);
   }
 
   /// Trailing-edge window that collapses bursts of input into one request.
@@ -245,6 +324,7 @@ final class SearchController extends FeedController {
     // request on the generic feed the user never asked for. [reset] still
     // invalidates a response that was in flight when the policy changed.
     if (!hasCommittedInput.peek()) {
+      _pendingLiveQuery = null;
       _debounce?.cancel();
       _debounce = null;
       reset();

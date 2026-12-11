@@ -10,6 +10,7 @@ import 'package:signals/signals_flutter.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
 
 import '../../../app/dependencies.dart';
+import '../../../app/theme/app_motion.dart';
 import '../../../app/router/shell_navigation.dart';
 import '../../../core/collections/collection_entry.dart';
 import '../../../shared/widgets/app_search_bar_spec.dart';
@@ -209,35 +210,52 @@ final class _SearchScreenState extends State<SearchScreen> {
       onToggleFavorite: favorites.toggle,
       heroScope: 'search-',
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
-      emptyState: state.loadingFirst || controller.isDebouncing
-          ? const Center(
-              child: SizedBox.square(
-                dimension: 36,
-                child: M3ELoadingIndicator(
-                  size: 60,
-                  semanticLabel: 'Searching wallpapers',
+      // Loader and no-results placeholder crossfade in place instead of
+      // swapping abruptly; both are centred in the same remaining space,
+      // so the switch happens around one shared centre.
+      emptyState: AnimatedSwitcher(
+        duration: AppMotion.transition,
+        switchInCurve: AppMotion.arrivalCurve,
+        child: state.loadingFirst || controller.isDebouncing
+            ? const Center(
+                key: ValueKey('search-loading'),
+                child: SizedBox.square(
+                  dimension: 36,
+                  child: M3ELoadingIndicator(
+                    size: 60,
+                    semanticLabel: 'Searching wallpapers',
+                  ),
                 ),
+              )
+            : const EmptyState(
+                key: ValueKey('search-empty'),
+                title: 'No wallpapers found',
+                message: 'Try another search or remove a filter.',
               ),
-            )
-          : const EmptyState(
-              title: 'No wallpapers found',
-              message: 'Try another search or remove a filter.',
-            ),
+      ),
       onOpen: widget.onOpenWallpaper,
     );
   }
 
   /// Pristine state, shown until any input has been committed.
+  ///
+  /// Centred in the same remaining space as the loading indicator and the
+  /// no-results placeholder, so committing a search swaps states around
+  /// one shared centre instead of jumping from the top of the area to its
+  /// middle. The box is exactly the remaining viewport height at scroll
+  /// offset zero (viewport extent minus the header slivers before it),
+  /// which is scroll-stable; taller content (keyboard up, short screen)
+  /// simply extends the sliver and scrolls with the page.
   Widget _pristineSliver(BuildContext context) {
-    return SliverFillRemaining(
-      hasScrollBody: false,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: const Padding(
-          padding: EdgeInsets.only(top: 32),
-          child: EmptyState(
+    return SliverLayoutBuilder(
+      builder: (context, constraints) => SliverToBoxAdapter(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight:
+                constraints.viewportMainAxisExtent -
+                constraints.precedingScrollExtent,
+          ),
+          child: const EmptyState(
             iconData: PhosphorIconsFill.magnifyingGlass,
             title: 'Search wallpapers',
             message:

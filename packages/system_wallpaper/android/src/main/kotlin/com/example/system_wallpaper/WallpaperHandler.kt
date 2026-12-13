@@ -30,9 +30,7 @@ object WallpaperHandler {
         }
         try {
             val wm = WallpaperManager.getInstance(context)
-            // Visible-crop hint from the user's reframed focal point.
-            // (A hint, not a guarantee: launchers with parallax may
-            // still shift it; the static wallpaper honours it.)
+            // Crop hint only — parallax launchers may shift it.
             val visibleHint = visibleCropRect(context, wm, file, focalX, focalY)
             // Use buffered stream and allowBackup=false to avoid BackupManager
             // work that can trigger ANR/restarts on some OEMs.

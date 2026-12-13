@@ -47,14 +47,12 @@ final class WallpaperDetailController {
 
   late final ReadonlySignal<ApplyState> apply = _apply.readonly();
 
-  /// Visible-window position within the cover crop, per axis (0..1;
-  /// 0.5 = centred, today's default). Session-only: a fresh controller
-  /// per detail visit starts centred again.
+  /// Crop position per axis (0..1; 0.5 = centred). Session-only.
   final _cropFocal = signal(const Offset(0.5, 0.5));
 
   late final ReadonlySignal<Offset> cropFocal = _cropFocal.readonly();
 
-  /// Whether the user has reframed the crop this visit (hides the hint).
+  /// Crop panned this visit.
   final _cropPanned = signal(false);
 
   late final ReadonlySignal<bool> cropPanned = _cropPanned.readonly();
@@ -148,9 +146,7 @@ final class WallpaperDetailController {
     }
   }
 
-  /// Cover overflow per axis in [viewport] logical pixels: how far the
-  /// scaled image extends past the viewport on each axis. The axis
-  /// with no overflow has its crop locked centred.
+  /// Cover overflow per axis (px). No overflow = locked centred.
   ({double x, double y}) _cropOverflow(Size viewport) {
     final wallpaper = _wallpaper.peek();
     if (wallpaper.width <= 0 ||
@@ -175,9 +171,7 @@ final class WallpaperDetailController {
     return overflow.x > 0.5 || overflow.y > 0.5;
   }
 
-  /// Moves the visible crop window by a drag [delta], grab-style: the
-  /// image follows the finger, so dragging right reveals the left of
-  /// the image. Clamped to the overflow; axes without overflow stay.
+  /// Grab-style pan by [delta], clamped to overflow; no-overflow axes stay.
   void panCrop(Offset delta, Size viewport) {
     if (_disposed) return;
     final overflow = _cropOverflow(viewport);

@@ -292,8 +292,7 @@ final class _DetailHeader extends StatelessWidget {
 
     return SignalBuilder(
       builder: (context) {
-        // Circle + outline is the favourite's pressable language;
-        // the tonal chips are static facts. The shapes must not match.
+        // Pressable = circle + outline; facts = tonal chips. Don't match.
         final favorite = FavoriteToggleButton(
           selected: favorites.favoriteIds.value.contains(wallpaper.id),
           onPressed: () => favorites.toggle(wallpaper),
@@ -320,7 +319,7 @@ final class _DetailHeader extends StatelessWidget {
           semanticLabel: 'by $uploaderName',
           textKey: const ValueKey('wallpaper-uploader'),
         );
-        // Chip shows a shortened age; semantics keep the full label.
+        // Shortened age; full label in semantics.
         final ageDisplay = uploadedAge
             ?.replaceAll(' minutes ago', ' min ago')
             .replaceAll(' minute ago', ' min ago');
@@ -335,8 +334,7 @@ final class _DetailHeader extends StatelessWidget {
 
         return LayoutBuilder(
           builder: (context, constraints) {
-            // Below this the grid cells truncate the facts; chips keep
-            // natural widths and the favourite sits by the fact chips.
+            // <340dp: cells would truncate; use natural-width chips.
             if (constraints.maxWidth < 340) {
               return Column(
                 mainAxisSize: MainAxisSize.min,
@@ -391,8 +389,7 @@ final class _DetailHeader extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                // Fixed 64dp column: the grid keeps the width the
-                // facts need; the button centres in its column.
+                // Fixed 64dp column for favourite.
                 SizedBox(width: 64, child: Center(child: favorite)),
               ],
             );
@@ -403,8 +400,7 @@ final class _DetailHeader extends StatelessWidget {
   }
 }
 
-/// One static fact in the header grid: identical size/shape for all
-/// four facts, tonal fill, bold-outline leading icon.
+/// Static header fact chip.
 final class _FactChip extends StatelessWidget {
   final IconData icon;
   final String text;
@@ -442,8 +438,7 @@ final class _FactChip extends StatelessWidget {
                   key: textKey,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  // 13sp: at bodyMedium the fixed grid cells truncate
-                  // ordinary values ("3000x4000") on device.
+                  // 13sp; bodyMedium truncates "3000x4000" in cells.
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurface,
                     fontWeight: FontWeight.w600,

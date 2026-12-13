@@ -431,7 +431,7 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
         wallpaperDetailsJson(id, createdAt: createdAt);
 
     await openDetail(tester, app);
-    // Chip shows the bare age; the full label lives in semantics.
+    // Bare age on chip; full label in semantics.
     expect(find.text('4 hours ago'), findsOneWidget);
     expect(find.bySemanticsLabel('Uploaded 4 hours ago'), findsOneWidget);
     expect(tester.takeException(), isNull);

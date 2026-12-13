@@ -11,9 +11,7 @@ import '../../../../app/theme/app_spacing.dart';
 import '../../application/wallpaper_detail_controller.dart';
 import 'wallpaper_section_card.dart';
 
-/// Tags section. Collapsed: first two plus a `+N` pill. Expanded: an
-/// equal 3-column tile grid with the chevron squircle in the first
-/// row. Hidden with no tags.
+/// Tags. Collapsed: 2 + `+N`. Expanded: 3-column grid; hidden if none.
 final class WallpaperTagsSection extends StatefulWidget {
   final WallpaperDetailController controller;
   final ValueChanged<String>? onTagTap;
@@ -54,8 +52,7 @@ final class _WallpaperTagsSectionState extends State<WallpaperTagsSection> {
     return _ChevronChip(expanded: _expanded, onTap: _toggle);
   }
 
-  /// Collapsed: natural-width pills plus overflow chip, chevron
-  /// squircle flush right.
+  /// Collapsed layout.
   Widget _collapsed(List<Tag> tags, int overflow) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -82,9 +79,7 @@ final class _WallpaperTagsSectionState extends State<WallpaperTagsSection> {
     );
   }
 
-  /// Expanded: equal 3-column tiles. Row one holds two pills and the
-  /// chevron squircle flush right in the third cell; the last row's
-  /// pills share the full width so nothing trails half-empty.
+  /// Expanded tiles; last row fills width.
   Widget _expandedGrid(List<Tag> tags) {
     // Expanded is only reachable with at least three tags.
     final rows = <Widget>[];
@@ -159,8 +154,7 @@ final class _WallpaperTagsSectionState extends State<WallpaperTagsSection> {
   }
 }
 
-/// Chevron as a squircle chip: same fill/border as tag pills, square
-/// corners instead of full-round. Same height as the pills.
+/// Chevron squircle; pill fill/border/height.
 final class _ChevronChip extends StatelessWidget {
   final bool expanded;
   final VoidCallback onTap;
@@ -214,8 +208,7 @@ final class _ChevronChip extends StatelessWidget {
   }
 }
 
-/// Tag chip; tappable when [onTap] is provided. Visual height is
-/// [_WallpaperTagsSectionState._pillHeight] in both layouts.
+/// Tag chip; tappable iff [onTap].
 final class _TagPill extends StatelessWidget {
   final String name;
   final VoidCallback? onTap;
@@ -232,9 +225,8 @@ final class _TagPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // Lightest container step on the card + onSurface text: the old
-    // secondaryContainer pair washed out in wallpaper-derived schemes.
-    // (+N keeps tertiaryContainer — it is a button, not a tag.)
+    // surfaceContainerLow/onSurface; secondaryContainer washed out.
+    // (+N: tertiaryContainer — button, not tag.)
     final chip = Container(
       height: _WallpaperTagsSectionState._pillHeight,
       width: expand ? double.infinity : null,
@@ -246,8 +238,7 @@ final class _TagPill extends StatelessWidget {
         border: Border.all(color: scheme.outlineVariant),
         borderRadius: BorderRadius.circular(AppShapes.full),
       ),
-      // Min-width row centres the text in the fixed height without
-      // making the container expand (alignment would).
+      // Min-width row, not alignment: expands container.
       child: Row(
         mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
         mainAxisAlignment: expand

@@ -70,8 +70,7 @@ final class _Swatch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // Hairline edge like the tag pills: light swatches (white, pastels)
-    // otherwise dissolve into the card.
+    // Hairline for pale swatches on card.
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
       side: BorderSide(color: scheme.outlineVariant),

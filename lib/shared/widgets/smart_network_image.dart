@@ -36,8 +36,7 @@ class SmartNetworkImage extends StatelessWidget {
   final double? height;
   final BoxFit fit;
 
-  /// Where the fitted image sits in the box; with [BoxFit.cover] this
-  /// selects which part of an overflowing image is visible.
+  /// Fitted-image alignment; visible part under [BoxFit.cover].
   final Alignment alignment;
   final int? memCacheWidth;
   final String? blurHash;
@@ -102,8 +101,7 @@ class SmartNetworkImage extends StatelessWidget {
           color: scheme.onSurfaceVariant,
         ),
       ),
-      // The builder receives the raw provider: resize here, or
-      // memCacheWidth is silently ignored and tiles decode full-size.
+      // Resize here: raw provider ignores [memCacheWidth] otherwise.
       imageBuilder: (context, provider) => Image(
         image: ResizeImage.resizeIfNeeded(memCacheWidth, null, provider),
         fit: fit,

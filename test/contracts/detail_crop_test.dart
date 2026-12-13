@@ -1,15 +1,4 @@
-// Contract: reframing the detail crop.
-//
-// The detail image is a full-screen cover crop, so most wallpapers
-// overflow the viewport on one axis and the off-screen part is lost
-// unless the user can pan the visible window. These tests pin the
-// focal-point math the gesture, the preview alignment and the
-// applied wallpaper all share:
-//
-//  - focal offsets are normalized (0..1 per axis, 0.5 = centred),
-//  - dragging moves the image with the finger (right reveals left),
-//  - an axis with no overflow stays locked centred,
-//  - the panned focal point is what the platform apply receives.
+// Cover-crop focal math shared by gesture, preview, and apply.
 
 import 'dart:io';
 

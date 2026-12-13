@@ -77,8 +77,7 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
   Offset? _previewPointerLast;
   Timer? _previewHoldTimer;
 
-  /// True while a drag is reframing the crop; chrome stays hidden for
-  /// the drag and returns on release, like tap-and-hold preview.
+  /// Panning crop; chrome hidden until release.
   bool _panningCrop = false;
 
   /// Last expanded anchor, to detect a cap change.
@@ -143,8 +142,7 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
     if ((event.position - _previewPointerOrigin!).distance > 18) {
       _previewHoldTimer?.cancel();
       if (widget.controller.cropOverflows(viewport)) {
-        // Dragging the wallpaper reframes its crop: hide the sheet and
-        // back button while dragging, restore them on release.
+        // Hide chrome while panning.
         _panningCrop = true;
         _setImmersivePreview(true);
         if (last != null) {
@@ -340,9 +338,7 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
               body: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Full-bleed wallpaper behind all layers. Double-tap
-                  // recentres the crop; dragging is handled by the
-                  // preview Listener above.
+                  // Wallpaper. Double-tap recentres.
                   Positioned.fill(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -436,9 +432,7 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
                                         maxChildSize: expanded,
                                         snap: true,
                                         builder: (context, scrollController) {
-                                          // Shadow lives on this wrapper:
-                                          // the ClipRRect inside would clip
-                                          // a shadow painted by the sheet.
+                                          // Wrapper, not ClipRRect: inner clip would cut sheet shadow.
                                           return Container(
                                             key: _dockHitTestKey,
                                             decoration: BoxDecoration(
@@ -503,9 +497,7 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
   }
 }
 
-/// Transient "Drag to reframe" pill: shown only while the cover crop
-/// can actually move, until the first pan this visit — and it fades
-/// out on its own after a few seconds either way.
+/// "Drag to reframe" hint pill.
 final class _CropHint extends StatefulWidget {
   final WallpaperDetailController controller;
   final bool immersive;

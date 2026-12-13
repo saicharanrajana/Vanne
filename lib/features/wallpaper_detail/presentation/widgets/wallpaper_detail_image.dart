@@ -33,7 +33,6 @@ final class WallpaperDetailImage extends StatelessWidget {
     return SignalBuilder(
       builder: (context) {
         final wallpaper = controller.wallpaper.value;
-        // Focal point selects which part of the cover crop is shown.
         final focal = controller.cropFocal.value;
         final fullResolutionUrl = wallpaper.path;
         final url = fullResolutionUrl.isNotEmpty

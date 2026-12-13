@@ -35,9 +35,7 @@ class SystemWallpaperPlatform {
   @visibleForTesting
   static MethodChannel get channel => _channel;
 
-  /// [focalX]/[focalY] (0..1, 0.5 = centre) select which part of a
-  /// cover-cropped image stays visible; the native side turns them
-  /// into the visible-crop hint for this device's wallpaper aspect.
+  /// [focalX]/[focalY] 0..1 (0.5 = centre): cover-crop focal point.
   Future<WallpaperResult> setWallpaper({
     required String filePath,
     required WallpaperTarget target,

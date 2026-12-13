@@ -33,6 +33,8 @@ final class WallpaperDetailImage extends StatelessWidget {
     return SignalBuilder(
       builder: (context) {
         final wallpaper = controller.wallpaper.value;
+        // Focal point selects which part of the cover crop is shown.
+        final focal = controller.cropFocal.value;
         final fullResolutionUrl = wallpaper.path;
         final url = fullResolutionUrl.isNotEmpty
             ? fullResolutionUrl
@@ -74,12 +76,21 @@ final class WallpaperDetailImage extends StatelessWidget {
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   )
-                : SmartNetworkImage(
-                    url,
-                    fit: BoxFit.cover,
-                    memCacheWidth: decodeWidth,
-                    placeholderImageUrl: placeholderUrl,
-                    placeholderColor: imageFallbackColor,
+                : Semantics(
+                    label:
+                        'Wallpaper image. Drag to reframe the crop; '
+                        'double-tap to center it.',
+                    child: SmartNetworkImage(
+                      url,
+                      fit: BoxFit.cover,
+                      alignment: Alignment(
+                        focal.dx * 2 - 1,
+                        focal.dy * 2 - 1,
+                      ),
+                      memCacheWidth: decodeWidth,
+                      placeholderImageUrl: placeholderUrl,
+                      placeholderColor: imageFallbackColor,
+                    ),
                   ),
           ),
         );

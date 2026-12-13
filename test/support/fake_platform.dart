@@ -96,6 +96,8 @@ final class SavedDownload {
 final class FakeWallpaperPlatform extends SystemWallpaperPlatform {
   final appliedTargets = <WallpaperTarget>[];
   final appliedPaths = <String>[];
+  final appliedFocalX = <double>[];
+  final appliedFocalY = <double>[];
   int systemPickerLaunches = 0;
 
   WallpaperResult result = const WallpaperSuccess();
@@ -104,9 +106,13 @@ final class FakeWallpaperPlatform extends SystemWallpaperPlatform {
   Future<WallpaperResult> setWallpaper({
     required String filePath,
     required WallpaperTarget target,
+    double focalX = 0.5,
+    double focalY = 0.5,
   }) async {
     appliedPaths.add(filePath);
     appliedTargets.add(target);
+    appliedFocalX.add(focalX);
+    appliedFocalY.add(focalY);
     return result;
   }
 

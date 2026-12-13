@@ -3,6 +3,8 @@ package com.example.system_wallpaper
 import android.app.Activity
 import android.app.WallpaperManager
 import android.content.ClipData
+import android.graphics.BitmapFactory
+import android.graphics.Rect
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,6 +21,8 @@ object WallpaperHandler {
         context: Context,
         path: String,
         flags: Int,
+        focalX: Double = 0.5,
+        focalY: Double = 0.5,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val file = File(path)
         if (!file.exists()) {
@@ -26,12 +30,16 @@ object WallpaperHandler {
         }
         try {
             val wm = WallpaperManager.getInstance(context)
+            // Visible-crop hint from the user's reframed focal point.
+            // (A hint, not a guarantee: launchers with parallax may
+            // still shift it; the static wallpaper honours it.)
+            val visibleHint = visibleCropRect(context, wm, file, focalX, focalY)
             // Use buffered stream and allowBackup=false to avoid BackupManager
             // work that can trigger ANR/restarts on some OEMs.
             FileInputStream(file).buffered().use { ins ->
                 // minSdk 29 → FLAG_LOCK / FLAG_SYSTEM always available.
                 @Suppress("DEPRECATION")
-                wm.setStream(ins, null, false, flags)
+                wm.setStream(ins, visibleHint, false, flags)
             }
             Result.success(Unit)
         } catch (e: SecurityException) {
@@ -44,6 +52,48 @@ object WallpaperHandler {
         } catch (e: OutOfMemoryError) {
             Result.failure(IOException("Wallpaper too large: ${e.message}", e))
         }
+    }
+
+    /**
+     * Largest rect of the bitmap at the device wallpaper aspect, placed
+     * by [focalX]/[focalY] (0..1 across the overflow on each axis).
+     * Bounds-only decode (no pixels), so a 4K file costs ~nothing.
+     * Null when bounds are unreadable; the system then centre-crops.
+     */
+    private fun visibleCropRect(
+        context: Context,
+        wm: WallpaperManager,
+        file: File,
+        focalX: Double,
+        focalY: Double,
+    ): Rect? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        val bw = bounds.outWidth
+        val bh = bounds.outHeight
+        if (bw <= 0 || bh <= 0) return null
+
+        var desiredW = wm.desiredMinimumWidth
+        var desiredH = wm.desiredMinimumHeight
+        if (desiredW <= 0 || desiredH <= 0) {
+            desiredW = context.resources.displayMetrics.widthPixels
+            desiredH = context.resources.displayMetrics.heightPixels
+        }
+        if (desiredW <= 0 || desiredH <= 0) return null
+        val aspect = desiredW.toDouble() / desiredH.toDouble()
+
+        val cropW: Int
+        val cropH: Int
+        if (bw.toDouble() / bh > aspect) {
+            cropH = bh
+            cropW = (bh * aspect).toInt().coerceIn(1, bw)
+        } else {
+            cropW = bw
+            cropH = (bw / aspect).toInt().coerceIn(1, bh)
+        }
+        val left = ((bw - cropW) * focalX.coerceIn(0.0, 1.0)).toInt()
+        val top = ((bh - cropH) * focalY.coerceIn(0.0, 1.0)).toInt()
+        return Rect(left, top, left + cropW, top + cropH)
     }
 
     /**

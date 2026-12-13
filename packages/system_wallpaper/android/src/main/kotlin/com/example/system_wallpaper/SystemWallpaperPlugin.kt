@@ -171,8 +171,12 @@ class SystemWallpaperPlugin :
                     result.error("noContext", "Plugin not attached", null)
                     return
                 }
+                val focalX = (call.argument<Number>("focalX")?.toDouble() ?: 0.5)
+                    .coerceIn(0.0, 1.0)
+                val focalY = (call.argument<Number>("focalY")?.toDouble() ?: 0.5)
+                    .coerceIn(0.0, 1.0)
                 scope.launch {
-                    val r = WallpaperHandler.setWallpaper(ctx, path, flags)
+                    val r = WallpaperHandler.setWallpaper(ctx, path, flags, focalX, focalY)
                     r.fold(
                         onSuccess = { result.success(mapOf("success" to true)) },
                         onFailure = { e ->

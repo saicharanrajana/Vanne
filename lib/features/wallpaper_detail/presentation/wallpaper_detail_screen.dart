@@ -74,7 +74,12 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
   bool _immersivePreview = false;
   int? _previewPointer;
   Offset? _previewPointerOrigin;
+  Offset? _previewPointerLast;
   Timer? _previewHoldTimer;
+
+  /// True while a drag is reframing the crop; chrome stays hidden for
+  /// the drag and returns on release, like tap-and-hold preview.
+  bool _panningCrop = false;
 
   /// Last expanded anchor, to detect a cap change.
   double? _lastExpandedExtent;
@@ -108,6 +113,7 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
     }
     _previewPointer = event.pointer;
     _previewPointerOrigin = event.position;
+    _previewPointerLast = event.position;
     _previewHoldTimer?.cancel();
     _previewHoldTimer = Timer(const Duration(milliseconds: 500), () {
       _setImmersivePreview(true);
@@ -125,11 +131,31 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
     if (event.pointer != _previewPointer || _previewPointerOrigin == null) {
       return;
     }
+    final last = _previewPointerLast;
+    _previewPointerLast = event.position;
+    final viewport = MediaQuery.sizeOf(context);
+    if (_panningCrop) {
+      if (last != null) {
+        widget.controller.panCrop(event.position - last, viewport);
+      }
+      return;
+    }
     if ((event.position - _previewPointerOrigin!).distance > 18) {
       _previewHoldTimer?.cancel();
-      _previewPointer = null;
-      _previewPointerOrigin = null;
-      _setImmersivePreview(false);
+      if (widget.controller.cropOverflows(viewport)) {
+        // Dragging the wallpaper reframes its crop: hide the sheet and
+        // back button while dragging, restore them on release.
+        _panningCrop = true;
+        _setImmersivePreview(true);
+        if (last != null) {
+          widget.controller.panCrop(event.position - last, viewport);
+        }
+      } else {
+        _previewPointer = null;
+        _previewPointerOrigin = null;
+        _previewPointerLast = null;
+        _setImmersivePreview(false);
+      }
     }
   }
 
@@ -138,6 +164,8 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
     _previewHoldTimer?.cancel();
     _previewPointer = null;
     _previewPointerOrigin = null;
+    _previewPointerLast = null;
+    _panningCrop = false;
     _setImmersivePreview(false);
   }
 
@@ -312,11 +340,25 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
               body: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Full-bleed wallpaper behind all layers.
+                  // Full-bleed wallpaper behind all layers. Double-tap
+                  // recentres the crop; dragging is handled by the
+                  // preview Listener above.
                   Positioned.fill(
-                    child: WallpaperDetailImage(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onDoubleTap: widget.controller.resetCrop,
+                      child: WallpaperDetailImage(
+                        controller: widget.controller,
+                        heroScope: widget.heroScope,
+                      ),
+                    ),
+                  ),
+                  // First-visit hint, only when the crop can move.
+                  Align(
+                    alignment: const Alignment(0, -0.62),
+                    child: _CropHint(
                       controller: widget.controller,
-                      heroScope: widget.heroScope,
+                      immersive: _immersivePreview,
                     ),
                   ),
                   // Top controls, explicitly positioned.
@@ -432,6 +474,81 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Transient "Drag to reframe" pill: shown only while the cover crop
+/// can actually move, until the first pan this visit — and it fades
+/// out on its own after a few seconds either way.
+final class _CropHint extends StatefulWidget {
+  final WallpaperDetailController controller;
+  final bool immersive;
+
+  const _CropHint({required this.controller, required this.immersive});
+
+  @override
+  State<_CropHint> createState() => _CropHintState();
+}
+
+final class _CropHintState extends State<_CropHint> {
+  Timer? _fadeTimer;
+  bool _expired = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fadeTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _expired = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _fadeTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    return SignalBuilder(
+      builder: (context) {
+        final panned = controller.cropPanned.value;
+        // Subscribe so refreshed metadata re-evaluates overflow.
+        controller.wallpaper.value;
+        final visible =
+            !widget.immersive &&
+            !panned &&
+            !_expired &&
+            controller.cropOverflows(MediaQuery.sizeOf(context));
+        final scheme = Theme.of(context).colorScheme;
+        return IgnorePointer(
+          child: AnimatedOpacity(
+            opacity: visible ? 1 : 0,
+            duration: AppMotion.transition,
+            curve: AppMotion.arrivalCurve,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.inverseSurface,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                child: Text(
+                  'Drag to reframe',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: scheme.onInverseSurface,
+                  ),
+                ),
               ),
             ),
           ),

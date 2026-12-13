@@ -11,6 +11,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:system_wallpaper/system_wallpaper.dart';
 import 'package:vanne/app/router/app_route.dart';
+import 'package:vanne/app/theme/app_motion.dart';
 import 'package:vanne/features/wallpaper_detail/presentation/widgets/wallpaper_action_bar.dart';
 import 'package:vanne/shared/widgets/favorite_toggle_button.dart';
 import 'package:vanne/shared/widgets/app_snack.dart';
@@ -139,6 +140,71 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
   );
 
   if (!transitionOnly) {
+    appTest('dragging to reframe hides the chrome until release', (
+      tester,
+      app,
+    ) async {
+      await openDetail(tester, app);
+
+      List<double> ancestorOpacities(Finder finder) => find
+          .ancestor(
+            of: finder,
+            matching: find.byType(AnimatedOpacity),
+          )
+          .evaluate()
+          .map((element) => (element.widget as AnimatedOpacity).opacity)
+          .toList();
+
+      // The alpha fixture (1080x1920) overflows the 412x915 surface,
+      // so the hint shows until the first pan.
+      final hint = find.text('Drag to reframe');
+      expect(ancestorOpacities(hint), contains(1));
+      expect(ancestorOpacities(back), isNot(contains(0)));
+
+      final gesture = await tester.startGesture(const Offset(206, 300));
+      await gesture.moveBy(const Offset(40, 0));
+      await tester.pump();
+
+      // While reframing, back button and sheet hide like tap-and-hold.
+      expect(ancestorOpacities(back), contains(0));
+      expect(ancestorOpacities(dockSetAction()), contains(0));
+
+      await gesture.moveBy(const Offset(40, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+
+      // Release restores the chrome; the hint stays dismissed.
+      expect(ancestorOpacities(back), isNot(contains(0)));
+      expect(ancestorOpacities(dockSetAction()), isNot(contains(0)));
+      expect(ancestorOpacities(hint), contains(0));
+    });
+
+    appTest('the reframe hint fades on its own after a few seconds', (
+      tester,
+      app,
+    ) async {
+      await openDetail(tester, app);
+
+      List<double> hintOpacities() => find
+          .ancestor(
+            of: find.text('Drag to reframe'),
+            matching: find.byType(AnimatedOpacity),
+          )
+          .evaluate()
+          .map((element) => (element.widget as AnimatedOpacity).opacity)
+          .toList();
+
+      expect(hintOpacities(), contains(1));
+
+      // No pan: the hint expires by itself, chrome untouched.
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(AppMotion.transition);
+
+      expect(hintOpacities(), contains(0));
+      expect(hintOpacities(), isNot(contains(1)));
+    });
+
     appTest('independent action targets fit across responsive widths', (
       tester,
       app,

@@ -19,6 +19,7 @@ class SmartNetworkImage extends StatelessWidget {
     this.width,
     this.height,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.memCacheWidth,
     this.blurHash,
     this.placeholderColor,
@@ -34,6 +35,10 @@ class SmartNetworkImage extends StatelessWidget {
   final double? width;
   final double? height;
   final BoxFit fit;
+
+  /// Where the fitted image sits in the box; with [BoxFit.cover] this
+  /// selects which part of an overflowing image is visible.
+  final Alignment alignment;
   final int? memCacheWidth;
   final String? blurHash;
   final Color? placeholderColor;
@@ -72,6 +77,7 @@ class SmartNetworkImage extends StatelessWidget {
       height: height,
       fit: fit,
       cacheManager: debugCacheManager,
+      alignment: alignment,
       // memCacheWidth keeps decode at cell size, for RAM.
       memCacheWidth: memCacheWidth,
       fadeInDuration: reduceMotion ? Duration.zero : AppMotion.transition,
@@ -101,6 +107,7 @@ class SmartNetworkImage extends StatelessWidget {
       imageBuilder: (context, provider) => Image(
         image: ResizeImage.resizeIfNeeded(memCacheWidth, null, provider),
         fit: fit,
+        alignment: alignment,
         width: width,
         height: height,
         gaplessPlayback: true,
@@ -117,6 +124,7 @@ class SmartNetworkImage extends StatelessWidget {
           height: height,
           fit: fit,
           cacheManager: debugCacheManager,
+          alignment: alignment,
           memCacheWidth: memCacheWidth,
           fadeInDuration: reduceMotion ? Duration.zero : AppMotion.transition,
           fadeInCurve: AppMotion.arrivalCurve,

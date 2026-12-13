@@ -58,8 +58,8 @@ final class FakeDownloadStoragePlatform extends DownloadStoragePlatform {
   }
 
   @override
-  Future<ParentPickResult> pickParent() async {
-    pickedParents.add('pickParent');
+  Future<ParentPickResult> pickParent({String? initialTreeUri}) async {
+    pickedParents.add(initialTreeUri ?? 'pickParent');
     final pending = pendingPick;
     if (pending != null) return pending;
     if (pickResults.length > 1) return pickResults.removeAt(0);

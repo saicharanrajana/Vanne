@@ -395,10 +395,8 @@ void main() {
     );
 
     await reveal(tester, find.text('Downloads'));
+    // Tapping the row opens the system picker directly (fake: canceled).
     await app.persistTap(tester, find.text('Downloads'));
-    await pumpUntil(tester, find.text('Download folder'), reason: 'dialog');
-    // Default picker result in the fake is "canceled".
-    await app.persistTap(tester, find.text('Choose folder'));
     await pumpFrames(tester, 8);
 
     expect(
@@ -423,8 +421,6 @@ void main() {
 
     await reveal(tester, find.text('Downloads'));
     await app.persistTap(tester, find.text('Downloads'));
-    await pumpUntil(tester, find.text('Download folder'), reason: 'dialog');
-    await app.persistTap(tester, find.text('Choose folder'));
     await pumpUntil(
       tester,
       find.text('Walls/VanneWallpapers'),
@@ -435,6 +431,29 @@ void main() {
       app.settingsStore.downloadTreeUri,
       'content://tree/walls',
       reason: 'choice is persisted immediately',
+    );
+
+    // The trailing reset button returns to the default folder.
+    await app.persistTap(tester, find.byTooltip('Use default folder'));
+    await pumpUntil(
+      tester,
+      find.text('Pictures/VanneWallpapers'),
+      reason: 'default destination after reset',
+    );
+    expect(app.destination.destination.value, const DefaultDownloadDestination());
+    expect(app.settingsStore.downloadTreeUri, isNull);
+    expect(
+      app.storagePlatform.releasedParents,
+      contains('content://tree/walls'),
+      reason: 'reset releases the chosen grant',
+    );
+
+    // Picking again still works (the fake repeats its last result).
+    await app.persistTap(tester, find.text('Downloads'));
+    await pumpUntil(
+      tester,
+      find.text('Walls/VanneWallpapers'),
+      reason: 'chosen destination restored',
     );
 
     // The OS grant can disappear between launches; the restored destination

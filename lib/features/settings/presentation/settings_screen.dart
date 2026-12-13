@@ -7,7 +7,6 @@ import 'cache_tile.dart';
 import '../../../app/dependencies.dart';
 import '../../../app/router/tab_scroll_coordinator.dart';
 import '../../../app/theme/app_spacing.dart';
-import '../../../core/downloads/app_identity.dart';
 import '../../../core/downloads/download_destination.dart';
 import '../../../core/downloads/download_destination_controller.dart';
 import '../../../shared/widgets/app_snack.dart';
@@ -397,7 +396,8 @@ final class _ActionTile extends StatelessWidget {
   }
 }
 
-/// Downloads destination row; tap opens the folder dialog.
+/// Downloads destination row; tap opens the system folder picker
+/// directly. A chosen folder also gets a reset button back to default.
 final class _DownloadsTile extends StatelessWidget {
   const _DownloadsTile();
 
@@ -409,22 +409,32 @@ final class _DownloadsTile extends StatelessWidget {
         final destination = controller.destination.value;
         final lost = controller.access.value == DestinationAccess.lost;
         final picking = controller.picking.value;
+        final isChosen = destination is ChosenDownloadDestination;
         return _FolderTile(
           icon: PhosphorIconsFill.downloadSimple,
           title: 'Downloads',
           folderPath: destination.folderPath,
           isError: lost,
           busy: picking,
-          onTap: picking
-              ? null
-              : () => showDownloadFolderDialog(context, controller),
+          onTap: picking ? null : () => _chooseFolder(context, controller),
+          onReset: isChosen && !picking
+              ? () async {
+                  await controller.resetToDefault();
+                  if (!context.mounted) return;
+                  AppToast.show(
+                    'Saving downloads to '
+                    '${controller.destination.peek().folderPath}',
+                  );
+                }
+              : null,
         );
       },
     );
   }
 }
 
-/// Row showing the folder path, or an access warning.
+/// Row showing the folder path, or an access warning. [onReset], when
+/// set, is the trailing button that returns to the default folder.
 final class _FolderTile extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -432,6 +442,7 @@ final class _FolderTile extends StatelessWidget {
   final bool isError;
   final bool busy;
   final VoidCallback? onTap;
+  final VoidCallback? onReset;
 
   const _FolderTile({
     required this.icon,
@@ -440,6 +451,7 @@ final class _FolderTile extends StatelessWidget {
     required this.isError,
     required this.busy,
     required this.onTap,
+    this.onReset,
   });
 
   @override
@@ -462,29 +474,14 @@ final class _FolderTile extends StatelessWidget {
               color: scheme.primary,
               semanticLabel: 'Opening folder picker',
             )
-          : const Icon(PhosphorIconsBold.caretRight),
+          : onReset == null
+          ? const Icon(PhosphorIconsBold.caretRight)
+          : IconButton(
+              tooltip: 'Use default folder',
+              onPressed: onReset,
+              icon: const Icon(PhosphorIconsBold.arrowCounterClockwise),
+            ),
       onTap: onTap,
-    );
-  }
-}
-
-/// Folder dialog, then the chosen destination action.
-Future<void> showDownloadFolderDialog(
-  BuildContext context,
-  DownloadDestinationController controller,
-) async {
-  final chosen = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => _DownloadFolderDialog(controller: controller),
-  );
-  if (!context.mounted || chosen == null) return;
-  if (chosen) {
-    await _chooseFolder(context, controller);
-  } else {
-    await controller.resetToDefault();
-    if (!context.mounted) return;
-    AppToast.show(
-      'Saving downloads to ${controller.destination.peek().folderPath}',
     );
   }
 }
@@ -509,88 +506,6 @@ Future<void> _chooseFolder(
         controller.error.peek() ?? 'Could not open the folder picker.',
         type: AppSnackType.error,
       );
-  }
-}
-
-final class _DownloadFolderDialog extends StatelessWidget {
-  final DownloadDestinationController controller;
-
-  const _DownloadFolderDialog({required this.controller});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final destination = controller.destination.peek();
-    final lost = controller.access.peek() == DestinationAccess.lost;
-    final isChosen = destination is ChosenDownloadDestination;
-
-    return M3EDialog(
-      title: 'Download folder',
-      icon: const Icon(PhosphorIconsFill.folderSimple),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Current folder',
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            destination.folderPath,
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: lost ? scheme.error : scheme.onSurface,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          if (lost) ...[
-            Text(
-              'This folder is no longer accessible. Choose it again, or use '
-              'the default folder.',
-              style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          Text(
-            'A ${AppIdentity.storageFolderName} folder is created inside the '
-            'folder you pick, and all wallpapers are saved there.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'Internal-storage root and Download are not selectable. Folders '
-            'in cloud apps may not appear in your gallery.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        M3EButton.text(
-          size: M3EButtonSize.md,
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
-        ),
-        if (isChosen)
-          M3EButton.outlined(
-            size: M3EButtonSize.md,
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Use default'),
-          ),
-        M3EButton.filled(
-          size: M3EButtonSize.md,
-          onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Choose folder'),
-        ),
-      ],
-    );
   }
 }
 

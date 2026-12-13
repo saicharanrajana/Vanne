@@ -55,7 +55,7 @@ class FeedFilterStrip extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: HorizontalEdgeFade(
-                fadeExtent: 0.12,
+                fadeExtent: 0.06,
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: M3EButtonGroup(

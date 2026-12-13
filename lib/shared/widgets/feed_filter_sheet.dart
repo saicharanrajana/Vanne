@@ -31,21 +31,7 @@ final class FeedFilterSheetContent extends StatefulWidget {
 }
 
 final class _FeedFilterSheetState extends State<FeedFilterSheetContent> {
-  late FeedFilter _draft = _sanitize(widget.initial);
-
-  static FeedFilter _sanitize(FeedFilter filter) {
-    final withoutPeople = filter.categories
-        .where((c) => c != WallhavenCategory.people)
-        .toSet();
-    final sanitized = withoutPeople.isEmpty
-        ? const {WallhavenCategory.general}
-        : withoutPeople;
-    if (sanitized.length == filter.categories.length &&
-        sanitized.containsAll(filter.categories)) {
-      return filter;
-    }
-    return filter.copyWith(categories: sanitized);
-  }
+  late FeedFilter _draft = widget.initial;
 
   @override
   Widget build(BuildContext context) {
@@ -182,9 +168,7 @@ final class _FeedFilterSheetState extends State<FeedFilterSheetContent> {
         spacing: AppSpacing.sm,
         runSpacing: AppSpacing.sm,
         children: [
-          for (final cat in WallhavenCategory.values.where(
-            (c) => c != WallhavenCategory.people,
-          ))
+          for (final cat in WallhavenCategory.values)
             M3EChip(
               label: cat.name[0].toUpperCase() + cat.name.substring(1),
               type: M3EChipType.filter,

@@ -19,10 +19,7 @@ class FeedFilterStrip extends StatelessWidget {
   final ValueChanged<FeedFilter> onChanged;
   final VoidCallback onOpenFilters;
 
-  static const _categories = [
-    WallhavenCategory.general,
-    WallhavenCategory.anime,
-  ];
+  static const _categories = WallhavenCategory.values;
   @override
   Widget build(BuildContext context) {
     final labels = [

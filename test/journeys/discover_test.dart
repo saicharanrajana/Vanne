@@ -213,6 +213,54 @@ void main() {
     );
   });
 
+  appTest('the People category is offered in the strip and the sheet', (
+    tester,
+    app,
+  ) async {
+    await app.launch(tester);
+    await pumpUntil(tester, _tile('alpha'), reason: 'default feed');
+    expect(
+      app.network.searches.single.categories,
+      '100',
+      reason: 'the default feed is still General only',
+    );
+
+    // Strip chip: adding People to the selected General.
+    await app.tap(
+      tester,
+      find
+          .descendant(
+            of: find.byType(FeedFilterStrip),
+            matching: find.text('People'),
+          )
+          .first,
+    );
+    await app.settleUntil(
+      tester,
+      () => app.network.searches.length == 2,
+      reason: 'people strip request sent',
+    );
+    expect(app.network.searches.last.categories, '101');
+
+    // Sheet chip: present, and deselecting it there returns to General.
+    await app.tap(tester, _filterTrigger);
+    await pumpUntil(tester, find.text('Sort & Filter'), reason: 'filter sheet');
+    await app.tap(
+      tester,
+      find.descendant(
+        of: find.byType(FeedFilterSheetContent),
+        matching: find.text('People'),
+      ),
+    );
+    await app.tap(tester, find.text('Apply'));
+    await app.settleUntil(
+      tester,
+      () => app.network.searches.length == 3,
+      reason: 'sheet request sent',
+    );
+    expect(app.network.searches.last.categories, '100');
+  });
+
   appTest('resolution tiers send portrait minimums to the API', (
     tester,
     app,
@@ -220,16 +268,20 @@ void main() {
     await app.launch(tester);
     await pumpUntil(tester, _tile('alpha'), reason: 'default feed');
 
-    // Quick filter in the strip (the button group paints each label twice).
-    await app.tap(
-      tester,
-      find
-          .descendant(
-            of: find.byType(FeedFilterStrip),
-            matching: find.text('1440p+'),
-          )
-          .first,
-    );
+    // Quick filter in the strip (the button group paints each label
+    // twice). With three category chips the tier chips sit past the
+    // fold, so scroll the strip until the chip is hittable first.
+    final tierChip = find
+        .descendant(
+          of: find.byType(FeedFilterStrip),
+          matching: find.text('1440p+'),
+        )
+        .first;
+    await app.act(tester, () async {
+      await tester.ensureVisible(tierChip);
+      await tester.pump(const Duration(milliseconds: 300));
+    });
+    await app.tap(tester, tierChip);
     await app.settleUntil(
       tester,
       () => app.network.searches.length == 2,

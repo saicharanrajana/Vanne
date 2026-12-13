@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.6.0](https://github.com/saicharanrajana/Vanne/compare/v0.5.0...v0.6.0) (2026-12-13)
+
+
+### Features
+
+* **detail:** 2x2 fact-chip grid header with distinct favourite circle ([8a47319](https://github.com/saicharanrajana/Vanne/commit/8a47319511d087e56a560f2a3ebcb880e0c66883))
+* **detail:** drag to reframe the cover crop before setting ([d9fe599](https://github.com/saicharanrajana/Vanne/commit/d9fe599de43e890340120948a802b1dcb6e7d135))
+* **detail:** hairline outline around palette swatches ([0297c8e](https://github.com/saicharanrajana/Vanne/commit/0297c8e13804ad789f9f5c4642d8aff498f0c2bf))
+* **detail:** sheet elevation, readable tags, tiled expanded grid ([f395e4b](https://github.com/saicharanrajana/Vanne/commit/f395e4bc5d4b738df59677cd9645dddaa6738370))
+* **detail:** toast on favourite toggle, shorten reframe hint to 2s ([79da407](https://github.com/saicharanrajana/Vanne/commit/79da407e67b26cf13bc0f66cc893d2aa00c9a61a))
+* **filters:** offer the People category alongside General and Anime ([fdfeb87](https://github.com/saicharanrajana/Vanne/commit/fdfeb87cd8bb44490c6bc68c3cf9e9acc571ca4e))
+* **settings:** remember Discover and Search filters across launches ([54d9177](https://github.com/saicharanrajana/Vanne/commit/54d91779f5c6bb7c737b0931534afc067c88e176))
+
+
+### Bug Fixes
+
+* **favorites:** load thumbnails in grid tiles, enforce decode width ([b0e75f0](https://github.com/saicharanrajana/Vanne/commit/b0e75f0d2d8ff1f1ee3ad4e34ea3e1b964c53666))
+* **feeds:** make pull-to-refresh actually refresh the feed ([0e7c794](https://github.com/saicharanrajana/Vanne/commit/0e7c7941e4084176905b18cfe5b2da169f947bb7))
+* **filters:** soften the filter strip edge fade ([f8f5ba6](https://github.com/saicharanrajana/Vanne/commit/f8f5ba6d3a1b9da53380162d80b387f85a539e2b))
+* **layout:** bottom-align the Discover heading like the other tabs ([bdbc403](https://github.com/saicharanrajana/Vanne/commit/bdbc403500944b8e2c9ca43b1d28738cb8387b9a))
+* **layout:** standardise on the 16dp content margin ([fa612bd](https://github.com/saicharanrajana/Vanne/commit/fa612bd70241027ce6ef03f1e85e66cdc9484971))
+* **navigation:** match Android 17 Settings back-button geometry ([40f2138](https://github.com/saicharanrajana/Vanne/commit/40f21384473d22e71398d30e9a383d2fb0d7213e))
+* PTR, toolbar, picker, back-button geometry, People, filters ([547ffa1](https://github.com/saicharanrajana/Vanne/commit/547ffa17d000bcb561882f6bc387208806693e56))
+* **settings:** open the folder picker directly, at Pictures ([815861e](https://github.com/saicharanrajana/Vanne/commit/815861e261851fea4a2c428608456a12f3c14664))
+* **settings:** shorten the Remember filters subtitle ([d1af975](https://github.com/saicharanrajana/Vanne/commit/d1af975e1ee59c3a9eef3045a032157902088e3d))
+* **shell:** keep toolbar docked while the keyboard dismisses ([9bad37a](https://github.com/saicharanrajana/Vanne/commit/9bad37a04e04c92b214a7ec177c0fd22b9abf405))
+* **theme:** align the type scale with M3, own app-bar title style ([0588bcf](https://github.com/saicharanrajana/Vanne/commit/0588bcfc34f3781471f35e7eede154319b700a8c))
+
 ## [0.5.0](https://github.com/saicharanrajana/Vanne/compare/v0.4.0...v0.5.0) (2026-12-11)
 
 

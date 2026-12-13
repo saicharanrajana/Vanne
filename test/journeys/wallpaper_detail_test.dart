@@ -372,11 +372,16 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
     final favoriteBounds = tester.getRect(favorite);
     final uploadAgeBounds = tester.getRect(uploadAge);
     expect(uploadAgeBounds.top, greaterThan(favoriteBounds.top));
-    expect(uploadAgeBounds.right, closeTo(favoriteBounds.right, 1));
+    // Age is a grid chip now: second row, left of the favourite column.
+    expect(uploadAgeBounds.right, lessThan(favoriteBounds.left));
+    final uploaderBounds = tester.getRect(
+      find.byKey(const ValueKey('wallpaper-uploader')),
+    );
+    expect(uploadAgeBounds.top, closeTo(uploaderBounds.top, 1));
     expect(favoriteBounds.width, greaterThanOrEqualTo(48));
     expect(favoriteBounds.height, greaterThanOrEqualTo(48));
-    expect(tester.widget<Text>(find.text('1080x1920')).style?.fontSize, 16);
-    expect(tester.widget<Text>(find.text('1 KB')).style?.fontSize, 16);
+    expect(tester.widget<Text>(find.text('1080x1920')).style?.fontSize, 13);
+    expect(tester.widget<Text>(find.text('1 KB')).style?.fontSize, 13);
     expect(
       find.textContaining('2 favorites', findRichText: true),
       findsNothing,
@@ -389,7 +394,7 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
     final buttonBefore = tester.widget<M3EIconButton>(m3eFavorite);
     expect(buttonBefore.shape, M3EIconButtonShapeVariant.round);
     expect(buttonBefore.isSelected, isNull);
-    expect(buttonBefore.visualSize, const Size.square(40));
+    expect(buttonBefore.visualSize, const Size.square(56));
     expect(
       find.descendant(
         of: favorite,
@@ -426,8 +431,58 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
         wallpaperDetailsJson(id, createdAt: createdAt);
 
     await openDetail(tester, app);
-    expect(find.text('Uploaded 4 hours ago'), findsOneWidget);
+    // Chip shows the bare age; the full label lives in semantics.
+    expect(find.text('4 hours ago'), findsOneWidget);
     expect(find.bySemanticsLabel('Uploaded 4 hours ago'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  appTest('header chips survive long values at phone and narrow widths', (
+    tester,
+    app,
+  ) async {
+    app.network.detailHandler = (id) async {
+      final json = wallpaperDetailsJson(
+        id,
+        uploader: 'a-very-long-uploader-name-for-wallhaven',
+        createdAt: DateFormat('yyyy-MM-dd HH:mm:ss').format(
+          DateTime.now().toUtc().subtract(const Duration(minutes: 45)),
+        ),
+      );
+      final data = json['data'] as Map<String, dynamic>;
+      data['dimension_x'] = 7680;
+      data['dimension_y'] = 4320;
+      data['resolution'] = '7680x4320';
+      data['file_size'] = 9876543210;
+      return json;
+    };
+
+    await openDetail(tester, app, waitForDetails: false);
+    await pumpUntil(
+      tester,
+      find.bySemanticsLabel('by a-very-long-uploader-name-for-wallhaven'),
+      reason: 'long-value detail metadata loaded',
+    );
+
+    // Full values stay in semantics even where chips must ellipsise.
+    expect(
+      find.bySemanticsLabel('by a-very-long-uploader-name-for-wallhaven'),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('Uploaded 45 minutes ago'), findsOneWidget);
+    expect(find.text('45 min ago'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    tester.view.physicalSize = const Size(320, 915);
+    await pumpFrames(tester, 4);
+    expect(
+      find.byKey(const ValueKey('wallpaper-uploader')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('wallpaper-upload-age')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 

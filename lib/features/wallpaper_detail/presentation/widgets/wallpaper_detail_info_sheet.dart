@@ -18,6 +18,9 @@ import 'wallpaper_tags_section.dart';
 
 const double wallpaperDetailMaxWidth = 560;
 
+/// Header fact-chip height; all four facts share it.
+const double _factChipHeight = 36;
+
 /// Info sheet content. Shares the sheet's scroll view; actions stay fixed
 /// in the footer. [contentKey] lets the screen cap the expanded height.
 final class WallpaperDetailInfoSheet extends StatelessWidget {
@@ -96,7 +99,7 @@ final class WallpaperDetailInfoSheet extends StatelessWidget {
                                   Padding(
                                     key: restingContentKey,
                                     padding: const EdgeInsets.only(
-                                      bottom: AppSpacing.md,
+                                      bottom: AppSpacing.sm,
                                     ),
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
@@ -282,154 +285,176 @@ final class _DetailHeader extends StatelessWidget {
     final uploadedAge = WallpaperMetadata.relativeUploadAge(
       wallpaper.createdAt,
     );
+    final uploaderName = wallpaper.uploader?.username ?? '-';
+    final resolutionText = wallpaper.resolution.isNotEmpty
+        ? wallpaper.resolution
+        : '-';
 
     return SignalBuilder(
       builder: (context) {
-        final theme = Theme.of(context);
-        final scheme = theme.colorScheme;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
+        // Circle + outline is the favourite's pressable language;
+        // the tonal chips are static facts. The shapes must not match.
+        final favorite = FavoriteToggleButton(
+          selected: favorites.favoriteIds.value.contains(wallpaper.id),
+          onPressed: () => favorites.toggle(wallpaper),
+          size: M3EIconButtonSize.lg,
+          visualSize: const Size.square(56),
+          iconSize: 25,
+          surface: FavoriteToggleSurface.subtle,
+        );
+        final resolutionChip = _FactChip(
+          icon: PhosphorIconsBold.frameCorners,
+          text: resolutionText,
+          semanticLabel: wallpaper.resolution.isNotEmpty
+              ? 'Resolution ${wallpaper.resolution}'
+              : 'Resolution unknown',
+        );
+        final sizeChip = _FactChip(
+          icon: PhosphorIconsBold.file,
+          text: size ?? '-',
+          semanticLabel: size != null ? 'File size $size' : 'File size unknown',
+        );
+        final uploaderChip = _FactChip(
+          icon: PhosphorIconsBold.user,
+          text: uploaderName,
+          semanticLabel: 'by $uploaderName',
+          textKey: const ValueKey('wallpaper-uploader'),
+        );
+        // Chip shows a shortened age; semantics keep the full label.
+        final ageDisplay = uploadedAge
+            ?.replaceAll(' minutes ago', ' min ago')
+            .replaceAll(' minute ago', ' min ago');
+        final ageChip = _FactChip(
+          icon: PhosphorIconsBold.clock,
+          text: ageDisplay ?? '-',
+          semanticLabel: uploadedAge != null
+              ? 'Uploaded $uploadedAge'
+              : 'Upload date unknown',
+          textKey: const ValueKey('wallpaper-upload-age'),
+        );
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            // Below this the grid cells truncate the facts; chips keep
+            // natural widths and the favourite sits by the fact chips.
+            if (constraints.maxWidth < 340) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.sm,
+                          children: [resolutionChip, sizeChip],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      favorite,
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    children: [
+                      Expanded(child: uploaderChip),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(child: ageChip),
+                    ],
+                  ),
+                ],
+              );
+            }
+
+            return Row(
               children: [
                 Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.xs,
-                    ),
-                    child: Wrap(
-                      spacing: AppSpacing.md,
-                      runSpacing: AppSpacing.sm,
-                      children: [
-                        _SummaryFact(
-                          icon: PhosphorIconsBold.frameCorners,
-                          value: wallpaper.resolution.isNotEmpty
-                              ? wallpaper.resolution
-                              : '-',
-                        ),
-                        _SummaryFact(
-                          icon: PhosphorIconsBold.file,
-                          value: size ?? '-',
-                        ),
-                      ],
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(child: resolutionChip),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(child: sizeChip),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Row(
+                        children: [
+                          Expanded(child: uploaderChip),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(child: ageChip),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                FavoriteToggleButton(
-                  selected: favorites.favoriteIds.value.contains(wallpaper.id),
-                  onPressed: () => favorites.toggle(wallpaper),
-                  size: M3EIconButtonSize.sm,
-                  visualSize: const Size.square(40),
-                  iconSize: 22,
-                  surface: FavoriteToggleSurface.subtle,
-                ),
-                const SizedBox(width: AppSpacing.xs),
+                // Fixed 64dp column: the grid keeps the width the
+                // facts need; the button centres in its column.
+                SizedBox(width: 64, child: Center(child: favorite)),
               ],
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final uploader = Text.rich(
-                    TextSpan(
-                      children: [
-                        const TextSpan(text: 'by '),
-                        TextSpan(
-                          text: wallpaper.uploader?.username ?? '-',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.tertiary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                    key: const ValueKey('wallpaper-uploader'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  );
-                  if (uploadedAge == null) return uploader;
-
-                  final uploadLabel = 'Uploaded $uploadedAge';
-                  final uploadAge = Semantics(
-                    label: uploadLabel,
-                    child: ExcludeSemantics(
-                      child: Text(
-                        uploadLabel,
-                        key: const ValueKey('wallpaper-upload-age'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.end,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  );
-                  if (constraints.maxWidth < 240) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        uploader,
-                        const SizedBox(height: AppSpacing.xs),
-                        uploadAge,
-                      ],
-                    );
-                  }
-
-                  return Row(
-                    children: [
-                      Expanded(child: uploader),
-                      const SizedBox(width: AppSpacing.sm),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: constraints.maxWidth * 0.55,
-                        ),
-                        child: uploadAge,
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ],
+            );
+          },
         );
       },
     );
   }
 }
 
-final class _SummaryFact extends StatelessWidget {
+/// One static fact in the header grid: identical size/shape for all
+/// four facts, tonal fill, bold-outline leading icon.
+final class _FactChip extends StatelessWidget {
   final IconData icon;
-  final String value;
-  const _SummaryFact({required this.icon, required this.value});
+  final String text;
+  final String semanticLabel;
+  final Key? textKey;
+
+  const _FactChip({
+    required this.icon,
+    required this.text,
+    required this.semanticLabel,
+    this.textKey,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 18, color: scheme.primary),
-        const SizedBox(width: AppSpacing.sm),
-        Flexible(
-          fit: FlexFit.loose,
-          child: Text(
-            value,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: scheme.onSurface,
-              fontWeight: FontWeight.w600,
-            ),
+    final scheme = theme.colorScheme;
+    return Semantics(
+      label: semanticLabel,
+      child: ExcludeSemantics(
+        child: Container(
+          height: _factChipHeight,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(AppShapes.medium),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 16, color: scheme.primary),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  text,
+                  key: textKey,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  // 13sp: at bodyMedium the fixed grid cells truncate
+                  // ordinary values ("3000x4000") on device.
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }

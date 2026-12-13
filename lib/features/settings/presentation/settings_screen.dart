@@ -173,9 +173,7 @@ final class SettingsScreen extends StatelessWidget {
                       builder: (context) => _SwitchTile(
                         icon: PhosphorIconsFill.funnel,
                         title: 'Remember filters',
-                        subtitle:
-                            'Restore your last sort and filter choices '
-                            'on Discover and Search after relaunch.',
+                        subtitle: 'Restore your filters after relaunch.',
                         value: settings.rememberFilters.value,
                         onChanged: (value) => _persistSetting(
                           context,

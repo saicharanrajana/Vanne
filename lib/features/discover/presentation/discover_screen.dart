@@ -88,11 +88,10 @@ final class _DiscoverScreenState extends State<DiscoverScreen> {
         background: SafeArea(
           bottom: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [Text('Discover', style: theme.textTheme.displaySmall)],
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Align(
+              alignment: AlignmentDirectional.bottomStart,
+              child: Text('Discover', style: theme.textTheme.displaySmall),
             ),
           ),
         ),

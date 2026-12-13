@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:vanne/app/router/app_route.dart';
 import 'package:vanne/app/router/shell_navigation.dart';
@@ -573,6 +574,43 @@ void main() {
       closeTo(resting, 0.5),
       reason: 'the keyboard closing must not move the bar either',
     );
+  });
+
+  // All four tab headings share one inset box (16dp sides, bottom-aligned
+  // in the 80dp header), so switching tabs never makes the title jump.
+  appTest('tab headings share one position across destinations', (
+    tester,
+    app,
+  ) async {
+    await app.launch(tester);
+    await pumpUntil(tester, tile('alpha'), reason: 'discover feed');
+
+    final titles = <String, Rect>{};
+    for (final slug in slugs) {
+      await goTo(tester, app, slug);
+      await pumpFrames(tester, 6);
+      // Scoped to the app bar: the toolbar pill carries the same label.
+      titles[slug] = tester.getRect(
+        find.descendant(
+          of: find.byType(SliverAppBar),
+          matching: find.text(labels[slug]!),
+        ),
+      );
+    }
+
+    final reference = titles['discover']!;
+    for (final entry in titles.entries) {
+      expect(
+        entry.value.top,
+        closeTo(reference.top, 0.5),
+        reason: '${entry.key} heading top matches discover',
+      );
+      expect(
+        entry.value.left,
+        closeTo(16, 0.5),
+        reason: '${entry.key} heading starts at the 16dp margin',
+      );
+    }
   });
 
   // The back button uses Android 17 Settings geometry on every screen:

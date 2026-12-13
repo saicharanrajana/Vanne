@@ -299,11 +299,11 @@ final class _SearchScreenState extends State<SearchScreen> {
                           surfaceTintColor: Colors.transparent,
                           elevation: 0,
                           scrolledUnderElevation: 0,
-                          leading: Padding(
-                            padding: const EdgeInsetsDirectional.only(start: 8),
-                            child: AppBackButton(
-                              onPressed: () => context.router.root.maybePop(),
-                            ),
+                          leadingWidth: AppBackButton.leadingWidth,
+                          titleSpacing: AppBackButton.titleSpacing,
+                          centerTitle: false,
+                          leading: LeadingBackButton(
+                            onPressed: () => context.router.root.maybePop(),
                           ),
                         ),
                         _buildHeader(

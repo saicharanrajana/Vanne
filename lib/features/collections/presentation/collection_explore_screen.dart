@@ -112,11 +112,12 @@ final class _CollectionExploreScreenState
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               scrolledUnderElevation: 0,
-              leading: Padding(
-                padding: const EdgeInsetsDirectional.only(start: 8),
-                child: AppBackButton(
-                  onPressed: () => context.router.root.maybePop(),
-                ),
+              toolbarHeight: 56,
+              leadingWidth: AppBackButton.leadingWidth,
+              titleSpacing: AppBackButton.titleSpacing,
+              centerTitle: false,
+              leading: LeadingBackButton(
+                onPressed: () => context.router.root.maybePop(),
               ),
               title: const Text('Not found'),
             ),
@@ -193,11 +194,12 @@ final class _CollectionExploreScreenState
                       surfaceTintColor: Colors.transparent,
                       elevation: 0,
                       scrolledUnderElevation: 0,
-                      leading: Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 8),
-                        child: AppBackButton(
-                          onPressed: () => context.router.root.maybePop(),
-                        ),
+                      toolbarHeight: 56,
+                      leadingWidth: AppBackButton.leadingWidth,
+                      titleSpacing: AppBackButton.titleSpacing,
+                      centerTitle: false,
+                      leading: LeadingBackButton(
+                        onPressed: () => context.router.root.maybePop(),
                       ),
                       title: Text(entry.displayName),
                       actions: [
@@ -205,7 +207,7 @@ final class _CollectionExploreScreenState
                           Padding(
                             // Match the back button's inset.
                             padding: const EdgeInsetsDirectional.only(
-                              end: AppSpacing.lg,
+                              end: AppSpacing.xl,
                             ),
                             child: CollectionMembershipButton(
                               added: true,

@@ -4,6 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:vanne/app/router/app_route.dart';
 import 'package:vanne/app/router/shell_navigation.dart';
 import 'package:vanne/app/router/tab_scroll_coordinator.dart';
+import 'package:vanne/shared/widgets/app_back_button.dart';
 
 import '../support/fixtures.dart';
 import '../support/test_app.dart';
@@ -572,5 +573,92 @@ void main() {
       closeTo(resting, 0.5),
       reason: 'the keyboard closing must not move the bar either',
     );
+  });
+
+  // The back button uses Android 17 Settings geometry on every screen:
+  // a 56dp touch box starting 16dp from the edge (40dp circle centred
+  // inside, itself starting at 24dp). Sizes are logical dp, so these
+  // hold at any density or surface size.
+  appTest('the back button lands identically on every screen', (
+    tester,
+    app,
+  ) async {
+    await app.launch(tester);
+    await pumpUntil(tester, tile('alpha'), reason: 'discover feed');
+
+    Future<void> expectBackGeometry(String screen) async {
+      await pumpFrames(tester, 6);
+      final rect = tester.getRect(find.byType(AppBackButton));
+      expect(rect.left, closeTo(16, 0.5), reason: '$screen: touch box inset');
+      expect(rect.width, closeTo(56, 0.5), reason: '$screen: touch box width');
+    }
+
+    Future<void> goBack() async {
+      await app.tap(tester, find.byType(AppBackButton));
+      await pumpFrames(tester, 12);
+    }
+
+    // Collection Explore, from the Collections destination.
+    await goTo(tester, app, 'collections');
+    await app.tap(tester, find.text('Art'));
+    await pumpUntil(
+      tester,
+      find.byType(CollectionExplorePage),
+      reason: 'collection explore',
+    );
+    await expectBackGeometry('collection explore');
+    await goBack();
+
+    // API key and Blocked tags, from Settings.
+    await goTo(tester, app, 'settings');
+    await app.tap(tester, find.text('API key'));
+    await pumpUntil(tester, find.byType(ApiKeySettingsPage), reason: 'api key');
+    await expectBackGeometry('api key');
+    await goBack();
+
+    await app.tap(tester, find.text('Blocked tags'));
+    await pumpUntil(
+      tester,
+      find.byType(BlockedTagsPage),
+      reason: 'blocked tags',
+    );
+    await expectBackGeometry('blocked tags');
+    await goBack();
+
+    // Search, from Discover.
+    await goTo(tester, app, 'discover');
+    await pumpUntil(tester, tile('alpha'), reason: 'discover again');
+    await app.tap(tester, find.byKey(const ValueKey('search-trigger-discover')));
+    await pumpUntil(tester, find.byType(SearchPage), reason: 'search');
+    await expectBackGeometry('search');
+    await goBack();
+
+    // Wallpaper detail (floating placement), then Filtered from its tag.
+    await pumpUntil(tester, tile('alpha'), reason: 'discover tiles');
+    await app.tap(tester, tile('alpha'));
+    await pumpUntil(
+      tester,
+      find.byType(WallpaperDetailPage),
+      reason: 'wallpaper detail',
+    );
+    await pumpUntil(
+      tester,
+      find.textContaining('fixture-user', findRichText: true),
+      reason: 'detail metadata loaded',
+    );
+    await expectBackGeometry('wallpaper detail');
+
+    final tagChip = find.text('landscape').first;
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -300));
+    await pumpFrames(tester, 6, const Duration(milliseconds: 100));
+    await tester.ensureVisible(tagChip);
+    await pumpFrames(tester, 4);
+    await app.tap(tester, tagChip);
+    await pumpUntil(
+      tester,
+      find.byType(FilteredWallpapersPage),
+      reason: 'filtered wallpapers',
+    );
+    await expectBackGeometry('filtered wallpapers');
   });
 }

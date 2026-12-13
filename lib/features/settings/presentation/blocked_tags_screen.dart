@@ -93,10 +93,11 @@ final class _BlockedTagsScreenState extends State<BlockedTagsScreen> {
             surfaceTintColor: Colors.transparent,
             elevation: 0,
             scrolledUnderElevation: 0,
-            leading: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 8),
-              child: AppBackButton(onPressed: widget.onBack),
-            ),
+            toolbarHeight: 56,
+            leadingWidth: AppBackButton.leadingWidth,
+            titleSpacing: AppBackButton.titleSpacing,
+            centerTitle: false,
+            leading: LeadingBackButton(onPressed: widget.onBack),
             title: const Text('Blocked tags'),
           ),
           SliverToBoxAdapter(

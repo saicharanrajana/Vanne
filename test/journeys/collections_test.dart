@@ -601,7 +601,7 @@ void main() {
         buttonRect.right,
         closeTo(
           tester.view.physicalSize.width / tester.view.devicePixelRatio -
-              (backButtonTarget.left + (backButtonTarget.width - 32) / 2),
+              (backButtonTarget.left + (backButtonTarget.width - 40) / 2),
           1,
         ),
         reason: 'the visible right action inset mirrors the back surface inset',

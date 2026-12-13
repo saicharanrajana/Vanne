@@ -322,8 +322,8 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
                   // Top controls, explicitly positioned.
                   Positioned(
                     top: 0,
-                    left: 4,
-                    right: 4,
+                    left: 0,
+                    right: 0,
                     child: IgnorePointer(
                       ignoring: _immersivePreview,
                       child: AnimatedOpacity(
@@ -332,23 +332,19 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
                         curve: AppMotion.arrivalCurve,
                         child: SafeArea(
                           bottom: false,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                AppBackButton(
-                                  key: _backButtonHitTestKey,
-                                  onPressed: widget.onBack,
-                                  backgroundColor: wallpaperTheme
-                                      .colorScheme
-                                      .primaryContainer,
-                                  foregroundColor: wallpaperTheme
-                                      .colorScheme
-                                      .onPrimaryContainer,
-                                ),
-                              ],
-                            ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              LeadingBackButton(
+                                key: _backButtonHitTestKey,
+                                onPressed: widget.onBack,
+                                backgroundColor:
+                                    wallpaperTheme.colorScheme.primaryContainer,
+                                foregroundColor: wallpaperTheme
+                                    .colorScheme
+                                    .onPrimaryContainer,
+                              ),
+                            ],
                           ),
                         ),
                       ),

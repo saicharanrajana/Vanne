@@ -51,23 +51,19 @@ void main() {
             .memCacheWidth,
         400,
       );
-    });
-  });
 
-  testWidgets('reduced motion removes the cross-fade', (tester) async {
-    await mockNetworkImagesFor(() async {
+      // Reduced motion: no cross-fade.
       await tester.pumpWidget(
         _host(
           const SmartNetworkImage('https://example.test/full.jpg'),
           disableAnimations: true,
         ),
       );
-
-      final image = tester.widget<CachedNetworkImage>(
+      final reduced = tester.widget<CachedNetworkImage>(
         _image('https://example.test/full.jpg'),
       );
-      expect(image.fadeInDuration, Duration.zero);
-      expect(image.fadeOutDuration, Duration.zero);
+      expect(reduced.fadeInDuration, Duration.zero);
+      expect(reduced.fadeOutDuration, Duration.zero);
     });
   });
 
@@ -130,13 +126,8 @@ void main() {
 
       expect(_image('https://example.test/thumb-original.jpg'), findsOneWidget);
       expect(_image('https://example.test/full.jpg'), findsNothing);
-    });
-  });
 
-  testWidgets('a tile without thumbnails falls back to the full path', (
-    tester,
-  ) async {
-    await mockNetworkImagesFor(() async {
+      // Without thumbnails the tile falls back to the full path.
       await tester.pumpWidget(
         _host(
           SizedBox(
@@ -147,7 +138,6 @@ void main() {
           ),
         ),
       );
-
       expect(_image('https://example.test/full.jpg'), findsOneWidget);
     });
   });

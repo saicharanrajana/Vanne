@@ -92,7 +92,8 @@ void main() {
     final first = palette(0xFF3366CC);
     final second = palette(0xFFAA2244);
     var currentPalette = first;
-    mockPaletteRead(() => currentPalette);
+    var failRead = false;
+    mockPaletteRead(() => currentPalette, throwOnRead: () => failRead);
 
     await app.launch(tester);
     await pumpUntil(
@@ -139,63 +140,29 @@ void main() {
       offsetBefore,
       reason: 'the current screen keeps its scroll position',
     );
-  });
 
-  appTest('resuming the app refreshes the system palette', (tester, app) async {
-    final first = palette(0xFF225533);
-    final second = palette(0xFFCC8822);
-    var currentPalette = first;
-    mockPaletteRead(() => currentPalette);
-
-    await app.launch(tester);
-    await pumpUntil(
-      tester,
-      find.byKey(const ValueKey('wallpaper-tile-alpha')),
-      reason: 'discover feed',
-    );
-    await waitForPrimary(tester, app, first, reason: 'initial palette adopted');
-
-    // The user changed the system wallpaper while the app was backgrounded;
-    // no push arrives, so resume must re-read the palette.
-    currentPalette = second;
+    // Resume re-reads the palette (wallpaper changed while backgrounded;
+    // no push arrives).
+    final third = palette(0xFF117755);
+    currentPalette = third;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
     );
     await pumpFrames(tester, 6);
-
     await waitForPrimary(
       tester,
       app,
-      second,
+      third,
       reason: 'resume re-reads the palette',
     );
-  });
-
-  appTest('a failed palette read keeps the last valid colours', (
-    tester,
-    app,
-  ) async {
-    final first = palette(0xFF114477);
-    var failRead = false;
-    mockPaletteRead(() => first, throwOnRead: () => failRead);
-
-    await app.launch(tester);
-    await pumpUntil(
-      tester,
-      find.byKey(const ValueKey('wallpaper-tile-alpha')),
-      reason: 'discover feed',
-    );
-    await waitForPrimary(tester, app, first, reason: 'initial palette adopted');
-    final valid = primaryOn(tester);
 
     // A transient platform failure must not blank or reset the palette.
     failRead = true;
     await sendPaletteChanged(tester);
     await pumpFrames(tester, 6);
-
-    expect(primaryOn(tester), valid);
-    expect(find.text('Discover'), findsWidgets);
+    expect(primaryOn(tester), expectedPrimary(third));
+    expect(find.text('Appearance'), findsOneWidget);
   });
 
   appTest('palette pushes are ignored when dynamic color is off', (

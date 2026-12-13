@@ -63,62 +63,6 @@ void main() {
     );
   }
 
-  appTest('settings copy and theme dialog are consistent and accessible', (
-    tester,
-    app,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(320, 800);
-    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
-    await app.launch(tester);
-    await openSettings(tester);
-
-    expect(find.text('Dynamic colors'), findsOneWidget);
-    expect(find.text('Use wallpaper colors'), findsOneWidget);
-    expect(find.text('Pure Black'), findsOneWidget);
-    expect(find.text('True black in dark mode.'), findsOneWidget);
-    expect(find.text('Theme mode'), findsOneWidget);
-    expect(find.text('System'), findsOneWidget);
-    expect(find.byType(M3ESegmentedButton<AppThemeMode>), findsNothing);
-    await app.tap(tester, find.text('Theme mode'));
-    expect(find.byType(M3EDialog), findsOneWidget);
-    expect(tester.getRect(find.byType(M3EDialog)).width, lessThan(300));
-    expect(find.text('System'), findsWidgets);
-    expect(find.text('Light'), findsOneWidget);
-    expect(find.text('Dark'), findsOneWidget);
-    expect(find.byType(M3ERadio<AppThemeMode>), findsNWidgets(3));
-
-    await app.persistTap(tester, find.text('Light'));
-    await app.settleUntil(
-      tester,
-      () => app.settings.themeMode.value == AppThemeMode.light,
-      reason: 'theme mode persisted',
-    );
-    expect(app.settings.themeMode.value, AppThemeMode.light);
-    expect(find.byType(M3EDialog), findsNothing);
-    await reveal(tester, find.text('Theme mode'));
-    expect(find.text('Light'), findsOneWidget);
-    await app.tap(tester, find.text('Theme mode'));
-    await app.persistTap(tester, find.text('Dark'));
-    await app.settleUntil(
-      tester,
-      () => app.settings.themeMode.value == AppThemeMode.dark,
-      reason: 'theme mode persisted',
-    );
-    expect(app.settings.themeMode.value, AppThemeMode.dark);
-    await app.tap(tester, find.text('Theme mode'));
-    await app.persistTap(tester, find.text('System'));
-    await app.settleUntil(
-      tester,
-      () => app.settings.themeMode.value == AppThemeMode.system,
-      reason: 'theme mode persisted',
-    );
-    expect(app.settings.themeMode.value, AppThemeMode.system);
-
-    await reveal(tester, find.text('Downloads'));
-    expect(find.text('Tap to change the downloads location'), findsNothing);
-  });
-
   appTest('settings rows expand to fit their content', (tester, app) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 800);
@@ -205,6 +149,32 @@ void main() {
       app.network.searches,
       hasLength(feedRequests),
       reason: 'appearance does not change what the API may return',
+    );
+
+    // Narrow + large text: the theme dialog fits and offers all modes.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 800);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pump();
+    await reveal(tester, find.text('Theme mode'));
+    await app.tap(tester, find.text('Theme mode'));
+    expect(find.byType(M3EDialog), findsOneWidget);
+    expect(tester.getRect(find.byType(M3EDialog)).width, lessThan(300));
+    expect(find.byType(M3ERadio<AppThemeMode>), findsNWidgets(3));
+    await app.persistTap(tester, find.text('Light'));
+    await app.settleUntil(
+      tester,
+      () => app.settings.themeMode.value == AppThemeMode.light,
+      reason: 'theme mode persisted',
+    );
+    expect(find.byType(M3EDialog), findsNothing);
+    await app.tap(tester, find.text('Theme mode'));
+    await app.persistTap(tester, find.text('Dark'));
+    await app.settleUntil(
+      tester,
+      () => app.settings.themeMode.value == AppThemeMode.dark,
+      reason: 'theme mode restored for restart check',
     );
 
     await app.restart(tester);

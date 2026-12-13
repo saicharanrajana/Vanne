@@ -390,56 +390,11 @@ void main() {
     expect(restored.coverColors, ['#123456', '#ABCDEF']);
   });
 
-  appTest('color collections show a readable name, exact hex and contrast', (
-    tester,
-    app,
-  ) async {
-    await openCollections(tester, app);
-    await app.act(
-      tester,
-      () => app.collections.create(
-        name: '#663399',
-        query: '',
-        colors: const ['#663399'],
-      ),
-    );
-
-    await pumpUntil(
-      tester,
-      find.text('Vivid Purple'),
-      reason: 'human-readable color title',
-    );
-    expect(find.text('#663399'), findsOneWidget);
-
-    final entry = app.collections.entries.value.firstWhere(
-      (e) => e.name == '#663399',
-    );
-    final background = tester
-        .widget<ColoredBox>(
-          find.descendant(
-            of: surface(entry.id),
-            matching: find.byType(ColoredBox),
-          ),
-        )
-        .color;
-    expect(background, const Color(0xFF663399));
-
-    final title = tester.widget<Text>(find.text('Vivid Purple'));
-    final subtitle = tester.widget<Text>(find.text('#663399'));
-    expect(
-      ColorDisplay.contrastRatio(title.style!.color!, background),
-      greaterThanOrEqualTo(ColorDisplay.minimumContrast),
-    );
-    expect(
-      ColorDisplay.contrastRatio(subtitle.style!.color!, background),
-      greaterThanOrEqualTo(ColorDisplay.minimumContrast),
-    );
-  });
-
   appTest('bookmarking a wallpaper color keeps the exact hex end to end', (
     tester,
     app,
   ) async {
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await app.launch(tester);
     await pumpUntil(tester, tile('alpha'), reason: 'discover feed');
     await app.tap(tester, tile('alpha'));
@@ -541,16 +496,8 @@ void main() {
     expect(restored.colors, ['#123456']);
     expect(restored.origin, CollectionOrigin.color);
     expect(find.text('#123456'), findsOneWidget);
-  });
 
-  appTest('color cards fit narrow phones at large text scale', (
-    tester,
-    app,
-  ) async {
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    // Navigate at the normal phone size, then apply the narrowest supported
-    // width and the large-text setting to the Collections screen itself.
-    await openCollections(tester, app);
+    // A second colour: readable name, exact hex, readable contrast.
     await app.act(
       tester,
       () => app.collections.create(
@@ -559,8 +506,38 @@ void main() {
         colors: const ['#663399'],
       ),
     );
-    await pumpUntil(tester, find.text('Vivid Purple'), reason: 'color card');
+    await pumpUntil(
+      tester,
+      find.text('Vivid Purple'),
+      reason: 'human-readable color title',
+    );
+    expect(find.text('#663399'), findsOneWidget);
 
+    final vivid = app.collections.entries.value.firstWhere(
+      (e) => e.name == '#663399',
+    );
+    final background = tester
+        .widget<ColoredBox>(
+          find.descendant(
+            of: surface(vivid.id),
+            matching: find.byType(ColoredBox),
+          ),
+        )
+        .color;
+    expect(background, const Color(0xFF663399));
+
+    final title = tester.widget<Text>(find.text('Vivid Purple'));
+    final subtitle = tester.widget<Text>(find.text('#663399'));
+    expect(
+      ColorDisplay.contrastRatio(title.style!.color!, background),
+      greaterThanOrEqualTo(ColorDisplay.minimumContrast),
+    );
+    expect(
+      ColorDisplay.contrastRatio(subtitle.style!.color!, background),
+      greaterThanOrEqualTo(ColorDisplay.minimumContrast),
+    );
+
+    // Narrow width at large text scales: no layout overflow.
     tester.view.physicalSize = const Size(320, 700);
     for (final scale in [1.3, 1.5, 2.0]) {
       tester.platformDispatcher.textScaleFactorTestValue = scale;

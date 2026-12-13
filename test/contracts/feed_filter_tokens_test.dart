@@ -4,7 +4,9 @@ import 'package:wallhaven_client/wallhaven_client.dart';
 
 void main() {
   group('FeedFilter storage tokens', () {
-    test('round-trips every sorting', () {
+    test('round-trips every field combination', () {
+      expect(FeedFilter.fromStorageTokens(const []), isNull);
+
       for (final sorting in FeedSorting.values) {
         final filter = FeedFilter(
           sorting: sorting,
@@ -20,9 +22,6 @@ void main() {
           reason: 'sorting $sorting',
         );
       }
-    });
-
-    test('round-trips every popular range and resolution tier', () {
       for (final range in FeedTopRange.values) {
         final filter = FeedFilter(
           sorting: FeedSorting.popular,
@@ -34,9 +33,6 @@ void main() {
         final filter = FeedFilter(minResolution: tier.wire);
         expect(FeedFilter.fromStorageTokens(filter.toStorageTokens()), filter);
       }
-    });
-
-    test('round-trips category subsets, including People alone', () {
       final subsets = <Set<WallhavenCategory>>[
         {WallhavenCategory.general},
         {WallhavenCategory.people},
@@ -54,6 +50,10 @@ void main() {
           categories,
         );
       }
+      // Popular with no stored range stays rangeless.
+      final rangeless = FeedFilter.fromStorageTokens(const ['s:popular']);
+      expect(rangeless?.sorting, FeedSorting.popular);
+      expect(rangeless?.topRange, isNull);
     });
 
     test('a top range without Popular sorting is dropped', () {
@@ -65,10 +65,6 @@ void main() {
       );
       expect(restored?.sorting, FeedSorting.hot);
       expect(restored?.topRange, isNull);
-    });
-
-    test('empty tokens decode to null', () {
-      expect(FeedFilter.fromStorageTokens(const []), isNull);
     });
 
     test('corrupt tokens fall back field by field', () {
@@ -107,12 +103,6 @@ void main() {
         WallhavenCategory.anime,
         WallhavenCategory.people,
       });
-    });
-
-    test('popular without a stored range stays rangeless', () {
-      final restored = FeedFilter.fromStorageTokens(const ['s:popular']);
-      expect(restored?.sorting, FeedSorting.popular);
-      expect(restored?.topRange, isNull);
     });
   });
 }

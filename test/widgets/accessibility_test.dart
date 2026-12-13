@@ -8,8 +8,9 @@ import '../support/test_app.dart';
 
 /// Accessibility guards: large text and a narrow phone must not break the
 /// primary actions. These assert reachability and semantics, never pixels.
+/// One launch walks Discover → detail → search so the setup cost is paid once.
 void main() {
-  appTest('large text keeps primary actions reachable without overflow', (
+  appTest('large text at 320dp keeps actions reachable on every surface', (
     tester,
     app,
   ) async {
@@ -30,72 +31,8 @@ void main() {
     expect(find.bySemanticsLabel('Save to favorites'), findsWidgets);
     semantics.dispose();
 
-    // Detail is reachable, and its back control returns to the feed.
-    await app.tap(tester, find.byKey(const ValueKey('wallpaper-tile-alpha')));
-    await pumpFrames(tester, 10);
-    expect(find.byType(WallpaperDetailPage), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    await app.tap(tester, find.byIcon(PhosphorIconsBold.arrowLeft).first);
-    await pumpFrames(tester, 8);
-    expect(find.byKey(const ValueKey('wallpaper-tile-alpha')), findsOneWidget);
-  });
-
-  appTest('the search filter carousels fit a narrow phone at large text', (
-    tester,
-    app,
-  ) async {
-    // The header height is computed from the text scale, so this guards the
-    // arithmetic that keeps both carousel rows inside the sliver.
-    tester.view.physicalSize = const Size(320, 700);
-    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-
-    await app.launch(tester);
-    await pumpUntil(
-      tester,
-      find.byKey(const ValueKey('wallpaper-tile-alpha')),
-      reason: 'discover feed',
-    );
-    await app.tap(tester, find.byIcon(PhosphorIconsBold.magnifyingGlass).first);
-    await pumpUntil(tester, find.byType(SearchPage), reason: 'search page');
-    await pumpFrames(tester, 6);
-
-    expect(find.text('By color'), findsOneWidget);
-    expect(find.text('By tag'), findsOneWidget);
-    expect(tester.takeException(), isNull, reason: 'no layout overflow');
-
-    // A committed search shows the sort/filter chip too; the tallest header
-    // variant must still fit. Black is the leading card, so it is on screen
-    // without scrolling the row first.
-    await app.tapAt(
-      tester,
-      tester.getRect(find.byKey(const ValueKey('search-color-black'))).center,
-    );
-    await pumpFrames(tester, 10, const Duration(milliseconds: 50));
-    await pumpUntil(
-      tester,
-      find.byKey(const ValueKey('wallpaper-tile-alpha')),
-      reason: 'color results',
-    );
-    expect(tester.takeException(), isNull, reason: 'no layout overflow');
-  });
-
-  appTest('the floating toolbar keeps touch targets on a narrow phone', (
-    tester,
-    app,
-  ) async {
-    tester.view.physicalSize = const Size(320, 700);
-    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-
-    await app.launch(tester);
-    await pumpUntil(
-      tester,
-      find.byKey(const ValueKey('wallpaper-tile-alpha')),
-      reason: 'discover feed at large text',
-    );
-
+    // Toolbar destinations and the search FAB stay comfortable targets
+    // and on screen at 320dp.
     for (final slug in ['discover', 'collections', 'favorites', 'settings']) {
       final rect = tester.getRect(find.byKey(ValueKey('nav-$slug')));
       expect(
@@ -105,24 +42,6 @@ void main() {
       );
       expect(rect.height, greaterThanOrEqualTo(48), reason: '$slug height');
     }
-    expect(tester.takeException(), isNull, reason: 'no layout overflow');
-  });
-
-  appTest('the Discover search action fits beside the destinations', (
-    tester,
-    app,
-  ) async {
-    tester.view.physicalSize = const Size(320, 700);
-    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-
-    await app.launch(tester);
-    await pumpUntil(
-      tester,
-      find.byKey(const ValueKey('wallpaper-tile-alpha')),
-      reason: 'discover feed at large text',
-    );
-
     final trigger = find.byKey(const ValueKey('search-trigger-discover'));
     expect(trigger, findsOneWidget, reason: 'the action is available');
     // The trigger springs in; measure it at rest.
@@ -149,6 +68,41 @@ void main() {
       target.right,
       lessThanOrEqualTo(320.5),
       reason: 'search FAB stays on screen',
+    );
+    expect(tester.takeException(), isNull, reason: 'no layout overflow');
+
+    // Detail is reachable, and its back control returns to the feed.
+    await app.tap(tester, find.byKey(const ValueKey('wallpaper-tile-alpha')));
+    await pumpFrames(tester, 10);
+    expect(find.byType(WallpaperDetailPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await app.tap(tester, find.byIcon(PhosphorIconsBold.arrowLeft).first);
+    await pumpFrames(tester, 8);
+    expect(find.byKey(const ValueKey('wallpaper-tile-alpha')), findsOneWidget);
+
+    // The search filter carousels fit; the header height is computed from
+    // the text scale. Black is the leading card, so it is on screen without
+    // scrolling the row first.
+    await app.tap(tester, find.byIcon(PhosphorIconsBold.magnifyingGlass).first);
+    await pumpUntil(tester, find.byType(SearchPage), reason: 'search page');
+    await pumpFrames(tester, 6);
+
+    expect(find.text('By color'), findsOneWidget);
+    expect(find.text('By tag'), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'no layout overflow');
+
+    // A committed search shows the sort/filter chip too; the tallest header
+    // variant must still fit.
+    await app.tapAt(
+      tester,
+      tester.getRect(find.byKey(const ValueKey('search-color-black'))).center,
+    );
+    await pumpFrames(tester, 10, const Duration(milliseconds: 50));
+    await pumpUntil(
+      tester,
+      find.byKey(const ValueKey('wallpaper-tile-alpha')),
+      reason: 'color results',
     );
     expect(tester.takeException(), isNull, reason: 'no layout overflow');
   });

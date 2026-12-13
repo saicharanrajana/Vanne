@@ -31,33 +31,22 @@ void main() {
     ),
   );
 
-  testWidgets('a repeated message within the window shows once', (tester) async {
+  testWidgets('suppression: repeats once, new messages pass, fresh shell resets', (
+    tester,
+  ) async {
     await tester.pumpWidget(host());
 
+    // Repeated message within the window shows once.
     await tester.tap(find.text('save'));
     await tester.pump();
     await tester.tap(find.text('save'));
     await tester.pump();
-
     expect(find.text('Saved to Pictures'), findsOneWidget);
-  });
 
-  testWidgets('a different message is not suppressed', (tester) async {
-    await tester.pumpWidget(host());
-
-    await tester.tap(find.text('save'));
-    await tester.pump();
+    // A different message is not suppressed.
     await tester.tap(find.text('fail'));
     await tester.pump();
-
     expect(find.text('Download failed'), findsOneWidget);
-  });
-
-  testWidgets('a new app shell shows the same message again', (tester) async {
-    await tester.pumpWidget(host());
-    await tester.tap(find.text('save'));
-    await tester.pump();
-    expect(find.text('Saved to Pictures'), findsOneWidget);
 
     // Tear the shell down and start a fresh one, like an app relaunch or a
     // second widget test in the same process.

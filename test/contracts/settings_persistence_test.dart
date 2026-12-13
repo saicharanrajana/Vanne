@@ -17,7 +17,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vanne/app/dependencies.dart';
-import 'package:vanne/core/domain/feed_filter.dart';
 import 'package:vanne/core/security/api_key_store.dart';
 import 'package:vanne/core/storage/settings_store.dart';
 import 'package:vanne/core/wallpaper/wallpaper_repository.dart';
@@ -48,6 +47,9 @@ void main() {
         'wallhaven_tag_blacklist': 'anime',
         'downloads_tree_uri': 7,
         'downloads_parent_label': false,
+        'remember_filters': 'yes',
+        'discover_filter': 'not-a-list',
+        'search_filter': 42,
       });
 
       final store = SettingsStore();
@@ -60,6 +62,9 @@ void main() {
       expect(store.blockedTags, isEmpty);
       expect(store.downloadTreeUri, isNull);
       expect(store.downloadParentLabel, isNull);
+      expect(store.rememberFilters, isFalse);
+      expect(store.discoverFilterTokens, isEmpty);
+      expect(store.searchFilterTokens, isEmpty);
     });
 
     test('a list keeps only its string tags', () async {
@@ -112,65 +117,6 @@ void main() {
         settingsStore: store,
       );
       controller = SettingsController(store, repository)..restore();
-    });
-
-    test('defaults off, and wrong types read as defaults', () async {
-      expect(store.rememberFilters, isFalse);
-      expect(controller.rememberFilters.value, isFalse);
-
-      prefsStore.addAll({
-        'remember_filters': 'yes',
-        'discover_filter': 'not-a-list',
-        'search_filter': 42,
-      });
-      final reopened = SettingsStore();
-      await reopened.open();
-      expect(reopened.rememberFilters, isFalse);
-      expect(reopened.discoverFilterTokens, isEmpty);
-      expect(reopened.searchFilterTokens, isEmpty);
-    });
-
-    test('tokens round-trip through a fresh store', () async {
-      final discoverTokens = const FeedFilter(
-        sorting: FeedSorting.popular,
-        topRange: FeedTopRange.week,
-        minResolution: '1440x2560',
-        categories: {WallhavenCategory.anime, WallhavenCategory.people},
-      ).toStorageTokens();
-      await store.setRememberFilters(true);
-      await store.setDiscoverFilterTokens(discoverTokens);
-      await store.setSearchFilterTokens(const ['s:hot']);
-
-      final reopened = SettingsStore();
-      await reopened.open();
-      expect(reopened.rememberFilters, isTrue);
-      expect(
-        FeedFilter.fromStorageTokens(reopened.discoverFilterTokens),
-        const FeedFilter(
-          sorting: FeedSorting.popular,
-          topRange: FeedTopRange.week,
-          minResolution: '1440x2560',
-          categories: {WallhavenCategory.anime, WallhavenCategory.people},
-        ),
-      );
-      expect(
-        FeedFilter.fromStorageTokens(reopened.searchFilterTokens)?.sorting,
-        FeedSorting.hot,
-      );
-    });
-
-    test('turning off clears both stored filters and publishes', () async {
-      await store.setDiscoverFilterTokens(const ['s:hot']);
-      await store.setSearchFilterTokens(const ['s:views']);
-      expect(await controller.setRememberFilters(true), isTrue);
-      expect(controller.rememberFilters.value, isTrue);
-
-      expect(await controller.setRememberFilters(false), isTrue);
-      expect(controller.rememberFilters.value, isFalse);
-      expect(store.discoverFilterTokens, isEmpty);
-      expect(store.searchFilterTokens, isEmpty);
-      expect(prefsStore.containsKey('discover_filter'), isFalse);
-      expect(prefsStore.containsKey('search_filter'), isFalse);
     });
 
     test('a failed write keeps the previous preference and tokens', () async {

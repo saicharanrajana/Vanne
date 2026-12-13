@@ -9,8 +9,8 @@
 // What is protected:
 //  - concurrent saves of one wallpaper use distinct source files, so a
 //    finished save never deletes or overwrites an in-flight one,
-//  - scratch files are deleted after success, after a platform failure, and
-//    after a transfer failure (no cache leak),
+//  - scratch files are deleted after success and after a platform failure
+//    (no cache leak; transfer-failure cleanup is download_atomicity_test),
 //  - the platform still receives the wallpaper's deterministic filename.
 
 import 'dart:async';
@@ -227,30 +227,5 @@ void main() {
       [1, 1, 1],
     ]);
     expect(cacheDir.listSync(), isEmpty, reason: 'no cache leak on failure');
-  });
-
-  test('a failed transfer leaves no scratch file behind', () async {
-    final dio = _FixtureDio()
-      ..failure = DioException(
-        requestOptions: RequestOptions(path: 'https://example.invalid/x.jpg'),
-        type: DioExceptionType.connectionError,
-      );
-    final service = DownloadService(
-      dio: dio,
-      platform: _RecordingStoragePlatform(),
-    );
-
-    await expectLater(
-      service.saveDownload(_wallpaper()),
-      throwsA(
-        isA<DownloadException>().having(
-          (error) => error.message,
-          'message',
-          'Network unavailable. Check your connection.',
-        ),
-      ),
-    );
-
-    expect(cacheDir.listSync(), isEmpty);
   });
 }

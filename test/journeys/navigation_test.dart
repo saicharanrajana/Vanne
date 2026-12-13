@@ -532,4 +532,45 @@ void main() {
       reason: 'the pill settles on the destination that won',
     );
   });
+
+  // Regression: the shell Scaffold used to resize for the keyboard, so
+  // the bottom-anchored toolbar rode up on top of the keyboard while a
+  // pushed screen's keyboard dismissed (visible for a split second
+  // mid-pop). The shell body must ignore keyboard insets entirely.
+  appTest('keyboard insets never move the shell toolbar', (tester, app) async {
+    addTearDown(tester.view.reset);
+    await app.launch(tester);
+    await pumpUntil(tester, tile('alpha'), reason: 'discover feed');
+    await goTo(tester, app, 'settings');
+    await app.tap(tester, find.text('API key'));
+    await pumpUntil(
+      tester,
+      find.text('Wallhaven API key'),
+      reason: 'API key screen',
+    );
+
+    // The shell sits offstage under the pushed route; measure it anyway.
+    final settingsSlot = find.byKey(
+      const ValueKey('nav-settings'),
+      skipOffstage: false,
+    );
+    double toolbarBottom() => tester.getRect(settingsSlot).bottom;
+    final resting = toolbarBottom();
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump();
+    expect(
+      toolbarBottom(),
+      closeTo(resting, 0.5),
+      reason: 'a showing keyboard must not lift the bar',
+    );
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 0);
+    await tester.pump();
+    expect(
+      toolbarBottom(),
+      closeTo(resting, 0.5),
+      reason: 'the keyboard closing must not move the bar either',
+    );
+  });
 }

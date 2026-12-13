@@ -159,7 +159,7 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
       expect(ancestorOpacities(back), isNot(contains(0)));
 
       // No pan: the hint expires by itself, chrome untouched.
-      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 2));
       await tester.pump(AppMotion.transition);
       expect(ancestorOpacities(hint), contains(0));
       expect(ancestorOpacities(hint), isNot(contains(1)));
@@ -283,12 +283,26 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
     await app.persistTap(tester, favorite);
     expect(app.favorites.favoriteIds.value, contains('alpha'));
     expect(tester.widget<FavoriteToggleButton>(favorite).selected, isTrue);
+    await app.settleUntil(
+      tester,
+      () => app.toasts.contains('Saved to favourites'),
+      reason: 'saved toast',
+    );
     final filledHeart = find.descendant(
       of: favorite,
       matching: find.byIcon(PhosphorIconsFill.heart),
     );
     expect(filledHeart, findsOneWidget);
     expect(tester.widget<Icon>(filledHeart).color, Colors.red);
+
+    // Toggling off in detail toasts the removal (detail screen only).
+    await app.persistTap(tester, favorite);
+    expect(app.favorites.favoriteIds.value, isNot(contains('alpha')));
+    await app.settleUntil(
+      tester,
+      () => app.toasts.contains('Removed from favourites'),
+      reason: 'removed toast',
+    );
 
     await tester.tap(find.bySemanticsLabel('Expand wallpaper details'));
     await pumpFrames(tester, 10, const Duration(milliseconds: 100));

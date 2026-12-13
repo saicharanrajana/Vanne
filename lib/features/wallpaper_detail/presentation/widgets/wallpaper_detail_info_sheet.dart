@@ -8,6 +8,7 @@ import '../../../../app/theme/app_motion.dart';
 import '../../../../app/theme/app_shapes.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../shared/extensions/gap_extensions.dart';
+import '../../../../shared/widgets/app_toast.dart';
 import '../../../../shared/widgets/favorite_toggle_button.dart';
 import '../../../favorites/application/favorites_controller.dart';
 import '../../application/wallpaper_detail_controller.dart';
@@ -295,7 +296,16 @@ final class _DetailHeader extends StatelessWidget {
         // Pressable = circle + outline; facts = tonal chips. Don't match.
         final favorite = FavoriteToggleButton(
           selected: favorites.favoriteIds.value.contains(wallpaper.id),
-          onPressed: () => favorites.toggle(wallpaper),
+          onPressed: () async {
+            final wasFavorite = favorites.favoriteIds.value.contains(
+              wallpaper.id,
+            );
+            // Rolled-back writes keep the heart; no toast.
+            if (!await favorites.toggle(wallpaper)) return;
+            AppToast.show(
+              wasFavorite ? 'Removed from favourites' : 'Saved to favourites',
+            );
+          },
           size: M3EIconButtonSize.lg,
           visualSize: const Size.square(56),
           iconSize: 25,

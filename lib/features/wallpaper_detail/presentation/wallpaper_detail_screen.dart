@@ -515,7 +515,7 @@ final class _CropHintState extends State<_CropHint> {
   @override
   void initState() {
     super.initState();
-    _fadeTimer = Timer(const Duration(seconds: 3), () {
+    _fadeTimer = Timer(const Duration(seconds: 2), () {
       if (mounted) setState(() => _expired = true);
     });
   }

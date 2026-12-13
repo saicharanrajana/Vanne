@@ -87,7 +87,7 @@ final class FavoritesController {
 
     _setEntry(id, before == null ? _snapshotOf(wallpaper) : null);
 
-    // No success toast; the heart is the feedback. Failures return false.
+    // Toasting is the caller's call (detail shows one). Failures return false.
     return _serialize(id, () => _syncToStorage(id, revision: revision));
   }
 

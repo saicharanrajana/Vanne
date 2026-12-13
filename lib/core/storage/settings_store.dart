@@ -11,6 +11,9 @@ final class SettingsStore {
   static const _blockedTagsKey = 'wallhaven_tag_blacklist';
   static const _downloadTreeUriKey = 'downloads_tree_uri';
   static const _downloadParentLabelKey = 'downloads_parent_label';
+  static const _rememberFiltersKey = 'remember_filters';
+  static const _discoverFilterKey = 'discover_filter';
+  static const _searchFilterKey = 'search_filter';
 
   /// Allowlist for SharedPreferencesWithCache; add new keys here.
   static const _allKeys = <String>{
@@ -21,6 +24,9 @@ final class SettingsStore {
     _blockedTagsKey,
     _downloadTreeUriKey,
     _downloadParentLabelKey,
+    _rememberFiltersKey,
+    _discoverFilterKey,
+    _searchFilterKey,
   };
 
   SharedPreferencesWithCache? _preferences;
@@ -147,6 +153,29 @@ final class SettingsStore {
       await preferences.setString(_downloadParentLabelKey, parentLabel);
     });
   }
+
+  // Remembered filters (Discover and Search keep separate tokens).
+
+  /// Whether Discover/Search filters persist across launches.
+  bool get rememberFilters => _readBool(_rememberFiltersKey, fallback: false);
+  Future<void> setRememberFilters(bool value) =>
+      _writeBool(_rememberFiltersKey, value);
+
+  /// Tokens for the last Discover filter (see FeedFilter.toStorageTokens).
+  List<String> get discoverFilterTokens => _readStringList(_discoverFilterKey);
+  Future<void> setDiscoverFilterTokens(List<String> value) =>
+      _writeStringList(_discoverFilterKey, value);
+
+  /// Tokens for the last Search filter.
+  List<String> get searchFilterTokens => _readStringList(_searchFilterKey);
+  Future<void> setSearchFilterTokens(List<String> value) =>
+      _writeStringList(_searchFilterKey, value);
+
+  /// Forgets both remembered filters.
+  Future<void> clearRememberedFilters() => _persist((preferences) async {
+    await preferences.remove(_discoverFilterKey);
+    await preferences.remove(_searchFilterKey);
+  });
 
   /// Reverts to the default `Pictures/<app folder>` destination.
   Future<void> clearDownloadDestination() async {

@@ -9,6 +9,7 @@ import 'package:vanne/app/router/app_route.dart';
 import 'package:vanne/core/downloads/download_destination.dart';
 import 'package:vanne/core/security/api_key_store.dart';
 import 'package:vanne/core/storage/settings_store.dart' show AppThemeMode;
+import 'package:vanne/shared/widgets/feed_filter_sheet.dart';
 
 import '../support/fixtures.dart';
 import '../support/test_app.dart';
@@ -467,6 +468,142 @@ void main() {
       reason: 'revoked grant hint',
     );
     expect(app.destination.access.value, DestinationAccess.lost);
+  });
+
+  appTest('remembered filters restore per surface after a restart', (
+    tester,
+    app,
+  ) async {
+    await app.launch(tester);
+    await openSettings(tester);
+    await reveal(tester, find.text('Remember filters'));
+    await app.persistTap(tester, find.text('Remember filters'));
+    await app.settle(tester);
+    expect(app.settings.rememberFilters.value, isTrue);
+    expect(app.settingsStore.rememberFilters, isTrue);
+
+    // Discover: Most viewed + Anime through the sheet. Applying persists,
+    // so the tap runs on the real event loop.
+    await app.tap(tester, tabLabel('discover'));
+    await pumpUntil(tester, tile('alpha'), reason: 'discover feed');
+    final before = app.network.searches.length;
+    await app.tap(tester, find.bySemanticsLabel('Sort and filter'));
+    await pumpUntil(tester, find.text('Sort & Filter'), reason: 'sheet');
+    await app.tap(tester, find.text('Most viewed'));
+    await app.tap(
+      tester,
+      find.descendant(
+        of: find.byType(FeedFilterSheetContent),
+        matching: find.text('Anime'),
+      ),
+    );
+    await app.persistTap(tester, find.text('Apply'));
+    await app.settleUntil(
+      tester,
+      () => app.network.searches.length == before + 1,
+      reason: 'discover filtered request',
+    );
+    expect(app.network.searches.last.sorting, 'views');
+    expect(app.network.searches.last.categories, '110');
+
+    // Search: commit a query, then apply a different filter (Hot).
+    await app.tap(tester, find.byKey(const ValueKey('search-trigger-discover')));
+    await pumpUntil(tester, find.byType(SearchPage), reason: 'search page');
+    await app.enterText(tester, find.byType(EditableText), 'sky');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await pumpFrames(tester, 12, const Duration(milliseconds: 50));
+    final afterQuery = app.network.searches.length;
+    expect(afterQuery, greaterThan(before + 1));
+    await app.tap(tester, find.bySemanticsLabel('Sort and filter'));
+    await pumpUntil(
+      tester,
+      find.text('Sort & Filter'),
+      reason: 'search sheet',
+    );
+    await app.tap(tester, find.text('Hot'));
+    await app.persistTap(tester, find.text('Apply'));
+    await app.settleUntil(
+      tester,
+      () => app.network.searches.length == afterQuery + 1,
+      reason: 'search filtered request',
+    );
+    expect(app.network.searches.last.sorting, 'hot');
+    expect(app.network.searches.last.query, contains('sky'));
+
+    // Relaunch: Discover's first request uses its restored filter.
+    final beforeRestart = app.network.searches.length;
+    await app.restart(tester);
+    await pumpUntil(tester, tile('alpha'), reason: 'discover after restart');
+    final discoverAfterRestart = app.network.searches
+        .sublist(beforeRestart)
+        .first;
+    expect(
+      discoverAfterRestart.sorting,
+      'views',
+      reason: 'Discover restored its own filter',
+    );
+    expect(discoverAfterRestart.categories, '110');
+
+    // Search restored its own (Hot), and the old query text is not kept.
+    await app.tap(tester, find.byKey(const ValueKey('search-trigger-discover')));
+    await pumpUntil(tester, find.byType(SearchPage), reason: 'search again');
+    final beforeSubmit = app.network.searches.length;
+    await app.enterText(tester, find.byType(EditableText), 'sea');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await pumpFrames(tester, 12, const Duration(milliseconds: 50));
+    await app.settleUntil(
+      tester,
+      () => app.network.searches.length > beforeSubmit,
+      reason: 'search after restart sent',
+    );
+    expect(
+      app.network.searches.last.sorting,
+      'hot',
+      reason: 'Search kept its own filter, not Discover\'s',
+    );
+    expect(app.network.searches.last.query, contains('sea'));
+    expect(app.network.searches.last.query, isNot(contains('sky')));
+  });
+
+  appTest('turning remember filters off clears them for the next launch', (
+    tester,
+    app,
+  ) async {
+    await app.launch(tester);
+    await openSettings(tester);
+    await reveal(tester, find.text('Remember filters'));
+    await app.persistTap(tester, find.text('Remember filters'));
+    await app.settle(tester);
+
+    await app.tap(tester, tabLabel('discover'));
+    await pumpUntil(tester, tile('alpha'), reason: 'discover feed');
+    await app.persistTap(tester, find.text('Anime').first);
+    await app.settleUntil(
+      tester,
+      () => app.network.searches.length >= 2,
+      reason: 'anime request sent',
+    );
+    expect(app.network.searches.last.categories, '110');
+    expect(app.settingsStore.discoverFilterTokens, isNotEmpty);
+
+    await openSettings(tester);
+    await reveal(tester, find.text('Remember filters'));
+    await app.persistTap(tester, find.text('Remember filters'));
+    await app.settle(tester);
+    expect(app.settings.rememberFilters.value, isFalse);
+    expect(
+      app.settingsStore.discoverFilterTokens,
+      isEmpty,
+      reason: 'disabling clears the stored Discover filter',
+    );
+    expect(app.settingsStore.searchFilterTokens, isEmpty);
+
+    final beforeRestart = app.network.searches.length;
+    await app.restart(tester);
+    await pumpUntil(tester, tile('alpha'), reason: 'discover after restart');
+    final afterRestart = app.network.searches.sublist(beforeRestart).first;
+    expect(afterRestart.categories, '100');
+    expect(afterRestart.sorting, isEmpty);
   });
 
   // Purity, blocked tags and the API key are read fresh by every request, so a

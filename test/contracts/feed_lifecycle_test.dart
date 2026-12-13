@@ -20,16 +20,22 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:signals/signals.dart';
 import 'package:vanne/core/domain/feed_filter.dart';
+import 'package:vanne/core/storage/settings_store.dart';
 import 'package:vanne/core/wallpaper/feed_controller.dart';
 import 'package:vanne/core/wallpaper/wallpaper_repository.dart';
+import 'package:vanne/features/discover/application/discover_controller.dart';
+import 'package:vanne/features/search/application/search_controller.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
+
+import '../support/fake_shared_preferences.dart';
 
 /// One `search` call the test controls by hand.
 final class _PendingSearch {
-  _PendingSearch({required this.page, required this.seed});
+  _PendingSearch({required this.page, required this.seed, required this.filter});
 
   final int page;
   final String? seed;
+  final FeedFilter filter;
   final _done = Completer<SearchOutcome>();
 
   void succeed(PaginatedResult<Wallpaper> page) =>
@@ -66,7 +72,7 @@ final class _ScriptedRepository implements WallpaperRepository {
     String? seed,
     bool forceRefresh = false,
   }) {
-    final call = _PendingSearch(page: page, seed: seed);
+    final call = _PendingSearch(page: page, seed: seed, filter: filter);
     searchCalls.add(call);
     return call._done.future;
   }
@@ -532,6 +538,134 @@ void main() {
       await refresh;
       expect(_ids(feed), ['aaa111']);
       expect(feed.state.value.error, isNull);
+    });
+  });
+
+  group('remembered filters', () {
+    late SettingsStore store;
+    final created = <FeedController>[];
+
+    setUp(() async {
+      installFakeSharedPreferences(<String, Object>{});
+      store = SettingsStore();
+      await store.open();
+    });
+
+    tearDown(() {
+      for (final controller in created) {
+        controller.dispose();
+      }
+      created.clear();
+    });
+
+    const stored = FeedFilter(
+      sorting: FeedSorting.views,
+      minResolution: '2160x3840',
+      categories: {WallhavenCategory.anime, WallhavenCategory.people},
+    );
+
+    test('Discover restores its stored filter for the first request', () async {
+      await store.setRememberFilters(true);
+      await store.setDiscoverFilterTokens(stored.toStorageTokens());
+
+      final controller = DiscoverController(
+        repository,
+        settingsStore: store,
+      );
+      created.add(controller);
+      await settle();
+
+      expect(controller.filter.value, stored);
+      expect(repository.searchCalls.single.filter, stored);
+      repository.searchCalls.single.succeed(_page(1, items: const []));
+    });
+
+    test('Discover ignores stored tokens while remembering is off', () async {
+      await store.setDiscoverFilterTokens(stored.toStorageTokens());
+
+      final controller = DiscoverController(
+        repository,
+        settingsStore: store,
+      );
+      created.add(controller);
+      await settle();
+
+      expect(controller.filter.value, FeedFilter.discoverDefault);
+      repository.searchCalls.single.succeed(_page(1, items: const []));
+    });
+
+    test('Discover writes each applied filter only when enabled', () async {
+      final controller = DiscoverController(repository, settingsStore: store);
+      created.add(controller);
+      await settle();
+      repository.searchCalls[0].succeed(_page(1, items: const []));
+      await settle();
+
+      // Off: applying changes nothing in storage.
+      final applyingWhileOff = controller.applyFilter(
+        const FeedFilter(sorting: FeedSorting.hot),
+      );
+      await settle();
+      repository.searchCalls[1].succeed(_page(1, items: const []));
+      await applyingWhileOff;
+      expect(store.discoverFilterTokens, isEmpty);
+
+      // On: the applied filter is remembered before the reload lands.
+      await store.setRememberFilters(true);
+      final applyingWhileOn = controller.applyFilter(stored);
+      await settle();
+      expect(
+        FeedFilter.fromStorageTokens(store.discoverFilterTokens),
+        stored,
+      );
+      repository.searchCalls[2].succeed(_page(1, items: const []));
+      await applyingWhileOn;
+    });
+
+    test('Search restores its own stored filter, independently', () async {
+      await store.setRememberFilters(true);
+      await store.setSearchFilterTokens(const [
+        's:hot',
+        'c:people',
+        'r:1440x2560',
+      ]);
+      await store.setDiscoverFilterTokens(stored.toStorageTokens());
+
+      final controller = SearchController(repository, settingsStore: store);
+      created.add(controller);
+
+      expect(
+        controller.filter.value,
+        const FeedFilter(
+          sorting: FeedSorting.hot,
+          minResolution: '1440x2560',
+          categories: {WallhavenCategory.people},
+        ),
+      );
+      expect(repository.searchCalls, isEmpty);
+    });
+
+    test('Search writes on apply even while pristine, only when enabled', () async {
+      final controller = SearchController(repository, settingsStore: store);
+      created.add(controller);
+
+      await controller.applyFilter(const FeedFilter(sorting: FeedSorting.hot));
+      expect(store.searchFilterTokens, isEmpty);
+      expect(repository.searchCalls, isEmpty);
+
+      await store.setRememberFilters(true);
+      await controller.applyFilter(
+        const FeedFilter(sorting: FeedSorting.favorites),
+      );
+      expect(
+        FeedFilter.fromStorageTokens(store.searchFilterTokens)?.sorting,
+        FeedSorting.favorites,
+      );
+      expect(
+        repository.searchCalls,
+        isEmpty,
+        reason: 'a pristine apply carries to the next commit, no refetch',
+      );
     });
   });
 

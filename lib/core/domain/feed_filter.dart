@@ -46,6 +46,69 @@ final class FeedFilter {
     categories: categories ?? this.categories,
   );
 
+  /// Plain tokens for string-list persistence (see [fromStorageTokens]).
+  List<String> toStorageTokens() => [
+    's:${sorting.name}',
+    't:${topRange?.name ?? ''}',
+    'r:${minResolution ?? ''}',
+    'c:${categories.map((category) => category.name).join(',')}',
+  ];
+
+  /// Decodes [toStorageTokens] output. Null for empty input; each field
+  /// falls back independently, so corrupt tokens degrade to defaults
+  /// instead of failing. Legacy landscape resolution spellings map to
+  /// their portrait tiers; unknown resolutions are dropped.
+  static FeedFilter? fromStorageTokens(List<String> tokens) {
+    if (tokens.isEmpty) return null;
+    final fields = <String, String>{};
+    for (final token in tokens) {
+      final separator = token.indexOf(':');
+      if (separator <= 0) continue;
+      fields[token.substring(0, separator)] = token.substring(separator + 1);
+    }
+
+    final sorting = FeedSorting.values.firstWhere(
+      (value) => value.name == fields['s'],
+      orElse: () => FeedSorting.newest,
+    );
+
+    FeedTopRange? topRange;
+    if (sorting == FeedSorting.popular) {
+      for (final value in FeedTopRange.values) {
+        if (value.name == fields['t']) topRange = value;
+      }
+    }
+
+    String? minResolution;
+    final storedResolution = fields['r'] ?? '';
+    if (storedResolution.isNotEmpty) {
+      final portrait = switch (storedResolution) {
+        '1920x1080' => FeedMinResolution.p1080.wire,
+        '2560x1440' => FeedMinResolution.p1440.wire,
+        '3840x2160' => FeedMinResolution.uhd4k.wire,
+        _ => storedResolution,
+      };
+      if (FeedMinResolution.values.any((tier) => tier.wire == portrait)) {
+        minResolution = portrait;
+      }
+    }
+
+    final categories = <WallhavenCategory>{
+      for (final name in (fields['c'] ?? '').split(','))
+        for (final category in WallhavenCategory.values)
+          if (category.name == name) category,
+    };
+
+    return FeedFilter(
+      sorting: sorting,
+      topRange: topRange,
+      minResolution: minResolution,
+      categories: categories.isEmpty
+          ? const {WallhavenCategory.general}
+          : categories,
+    );
+  }
+
   /// Button summary, e.g. `Popular · This week · 1080p+`. No categories.
   String get summary {
     final parts = <String>[

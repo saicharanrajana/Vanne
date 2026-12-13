@@ -169,6 +169,20 @@ final class SettingsScreen extends StatelessWidget {
                         onTap: onOpenApiKey,
                       ),
                     ),
+                    SignalBuilder(
+                      builder: (context) => _SwitchTile(
+                        icon: PhosphorIconsFill.funnel,
+                        title: 'Remember filters',
+                        subtitle:
+                            'Restore your last sort and filter choices '
+                            'on Discover and Search after relaunch.',
+                        value: settings.rememberFilters.value,
+                        onChanged: (value) => _persistSetting(
+                          context,
+                          () => settings.setRememberFilters(value),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 const _SectionDivider(),

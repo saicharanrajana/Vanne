@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' show Offset, Size;
 
 import 'package:dio/dio.dart' show CancelToken;
 import 'package:path_provider/path_provider.dart';
@@ -44,6 +46,16 @@ final class WallpaperDetailController {
   final _apply = signal(const ApplyState.idle());
 
   late final ReadonlySignal<ApplyState> apply = _apply.readonly();
+
+  /// Crop position per axis (0..1; 0.5 = centred). Session-only.
+  final _cropFocal = signal(const Offset(0.5, 0.5));
+
+  late final ReadonlySignal<Offset> cropFocal = _cropFocal.readonly();
+
+  /// Crop panned this visit.
+  final _cropPanned = signal(false);
+
+  late final ReadonlySignal<bool> cropPanned = _cropPanned.readonly();
 
   /// Local file from a previous "Set" attempt, reused when valid.
   String? _cachedTempPath;
@@ -134,13 +146,68 @@ final class WallpaperDetailController {
     }
   }
 
+  /// Cover overflow per axis (px). No overflow = locked centred.
+  ({double x, double y}) _cropOverflow(Size viewport) {
+    final wallpaper = _wallpaper.peek();
+    if (wallpaper.width <= 0 ||
+        wallpaper.height <= 0 ||
+        viewport.width <= 0 ||
+        viewport.height <= 0) {
+      return (x: 0, y: 0);
+    }
+    final scale = math.max(
+      viewport.width / wallpaper.width,
+      viewport.height / wallpaper.height,
+    );
+    return (
+      x: math.max(0.0, wallpaper.width * scale - viewport.width),
+      y: math.max(0.0, wallpaper.height * scale - viewport.height),
+    );
+  }
+
+  /// Whether reframing can move anything in [viewport] (any overflow).
+  bool cropOverflows(Size viewport) {
+    final overflow = _cropOverflow(viewport);
+    return overflow.x > 0.5 || overflow.y > 0.5;
+  }
+
+  /// Grab-style pan by [delta], clamped to overflow; no-overflow axes stay.
+  void panCrop(Offset delta, Size viewport) {
+    if (_disposed) return;
+    final overflow = _cropOverflow(viewport);
+    final current = _cropFocal.peek();
+    final next = Offset(
+      overflow.x > 0
+          ? (current.dx - delta.dx / overflow.x).clamp(0.0, 1.0)
+          : current.dx,
+      overflow.y > 0
+          ? (current.dy - delta.dy / overflow.y).clamp(0.0, 1.0)
+          : current.dy,
+    );
+    if (next == current) return;
+    _cropFocal.set(next);
+    if (!_cropPanned.peek()) _cropPanned.set(true);
+  }
+
+  /// Recentres the crop (double-tap).
+  void resetCrop() {
+    if (_disposed) return;
+    _cropFocal.set(const Offset(0.5, 0.5));
+  }
+
   /// Applies to home/lock/both; reuses the prepared file.
   Future<void> applyAsWallpaper(ApplyTarget target) async {
     if (apply.value.isBusy) return;
     _apply.set(ApplyState.applying(target));
     try {
       final file = File(await _ensureLocalFile());
-      final outcome = await _applier.apply(file: file, target: target);
+      final focal = _cropFocal.peek();
+      final outcome = await _applier.apply(
+        file: file,
+        target: target,
+        focalX: focal.dx,
+        focalY: focal.dy,
+      );
       if (_disposed) return;
       _apply.set(ApplyState.fromOutcome(outcome));
     } on DownloadException catch (error) {
@@ -221,6 +288,8 @@ final class WallpaperDetailController {
     _details.dispose();
     _detailsError.dispose();
     _wallpaper.dispose();
+    _cropFocal.dispose();
+    _cropPanned.dispose();
   }
 }
 

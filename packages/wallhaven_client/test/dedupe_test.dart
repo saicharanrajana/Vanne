@@ -59,4 +59,23 @@ void main() {
     expect(calls, 2,
         reason: 'two shared failed calls + one successful retry');
   });
+
+  test('forceRefresh bypasses the cache read but stores the fresh response',
+      () async {
+    final adapter = FakeWallhavenAdapter([FakeHandlers.ok]);
+    final client = buildTestClient(adapter: adapter);
+    addTearDown(client.close);
+    final request = WallhavenSearchRequest(query: 'cached');
+
+    await client.search(request);
+    await client.search(request);
+    expect(adapter.callCount, 1, reason: 'repeat search serves from cache');
+
+    await client.search(request, forceRefresh: true);
+    expect(adapter.callCount, 2, reason: 'forceRefresh hits the network');
+
+    await client.search(request);
+    expect(adapter.callCount, 2,
+        reason: 'the fresh response replaced the cached entry');
+  });
 }

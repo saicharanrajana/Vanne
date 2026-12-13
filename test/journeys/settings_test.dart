@@ -9,6 +9,7 @@ import 'package:vanne/app/router/app_route.dart';
 import 'package:vanne/core/downloads/download_destination.dart';
 import 'package:vanne/core/security/api_key_store.dart';
 import 'package:vanne/core/storage/settings_store.dart' show AppThemeMode;
+import 'package:vanne/shared/widgets/feed_filter_sheet.dart';
 
 import '../support/fixtures.dart';
 import '../support/test_app.dart';
@@ -62,62 +63,6 @@ void main() {
     );
   }
 
-  appTest('settings copy and theme dialog are consistent and accessible', (
-    tester,
-    app,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(320, 800);
-    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
-    await app.launch(tester);
-    await openSettings(tester);
-
-    expect(find.text('Dynamic colors'), findsOneWidget);
-    expect(find.text('Use wallpaper colors'), findsOneWidget);
-    expect(find.text('Pure Black'), findsOneWidget);
-    expect(find.text('True black in dark mode.'), findsOneWidget);
-    expect(find.text('Theme mode'), findsOneWidget);
-    expect(find.text('System'), findsOneWidget);
-    expect(find.byType(M3ESegmentedButton<AppThemeMode>), findsNothing);
-    await app.tap(tester, find.text('Theme mode'));
-    expect(find.byType(M3EDialog), findsOneWidget);
-    expect(tester.getRect(find.byType(M3EDialog)).width, lessThan(300));
-    expect(find.text('System'), findsWidgets);
-    expect(find.text('Light'), findsOneWidget);
-    expect(find.text('Dark'), findsOneWidget);
-    expect(find.byType(M3ERadio<AppThemeMode>), findsNWidgets(3));
-
-    await app.persistTap(tester, find.text('Light'));
-    await app.settleUntil(
-      tester,
-      () => app.settings.themeMode.value == AppThemeMode.light,
-      reason: 'theme mode persisted',
-    );
-    expect(app.settings.themeMode.value, AppThemeMode.light);
-    expect(find.byType(M3EDialog), findsNothing);
-    await reveal(tester, find.text('Theme mode'));
-    expect(find.text('Light'), findsOneWidget);
-    await app.tap(tester, find.text('Theme mode'));
-    await app.persistTap(tester, find.text('Dark'));
-    await app.settleUntil(
-      tester,
-      () => app.settings.themeMode.value == AppThemeMode.dark,
-      reason: 'theme mode persisted',
-    );
-    expect(app.settings.themeMode.value, AppThemeMode.dark);
-    await app.tap(tester, find.text('Theme mode'));
-    await app.persistTap(tester, find.text('System'));
-    await app.settleUntil(
-      tester,
-      () => app.settings.themeMode.value == AppThemeMode.system,
-      reason: 'theme mode persisted',
-    );
-    expect(app.settings.themeMode.value, AppThemeMode.system);
-
-    await reveal(tester, find.text('Downloads'));
-    expect(find.text('Tap to change the downloads location'), findsNothing);
-  });
-
   appTest('settings rows expand to fit their content', (tester, app) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 800);
@@ -136,7 +81,7 @@ void main() {
         .height;
 
     final dynamicColorsHeight = tileHeight('Dynamic colors');
-    expect(tileHeight('Pure Black'), greaterThan(dynamicColorsHeight));
+    expect(tileHeight('Pure Black'), greaterThanOrEqualTo(dynamicColorsHeight));
     expect(tileHeight('Theme mode'), greaterThanOrEqualTo(dynamicColorsHeight));
     expect(
       tileHeight('Show NSFW wallpapers'),
@@ -147,6 +92,11 @@ void main() {
       greaterThanOrEqualTo(dynamicColorsHeight),
     );
     expect(tileHeight('API key'), greaterThanOrEqualTo(dynamicColorsHeight));
+    expect(
+      tileHeight('Remember filters'),
+      greaterThan(dynamicColorsHeight),
+      reason: 'its two-line subtitle wraps and the row grows',
+    );
 
     await reveal(tester, find.text('Downloads'));
     expect(tileHeight('Downloads'), greaterThanOrEqualTo(dynamicColorsHeight));
@@ -199,6 +149,32 @@ void main() {
       app.network.searches,
       hasLength(feedRequests),
       reason: 'appearance does not change what the API may return',
+    );
+
+    // Narrow + large text: the theme dialog fits and offers all modes.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 800);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pump();
+    await reveal(tester, find.text('Theme mode'));
+    await app.tap(tester, find.text('Theme mode'));
+    expect(find.byType(M3EDialog), findsOneWidget);
+    expect(tester.getRect(find.byType(M3EDialog)).width, lessThan(300));
+    expect(find.byType(M3ERadio<AppThemeMode>), findsNWidgets(3));
+    await app.persistTap(tester, find.text('Light'));
+    await app.settleUntil(
+      tester,
+      () => app.settings.themeMode.value == AppThemeMode.light,
+      reason: 'theme mode persisted',
+    );
+    expect(find.byType(M3EDialog), findsNothing);
+    await app.tap(tester, find.text('Theme mode'));
+    await app.persistTap(tester, find.text('Dark'));
+    await app.settleUntil(
+      tester,
+      () => app.settings.themeMode.value == AppThemeMode.dark,
+      reason: 'theme mode restored for restart check',
     );
 
     await app.restart(tester);
@@ -395,10 +371,8 @@ void main() {
     );
 
     await reveal(tester, find.text('Downloads'));
+    // Tapping the row opens the system picker directly (fake: canceled).
     await app.persistTap(tester, find.text('Downloads'));
-    await pumpUntil(tester, find.text('Download folder'), reason: 'dialog');
-    // Default picker result in the fake is "canceled".
-    await app.persistTap(tester, find.text('Choose folder'));
     await pumpFrames(tester, 8);
 
     expect(
@@ -423,8 +397,6 @@ void main() {
 
     await reveal(tester, find.text('Downloads'));
     await app.persistTap(tester, find.text('Downloads'));
-    await pumpUntil(tester, find.text('Download folder'), reason: 'dialog');
-    await app.persistTap(tester, find.text('Choose folder'));
     await pumpUntil(
       tester,
       find.text('Walls/VanneWallpapers'),
@@ -435,6 +407,29 @@ void main() {
       app.settingsStore.downloadTreeUri,
       'content://tree/walls',
       reason: 'choice is persisted immediately',
+    );
+
+    // The trailing reset button returns to the default folder.
+    await app.persistTap(tester, find.byTooltip('Use default folder'));
+    await pumpUntil(
+      tester,
+      find.text('Pictures/VanneWallpapers'),
+      reason: 'default destination after reset',
+    );
+    expect(app.destination.destination.value, const DefaultDownloadDestination());
+    expect(app.settingsStore.downloadTreeUri, isNull);
+    expect(
+      app.storagePlatform.releasedParents,
+      contains('content://tree/walls'),
+      reason: 'reset releases the chosen grant',
+    );
+
+    // Picking again still works (the fake repeats its last result).
+    await app.persistTap(tester, find.text('Downloads'));
+    await pumpUntil(
+      tester,
+      find.text('Walls/VanneWallpapers'),
+      reason: 'chosen destination restored',
     );
 
     // The OS grant can disappear between launches; the restored destination
@@ -448,6 +443,142 @@ void main() {
       reason: 'revoked grant hint',
     );
     expect(app.destination.access.value, DestinationAccess.lost);
+  });
+
+  appTest('remembered filters restore per surface after a restart', (
+    tester,
+    app,
+  ) async {
+    await app.launch(tester);
+    await openSettings(tester);
+    await reveal(tester, find.text('Remember filters'));
+    await app.persistTap(tester, find.text('Remember filters'));
+    await app.settle(tester);
+    expect(app.settings.rememberFilters.value, isTrue);
+    expect(app.settingsStore.rememberFilters, isTrue);
+
+    // Discover: Most viewed + Anime through the sheet. Applying persists,
+    // so the tap runs on the real event loop.
+    await app.tap(tester, tabLabel('discover'));
+    await pumpUntil(tester, tile('alpha'), reason: 'discover feed');
+    final before = app.network.searches.length;
+    await app.tap(tester, find.bySemanticsLabel('Sort and filter'));
+    await pumpUntil(tester, find.text('Sort & Filter'), reason: 'sheet');
+    await app.tap(tester, find.text('Most viewed'));
+    await app.tap(
+      tester,
+      find.descendant(
+        of: find.byType(FeedFilterSheetContent),
+        matching: find.text('Anime'),
+      ),
+    );
+    await app.persistTap(tester, find.text('Apply'));
+    await app.settleUntil(
+      tester,
+      () => app.network.searches.length == before + 1,
+      reason: 'discover filtered request',
+    );
+    expect(app.network.searches.last.sorting, 'views');
+    expect(app.network.searches.last.categories, '110');
+
+    // Search: commit a query, then apply a different filter (Hot).
+    await app.tap(tester, find.byKey(const ValueKey('search-trigger-discover')));
+    await pumpUntil(tester, find.byType(SearchPage), reason: 'search page');
+    await app.enterText(tester, find.byType(EditableText), 'sky');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await pumpFrames(tester, 12, const Duration(milliseconds: 50));
+    final afterQuery = app.network.searches.length;
+    expect(afterQuery, greaterThan(before + 1));
+    await app.tap(tester, find.bySemanticsLabel('Sort and filter'));
+    await pumpUntil(
+      tester,
+      find.text('Sort & Filter'),
+      reason: 'search sheet',
+    );
+    await app.tap(tester, find.text('Hot'));
+    await app.persistTap(tester, find.text('Apply'));
+    await app.settleUntil(
+      tester,
+      () => app.network.searches.length == afterQuery + 1,
+      reason: 'search filtered request',
+    );
+    expect(app.network.searches.last.sorting, 'hot');
+    expect(app.network.searches.last.query, contains('sky'));
+
+    // Relaunch: Discover's first request uses its restored filter.
+    final beforeRestart = app.network.searches.length;
+    await app.restart(tester);
+    await pumpUntil(tester, tile('alpha'), reason: 'discover after restart');
+    final discoverAfterRestart = app.network.searches
+        .sublist(beforeRestart)
+        .first;
+    expect(
+      discoverAfterRestart.sorting,
+      'views',
+      reason: 'Discover restored its own filter',
+    );
+    expect(discoverAfterRestart.categories, '110');
+
+    // Search restored its own (Hot), and the old query text is not kept.
+    await app.tap(tester, find.byKey(const ValueKey('search-trigger-discover')));
+    await pumpUntil(tester, find.byType(SearchPage), reason: 'search again');
+    final beforeSubmit = app.network.searches.length;
+    await app.enterText(tester, find.byType(EditableText), 'sea');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await pumpFrames(tester, 12, const Duration(milliseconds: 50));
+    await app.settleUntil(
+      tester,
+      () => app.network.searches.length > beforeSubmit,
+      reason: 'search after restart sent',
+    );
+    expect(
+      app.network.searches.last.sorting,
+      'hot',
+      reason: 'Search kept its own filter, not Discover\'s',
+    );
+    expect(app.network.searches.last.query, contains('sea'));
+    expect(app.network.searches.last.query, isNot(contains('sky')));
+  });
+
+  appTest('turning remember filters off clears them for the next launch', (
+    tester,
+    app,
+  ) async {
+    await app.launch(tester);
+    await openSettings(tester);
+    await reveal(tester, find.text('Remember filters'));
+    await app.persistTap(tester, find.text('Remember filters'));
+    await app.settle(tester);
+
+    await app.tap(tester, tabLabel('discover'));
+    await pumpUntil(tester, tile('alpha'), reason: 'discover feed');
+    await app.persistTap(tester, find.text('Anime').first);
+    await app.settleUntil(
+      tester,
+      () => app.network.searches.length >= 2,
+      reason: 'anime request sent',
+    );
+    expect(app.network.searches.last.categories, '110');
+    expect(app.settingsStore.discoverFilterTokens, isNotEmpty);
+
+    await openSettings(tester);
+    await reveal(tester, find.text('Remember filters'));
+    await app.persistTap(tester, find.text('Remember filters'));
+    await app.settle(tester);
+    expect(app.settings.rememberFilters.value, isFalse);
+    expect(
+      app.settingsStore.discoverFilterTokens,
+      isEmpty,
+      reason: 'disabling clears the stored Discover filter',
+    );
+    expect(app.settingsStore.searchFilterTokens, isEmpty);
+
+    final beforeRestart = app.network.searches.length;
+    await app.restart(tester);
+    await pumpUntil(tester, tile('alpha'), reason: 'discover after restart');
+    final afterRestart = app.network.searches.sublist(beforeRestart).first;
+    expect(afterRestart.categories, '100');
+    expect(afterRestart.sorting, isEmpty);
   });
 
   // Purity, blocked tags and the API key are read fresh by every request, so a

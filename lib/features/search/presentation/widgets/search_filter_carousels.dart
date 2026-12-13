@@ -50,8 +50,6 @@ final class SearchFilterHeading extends StatelessWidget {
       child: Text(
         text,
         style: theme.textTheme.titleMedium?.copyWith(
-          fontSize: 18,
-          fontWeight: FontWeight.w500,
           letterSpacing: 0,
           color: theme.colorScheme.onSurface,
         ),

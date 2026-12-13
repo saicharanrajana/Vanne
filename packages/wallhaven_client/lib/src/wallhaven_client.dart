@@ -79,12 +79,17 @@ final class WallhavenClient {
   Future<PaginatedResult<Wallpaper>> search(
     WallhavenSearchRequest request, {
     CancelToken? cancelToken,
+
+    /// Skips the response-cache read so this call hits the network;
+    /// the fresh response replaces the cached entry.
+    bool forceRefresh = false,
   }) async {
     _assertNsfwAllowed(request.purity);
     final (:body, request: httpRequest) = await _getBody(
       '/search',
       query: request.toQueryParameters(),
       cancelToken: cancelToken,
+      forceRefresh: forceRefresh,
     );
     return _decodeAndEvictIfInvalid(
       httpRequest,
@@ -305,11 +310,17 @@ final class WallhavenClient {
     String path, {
     Map<String, String> query = const {},
     CancelToken? cancelToken,
+    bool forceRefresh = false,
   }) async {
     Object? body;
     final RequestOptions request;
     try {
-      final response = await _getDeduped(path, query, cancelToken);
+      final response = await _getDeduped(
+        path,
+        query,
+        cancelToken,
+        forceRefresh: forceRefresh,
+      );
       request = response.requestOptions;
       body = response.data;
     } on DioException catch (error) {
@@ -350,8 +361,9 @@ final class WallhavenClient {
   Future<Response<dynamic>> _getDeduped(
     String path,
     Map<String, String> query,
-    CancelToken? cancelToken,
-  ) {
+    CancelToken? cancelToken, {
+    bool forceRefresh = false,
+  }) {
     final authScope = apiKeyManager.authScope;
     final apiKey = apiKeyManager.apiKey;
     final dedupeKey = '$authScope GET $path?${_sortedEncodedQuery(query)}';
@@ -368,6 +380,7 @@ final class WallhavenClient {
           },
           extra: <String, dynamic>{
             CacheInterceptor.authScopeExtra: authScope,
+            if (forceRefresh) CacheInterceptor.bypassReadExtra: true,
             ApiKeyInterceptor.credentialCapturedExtra: true,
           },
         ),

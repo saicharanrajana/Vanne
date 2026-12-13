@@ -41,6 +41,8 @@ void main() {
         await platform.setWallpaper(
           filePath: '/tmp/wall.jpg',
           target: WallpaperTarget.home,
+          focalX: 0.25,
+          focalY: 0.75,
         ),
         isA<WallpaperSuccess>(),
       );
@@ -53,6 +55,8 @@ void main() {
       expect(calls[0].method, 'setWallpaper');
       expect(calls[0].arguments['path'], '/tmp/wall.jpg');
       expect(calls[0].arguments['target'], 'home');
+      expect(calls[0].arguments['focalX'], 0.25);
+      expect(calls[0].arguments['focalY'], 0.75);
       expect(calls[1].method, 'setWithSystemPicker');
       expect(calls[1].arguments['path'], '/tmp/wall.jpg');
     });

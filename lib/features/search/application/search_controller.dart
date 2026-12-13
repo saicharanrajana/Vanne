@@ -5,6 +5,7 @@ import 'package:wallhaven_client/wallhaven_client.dart';
 
 import '../../../core/collections/collection_entry.dart';
 import '../../../core/domain/feed_filter.dart';
+import '../../../core/storage/settings_store.dart';
 import '../../../core/wallpaper/feed_controller.dart';
 import '../../../shared/utils/wallhaven_color_utils.dart';
 
@@ -12,7 +13,9 @@ import '../../../shared/utils/wallhaven_color_utils.dart';
 /// two characters with no filter it resets at once. Stale responses are
 /// discarded by [FeedController]'s generation guard.
 final class SearchController extends FeedController {
-  SearchController(super.repository);
+  SearchController(super.repository, {this._settingsStore});
+
+  final SettingsStore? _settingsStore;
 
   /// Live field text; mirrors typing only, never triggers I/O.
   final _queryText = signal('');
@@ -59,17 +62,34 @@ final class SearchController extends FeedController {
         _selectedTag.value != null,
   );
 
-  // Session-only. TODO(settings-persist-filter): persist if enabled.
-  final _filter = signal(const FeedFilter());
+  late final _filter = signal(_restoredFilter());
 
   late final ReadonlySignal<FeedFilter> filter = _filter.readonly();
+
+  FeedFilter _restoredFilter() {
+    final store = _settingsStore;
+    if (store == null || !store.rememberFilters) return const FeedFilter();
+    return FeedFilter.fromStorageTokens(store.searchFilterTokens) ??
+        const FeedFilter();
+  }
 
   Future<void> applyFilter(FeedFilter newFilter) async {
     if (newFilter == _filter.value) return;
     _filter.set(newFilter);
+    await _remember(newFilter);
     // Pristine: apply to the next commit instead of refetching.
     if (!hasCommittedInput.peek()) return;
     await reload();
+  }
+
+  Future<void> _remember(FeedFilter filter) async {
+    final store = _settingsStore;
+    if (store == null || !store.rememberFilters) return;
+    try {
+      await store.setSearchFilterTokens(filter.toStorageTokens());
+    } catch (_) {
+      // Best effort: the next change retries the write.
+    }
   }
 
   @override

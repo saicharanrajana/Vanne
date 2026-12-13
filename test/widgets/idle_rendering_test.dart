@@ -86,11 +86,9 @@ void main() {
     expect(_isAnimating(tester), isFalse);
     await tester.pump(const Duration(seconds: 2));
     expect(tester.binding.hasScheduledFrame, isFalse);
-  });
 
-  testWidgets('exhausted feed shows a static end marker', (tester) async {
+    // Exhausted feed: static end marker, still no ticker.
     await tester.pumpWidget(_grid(isLoadingMore: false, hasMore: false));
-    // Let the one-shot first-load fade settle (see the test above).
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
 

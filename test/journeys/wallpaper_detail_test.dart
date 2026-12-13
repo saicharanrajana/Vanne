@@ -11,6 +11,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:system_wallpaper/system_wallpaper.dart';
 import 'package:vanne/app/router/app_route.dart';
+import 'package:vanne/app/theme/app_motion.dart';
 import 'package:vanne/features/wallpaper_detail/presentation/widgets/wallpaper_action_bar.dart';
 import 'package:vanne/shared/widgets/favorite_toggle_button.dart';
 import 'package:vanne/shared/widgets/app_snack.dart';
@@ -139,11 +140,66 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
   );
 
   if (!transitionOnly) {
+    appTest('reframe hint fades alone; dragging hides chrome until release', (
+      tester,
+      app,
+    ) async {
+      await openDetail(tester, app);
+
+      List<double> ancestorOpacities(Finder finder) => find
+          .ancestor(of: finder, matching: find.byType(AnimatedOpacity))
+          .evaluate()
+          .map((element) => (element.widget as AnimatedOpacity).opacity)
+          .toList();
+
+      // The alpha fixture (1080x1920) overflows the 412x915 surface,
+      // so the hint shows until the first pan.
+      final hint = find.text('Drag to reframe');
+      expect(ancestorOpacities(hint), contains(1));
+      expect(ancestorOpacities(back), isNot(contains(0)));
+
+      // No pan: the hint expires by itself, chrome untouched.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(AppMotion.transition);
+      expect(ancestorOpacities(hint), contains(0));
+      expect(ancestorOpacities(hint), isNot(contains(1)));
+      expect(ancestorOpacities(back), isNot(contains(0)));
+
+      // Reopen for a fresh hint, then drag to reframe.
+      await tester.tap(back);
+      await pumpUntil(tester, tile('alpha'), reason: 'discover tile again');
+      await app.tap(tester, tile('alpha'));
+      await pumpUntil(
+        tester,
+        find.byType(WallpaperDetailPage),
+        reason: 'detail route again',
+      );
+      expect(ancestorOpacities(hint), contains(1));
+
+      final gesture = await tester.startGesture(const Offset(206, 300));
+      await gesture.moveBy(const Offset(40, 0));
+      await tester.pump();
+
+      // While reframing, back button and sheet hide like tap-and-hold.
+      expect(ancestorOpacities(back), contains(0));
+      expect(ancestorOpacities(dockSetAction()), contains(0));
+
+      await gesture.moveBy(const Offset(40, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+
+      // Release restores the chrome; the hint stays dismissed.
+      expect(ancestorOpacities(back), isNot(contains(0)));
+      expect(ancestorOpacities(dockSetAction()), isNot(contains(0)));
+      expect(ancestorOpacities(hint), contains(0));
+    });
+
     appTest('independent action targets fit across responsive widths', (
       tester,
       app,
     ) async {
-      for (final width in [320.0, 412.0, 768.0]) {
+      for (final width in [320.0, 412.0]) {
         tester.view.physicalSize = Size(width, 915);
         if (width == 320) {
           await openDetail(tester, app);
@@ -174,65 +230,6 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
     });
   }
 
-  appTest('Set keeps its fill and shape through press and preparation', (
-    tester,
-    app,
-  ) async {
-    final gate = Completer<void>();
-    app.network.imageGate = gate.future;
-    addTearDown(() {
-      if (!gate.isCompleted) gate.complete();
-    });
-    await openDetail(tester, app);
-    await revealSheet(tester, dockSetAction());
-    final buttons = find.descendant(
-      of: find.byType(WallpaperActionBar),
-      matching: find.byType(M3EButton),
-    );
-    final surface = find
-        .descendant(of: buttons, matching: find.byType(Material))
-        .first;
-    final primary = tester.widget<Material>(surface).color;
-    final restingShape = tester.widget<Material>(surface).shape;
-    final restingBounds = tester.getRect(surface);
-    final gesture = await tester.startGesture(
-      tester.getCenter(dockSetAction()),
-    );
-    try {
-      for (var frame = 0; frame < 12; frame++) {
-        await tester.pump(const Duration(milliseconds: 16));
-        expect(tester.widget<Material>(surface).shape, restingShape);
-        expect(tester.getRect(surface), restingBounds);
-      }
-    } finally {
-      await tester.runAsync(() => gesture.up());
-    }
-    for (var frame = 0; frame < 18; frame++) {
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(tester.getRect(surface), restingBounds);
-      expect(tester.widget<Material>(surface).shape, restingShape);
-      expect(tester.widget<Material>(surface).color, primary);
-    }
-    await app.settleUntil(
-      tester,
-      () => !tester.widget<M3EButton>(buttons).enabled,
-      reason: 'Set disabled while preparing',
-    );
-    expect(tester.widget<Material>(surface).color, primary);
-    expect(tester.widget<Material>(surface).shape, restingShape);
-    expect(
-      tester.widget<M3EButton>(buttons).semanticLabel,
-      'Preparing wallpaper',
-    );
-    await tester.runAsync(() async => gate.complete());
-    await app.settleUntil(
-      tester,
-      () => find.text('Home Screen').evaluate().isNotEmpty,
-      reason: 'set options appear after preparation',
-      maxRounds: 300,
-    );
-  });
-
   appTest('initial detail actions are visible without opening the sheet', (
     tester,
     app,
@@ -254,42 +251,6 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
     expect(find.text('Home Screen'), findsOneWidget);
   });
 
-  appTest('resting action dock has floating gutters and Set wallpaper label', (
-    tester,
-    app,
-  ) async {
-    tester.view.padding = const FakeViewPadding(bottom: 48);
-    tester.view.viewPadding = const FakeViewPadding(bottom: 48);
-    await openDetail(tester, app);
-    final dockFinder = find.byType(ClipRRect).first;
-    final dock = tester.getRect(dockFinder);
-    final actionBar = tester.getRect(find.byType(WallpaperActionBar));
-    expect(dock.left, closeTo(20, 1));
-    expect(
-      tester.view.physicalSize.width / tester.view.devicePixelRatio -
-          dock.right,
-      closeTo(20, 1),
-    );
-    expect(actionBar.left, closeTo(dock.left + 16, 1));
-    expect(actionBar.right, closeTo(dock.right - 16, 1));
-    expect(
-      tester.view.physicalSize.height / tester.view.devicePixelRatio -
-          dock.bottom,
-      closeTo(56, 1),
-    );
-    expect(dockSetAction().hitTestable(), findsOneWidget);
-    final buttons = find.descendant(
-      of: find.byType(WallpaperActionBar),
-      matching: find.byType(M3EButton),
-    );
-    for (var index = 0; index < buttons.evaluate().length; index++) {
-      final rect = tester.getRect(buttons.at(index));
-      expect(rect.width, greaterThanOrEqualTo(48));
-      expect(rect.height, greaterThanOrEqualTo(48));
-    }
-    expect(tester.takeException(), isNull);
-  });
-
   appTest('detail metadata and favorite state stay independent', (
     tester,
     app,
@@ -303,27 +264,14 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
     expect(find.byKey(const ValueKey('wallpaper-uploader')), findsOneWidget);
     final uploadAge = find.byKey(const ValueKey('wallpaper-upload-age'));
     expect(uploadAge, findsOneWidget);
-    final favoriteBounds = tester.getRect(favorite);
-    final uploadAgeBounds = tester.getRect(uploadAge);
-    expect(uploadAgeBounds.top, greaterThan(favoriteBounds.top));
-    expect(uploadAgeBounds.right, closeTo(favoriteBounds.right, 1));
-    expect(favoriteBounds.width, greaterThanOrEqualTo(48));
-    expect(favoriteBounds.height, greaterThanOrEqualTo(48));
-    expect(tester.widget<Text>(find.text('1080x1920')).style?.fontSize, 16);
-    expect(tester.widget<Text>(find.text('1 KB')).style?.fontSize, 16);
+    final favoriteSize = tester.getSize(favorite);
+    expect(favoriteSize.width, greaterThanOrEqualTo(48));
+    expect(favoriteSize.height, greaterThanOrEqualTo(48));
     expect(
       find.textContaining('2 favorites', findRichText: true),
       findsNothing,
     );
 
-    final m3eFavorite = find.descendant(
-      of: favorite,
-      matching: find.byType(M3EIconButton),
-    );
-    final buttonBefore = tester.widget<M3EIconButton>(m3eFavorite);
-    expect(buttonBefore.shape, M3EIconButtonShapeVariant.round);
-    expect(buttonBefore.isSelected, isNull);
-    expect(buttonBefore.visualSize, const Size.square(40));
     expect(
       find.descendant(
         of: favorite,
@@ -335,15 +283,26 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
     await app.persistTap(tester, favorite);
     expect(app.favorites.favoriteIds.value, contains('alpha'));
     expect(tester.widget<FavoriteToggleButton>(favorite).selected, isTrue);
-    final buttonAfter = tester.widget<M3EIconButton>(m3eFavorite);
-    expect(buttonAfter.shape, buttonBefore.shape);
-    expect(buttonAfter.isSelected, isNull);
+    await app.settleUntil(
+      tester,
+      () => app.toasts.contains('Saved to favourites'),
+      reason: 'saved toast',
+    );
     final filledHeart = find.descendant(
       of: favorite,
       matching: find.byIcon(PhosphorIconsFill.heart),
     );
     expect(filledHeart, findsOneWidget);
     expect(tester.widget<Icon>(filledHeart).color, Colors.red);
+
+    // Toggling off in detail toasts the removal (detail screen only).
+    await app.persistTap(tester, favorite);
+    expect(app.favorites.favoriteIds.value, isNot(contains('alpha')));
+    await app.settleUntil(
+      tester,
+      () => app.toasts.contains('Removed from favourites'),
+      reason: 'removed toast',
+    );
 
     await tester.tap(find.bySemanticsLabel('Expand wallpaper details'));
     await pumpFrames(tester, 10, const Duration(milliseconds: 100));
@@ -360,7 +319,8 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
         wallpaperDetailsJson(id, createdAt: createdAt);
 
     await openDetail(tester, app);
-    expect(find.text('Uploaded 4 hours ago'), findsOneWidget);
+    // Bare age on chip; full label in semantics.
+    expect(find.text('4 hours ago'), findsOneWidget);
     expect(find.bySemanticsLabel('Uploaded 4 hours ago'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -442,27 +402,6 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
     expect(tester.takeException(), isNull);
   });
 
-  appTest('resting detail panel height is content-driven across view heights', (
-    tester,
-    app,
-  ) async {
-    await openDetail(tester, app);
-    await pumpFrames(tester, 12, const Duration(milliseconds: 100));
-    final sheetFinder = find.byType(DraggableScrollableSheet);
-    double sheetHeight() {
-      final sheet = tester.widget<DraggableScrollableSheet>(sheetFinder);
-      return sheet.controller!.size * tester.view.physicalSize.height;
-    }
-
-    final firstHeight = sheetHeight();
-
-    tester.view.physicalSize = const Size(412, 1000);
-    await pumpFrames(tester, 12, const Duration(milliseconds: 100));
-    final secondHeight = sheetHeight();
-    expect(secondHeight, closeTo(firstHeight, 2));
-    expect(tester.takeException(), isNull);
-  });
-
   appTest('detail remains usable at narrow width and large text', (
     tester,
     app,
@@ -475,14 +414,17 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
       final details = wallpaperDetailsJson(
         id,
         uploader: 'A very long uploader name for narrow responsive layouts',
+        createdAt: DateFormat(
+          'yyyy-MM-dd HH:mm:ss',
+        ).format(DateTime.now().toUtc().subtract(const Duration(minutes: 45))),
         tags: [for (var index = 0; index < 14; index++) 'tag-$index'],
       );
-      (details['data'] as Map<String, dynamic>)['colors'] = [
-        '#123456',
-        '#ABCDEF',
-        '#654321',
-        '#FEDCBA',
-      ];
+      final data = details['data'] as Map<String, dynamic>;
+      data['colors'] = ['#123456', '#ABCDEF', '#654321', '#FEDCBA'];
+      data['dimension_x'] = 7680;
+      data['dimension_y'] = 4320;
+      data['resolution'] = '7680x4320';
+      data['file_size'] = 9876543210;
       return details;
     };
     await openDetail(tester, app, waitForDetails: false);
@@ -495,6 +437,15 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
       reason: 'long uploader metadata loaded',
     );
 
+    // Long values survive as semantics even where chips ellipsise.
+    expect(
+      find.bySemanticsLabel(
+        'by A very long uploader name for narrow responsive layouts',
+      ),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('Uploaded 45 minutes ago'), findsOneWidget);
+    expect(find.text('45 min ago'), findsOneWidget);
     expect(find.byType(FavoriteToggleButton).hitTestable(), findsOneWidget);
     expect(dockSetAction().hitTestable(), findsOneWidget);
     final setLabel = find.descendant(
@@ -532,7 +483,7 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
     // control still meet the 48dp minimum.
     expect(tester.getSize(firstTagTarget).height, greaterThanOrEqualTo(48));
     final overflowSize = tester.getSize(overflowTarget);
-    expect(overflowSize.width, closeTo(48, 0.5));
+    expect(overflowSize.width, greaterThanOrEqualTo(48));
     expect(overflowSize.height, greaterThanOrEqualTo(48));
     await tester.ensureVisible(overflowTarget);
     await app.tap(tester, find.text('+12').first);

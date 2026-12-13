@@ -90,10 +90,16 @@ Future<void> bootstrap() async {
 
   locator
     ..registerFactory<DiscoverController>(
-      () => DiscoverController(locator<WallpaperRepository>()),
+      () => DiscoverController(
+        locator<WallpaperRepository>(),
+        settingsStore: locator<SettingsStore>(),
+      ),
     )
     ..registerFactory<SearchController>(
-      () => SearchController(locator<WallpaperRepository>()),
+      () => SearchController(
+        locator<WallpaperRepository>(),
+        settingsStore: locator<SettingsStore>(),
+      ),
     )
     ..registerFactoryParam<CollectionExploreController, CollectionEntry, void>(
       (entry, _) => CollectionExploreController(

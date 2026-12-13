@@ -20,16 +20,26 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:signals/signals.dart';
 import 'package:vanne/core/domain/feed_filter.dart';
+import 'package:vanne/core/storage/settings_store.dart';
 import 'package:vanne/core/wallpaper/feed_controller.dart';
 import 'package:vanne/core/wallpaper/wallpaper_repository.dart';
+import 'package:vanne/features/discover/application/discover_controller.dart';
+import 'package:vanne/features/search/application/search_controller.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
+
+import '../support/fake_shared_preferences.dart';
 
 /// One `search` call the test controls by hand.
 final class _PendingSearch {
-  _PendingSearch({required this.page, required this.seed});
+  _PendingSearch({
+    required this.page,
+    required this.seed,
+    required this.filter,
+  });
 
   final int page;
   final String? seed;
+  final FeedFilter filter;
   final _done = Completer<SearchOutcome>();
 
   void succeed(PaginatedResult<Wallpaper> page) =>
@@ -40,8 +50,7 @@ final class _PendingSearch {
 
   /// Completes with a failure the repository contract does not describe, the
   /// way a decoding or platform bug would surface.
-  void failUnexpectedly() =>
-      _done.completeError(StateError('decoder blew up'));
+  void failUnexpectedly() => _done.completeError(StateError('decoder blew up'));
 }
 
 final class _ScriptedRepository implements WallpaperRepository {
@@ -64,8 +73,9 @@ final class _ScriptedRepository implements WallpaperRepository {
     FeedFilter filter = const FeedFilter(),
     int page = 1,
     String? seed,
+    bool forceRefresh = false,
   }) {
-    final call = _PendingSearch(page: page, seed: seed);
+    final call = _PendingSearch(page: page, seed: seed, filter: filter);
     searchCalls.add(call);
     return call._done.future;
   }
@@ -144,7 +154,9 @@ void main() {
 
       final live = feed.reload(); // request 1
       await settle();
-      repository.searchCalls[1].succeed(_page(1, items: [_wallpaper('aaa111')]));
+      repository.searchCalls[1].succeed(
+        _page(1, items: [_wallpaper('aaa111')]),
+      );
       await live;
 
       // Generation 2 asks for page 2; that request stays in flight too.
@@ -154,16 +166,10 @@ void main() {
       expect(repository.searchCalls[2].page, 2);
 
       // The superseded generation finally answers.
-      repository.searchCalls[0].succeed(
-        _page(1, items: [_wallpaper('stale')]),
-      );
+      repository.searchCalls[0].succeed(_page(1, items: [_wallpaper('stale')]));
       await stale;
       await settle();
-      expect(
-        _ids(feed),
-        ['aaa111'],
-        reason: 'stale results are dropped',
-      );
+      expect(_ids(feed), ['aaa111'], reason: 'stale results are dropped');
 
       // Page 2 is still running: nothing may start a second page-2 request.
       final extra = feed.loadMore();
@@ -174,7 +180,9 @@ void main() {
         reason: 'the finished stale request must not release the live guard',
       );
 
-      repository.searchCalls[2].succeed(_page(2, items: [_wallpaper('bbb222')]));
+      repository.searchCalls[2].succeed(
+        _page(2, items: [_wallpaper('bbb222')]),
+      );
       await paging;
       await extra;
       expect(_ids(feed), ['aaa111', 'bbb222']);
@@ -213,7 +221,7 @@ void main() {
   });
 
   group('duplicate suppression', () {
-    test('one ID yields one item when pages repeat it with new metadata', () async {
+    test('one ID yields one item across pages and within a page', () async {
       final first = feed.reload();
       await settle();
       repository.searchCalls[0].succeed(
@@ -241,12 +249,14 @@ void main() {
         '100x200',
         reason: 'the first-seen snapshot keeps grid identity stable',
       );
-    });
 
-    test('an ID repeated inside one page yields one item', () async {
-      final first = feed.reload();
+      // Repeated inside a single page: still one item.
+      feed.dispose();
+      final repo2 = _ScriptedRepository();
+      feed = _TestFeed(repo2);
+      final again = feed.reload();
       await settle();
-      repository.searchCalls[0].succeed(
+      repo2.searchCalls[0].succeed(
         _page(
           1,
           lastPage: 1,
@@ -256,7 +266,7 @@ void main() {
           ],
         ),
       );
-      await first;
+      await again;
 
       expect(_ids(feed), ['ccc333']);
     });
@@ -266,7 +276,9 @@ void main() {
     test('a failed page keeps content and retries only that page', () async {
       final first = feed.reload();
       await settle();
-      repository.searchCalls[0].succeed(_page(1, items: [_wallpaper('aaa111')]));
+      repository.searchCalls[0].succeed(
+        _page(1, items: [_wallpaper('aaa111')]),
+      );
       await first;
 
       final second = feed.loadMore();
@@ -282,16 +294,18 @@ void main() {
 
       final retry = feed.retryPagination();
       await settle();
-      repository.searchCalls[2].succeed(_page(2, items: [_wallpaper('bbb222')]));
+      repository.searchCalls[2].succeed(
+        _page(2, items: [_wallpaper('bbb222')]),
+      );
       await retry;
 
       expect(feed.state.value.paginationError, isNull);
       expect(_ids(feed), ['aaa111', 'bbb222']);
-      expect(
-        repository.searchCalls.map((call) => call.page),
-        [1, 2, 2],
-        reason: 'page 1 is never re-requested',
-      );
+      expect(repository.searchCalls.map((call) => call.page), [
+        1,
+        2,
+        2,
+      ], reason: 'page 1 is never re-requested');
     });
 
     test('the last page stops further requests', () async {
@@ -307,45 +321,53 @@ void main() {
       expect(repository.searchCalls, hasLength(1));
     });
 
-    test('an empty page ends pagination even if metadata claims more', () async {
-      final first = feed.reload();
-      await settle();
-      repository.searchCalls[0].succeed(_page(1, items: []));
-      await first;
+    test(
+      'an empty page ends pagination even if metadata claims more',
+      () async {
+        final first = feed.reload();
+        await settle();
+        repository.searchCalls[0].succeed(_page(1, items: []));
+        await first;
 
-      expect(feed.state.value.hasMore, isFalse);
-      await feed.loadMore();
-      expect(repository.searchCalls, hasLength(1));
-    });
+        expect(feed.state.value.hasMore, isFalse);
+        await feed.loadMore();
+        expect(repository.searchCalls, hasLength(1));
+      },
+    );
 
-    test('a random-sort seed carries to the next page and resets on reload', () async {
-      final first = feed.reload();
-      await settle();
-      expect(repository.searchCalls[0].seed, isNull);
-      repository.searchCalls[0].succeed(
-        _page(1, seed: 'seed-1', items: [_wallpaper('aaa111')]),
-      );
-      await first;
+    test(
+      'a random-sort seed carries to the next page and resets on reload',
+      () async {
+        final first = feed.reload();
+        await settle();
+        expect(repository.searchCalls[0].seed, isNull);
+        repository.searchCalls[0].succeed(
+          _page(1, seed: 'seed-1', items: [_wallpaper('aaa111')]),
+        );
+        await first;
 
-      final second = feed.loadMore();
-      await settle();
-      expect(repository.searchCalls[1].seed, 'seed-1');
-      repository.searchCalls[1].succeed(
-        _page(2, lastPage: 2, seed: 'seed-1', items: [_wallpaper('bbb222')]),
-      );
-      await second;
+        final second = feed.loadMore();
+        await settle();
+        expect(repository.searchCalls[1].seed, 'seed-1');
+        repository.searchCalls[1].succeed(
+          _page(2, lastPage: 2, seed: 'seed-1', items: [_wallpaper('bbb222')]),
+        );
+        await second;
 
-      final reload = feed.reload();
-      await settle();
-      expect(
-        repository.searchCalls[2].seed,
-        isNull,
-        reason: 'a fresh feed starts a new random sequence',
-      );
-      repository.searchCalls[2].succeed(_page(1, items: [_wallpaper('ccc333')]));
-      await reload;
-      expect(_ids(feed), ['ccc333'], reason: 'reload replaces the feed');
-    });
+        final reload = feed.reload();
+        await settle();
+        expect(
+          repository.searchCalls[2].seed,
+          isNull,
+          reason: 'a fresh feed starts a new random sequence',
+        );
+        repository.searchCalls[2].succeed(
+          _page(1, items: [_wallpaper('ccc333')]),
+        );
+        await reload;
+        expect(_ids(feed), ['ccc333'], reason: 'reload replaces the feed');
+      },
+    );
   });
 
   // Purity, blocked tags and the API key are read fresh on every request, so
@@ -353,7 +375,8 @@ void main() {
   // content the user just filtered out. The feed must restart, and a page
   // whose request was already in flight must never land afterwards.
   group('content policy', () {
-    test('a policy change restarts the feed from page 1', () async {
+    test('a policy change restarts, drops stale responses, and is inert after disposal', () async {
+      // Restart from page 1.
       final first = feed.reload();
       await settle();
       repository.searchCalls[0].succeed(
@@ -382,21 +405,20 @@ void main() {
       );
       await settle();
       expect(_ids(feed), ['new222']);
-    });
 
-    test('a policy change during a request drops that stale response', () async {
+      // Change lands while a request is in flight: stale response dropped.
+      feed.dispose();
+      final repo2 = _ScriptedRepository();
+      feed = _TestFeed(repo2);
       final stale = feed.reload();
       await settle();
-      expect(repository.searchCalls, hasLength(1));
+      expect(repo2.searchCalls, hasLength(1));
 
-      // The change lands while page 1 is still open.
-      repository.changePolicy();
+      repo2.changePolicy();
       await settle();
-      expect(repository.searchCalls, hasLength(2));
+      expect(repo2.searchCalls, hasLength(2));
 
-      repository.searchCalls[0].succeed(
-        _page(1, items: [_wallpaper('old111')]),
-      );
+      repo2.searchCalls[0].succeed(_page(1, items: [_wallpaper('old111')]));
       await stale;
       await settle();
       expect(
@@ -405,9 +427,7 @@ void main() {
         reason: 'the old-policy response must never reach the grid',
       );
 
-      repository.searchCalls[1].succeed(
-        _page(1, items: [_wallpaper('new222')]),
-      );
+      repo2.searchCalls[1].succeed(_page(1, items: [_wallpaper('new222')]));
       await settle();
       expect(_ids(feed), ['new222']);
       expect(
@@ -415,21 +435,21 @@ void main() {
         isNull,
         reason: 'a superseded response is not an error either',
       );
-    });
 
-    test('a policy change after disposal starts no request', () async {
-      final first = feed.reload();
+      // After disposal: no request.
+      feed.dispose();
+      final repo3 = _ScriptedRepository();
+      feed = _TestFeed(repo3);
+      final load = feed.reload();
       await settle();
-      repository.searchCalls[0].succeed(
-        _page(1, items: [_wallpaper('aaa111')]),
-      );
-      await first;
+      repo3.searchCalls[0].succeed(_page(1, items: [_wallpaper('aaa111')]));
+      await load;
 
       feed.dispose();
-      repository.changePolicy();
+      repo3.changePolicy();
       await settle();
 
-      expect(repository.searchCalls, hasLength(1));
+      expect(repo3.searchCalls, hasLength(1));
     });
   });
 
@@ -437,69 +457,271 @@ void main() {
   // user must still get an actionable surface: an endless skeleton or a
   // half-loaded feed would be worse than an error message with Retry.
   group('unexpected failures', () {
-    test('an untyped first-load failure surfaces an error and retries', () async {
-      final first = feed.reload();
-      await settle();
-      repository.searchCalls[0].failUnexpectedly();
-      await first;
+    test(
+      'untyped failures surface with retry, first load and pagination',
+      () async {
+        // First load.
+        final first = feed.reload();
+        await settle();
+        repository.searchCalls[0].failUnexpectedly();
+        await first;
 
-      expect(feed.state.value.error, isNotNull);
-      expect(feed.state.value.loadingFirst, isFalse);
+        expect(feed.state.value.error, isNotNull);
+        expect(feed.state.value.loadingFirst, isFalse);
 
-      final retry = feed.reload();
-      await settle();
-      repository.searchCalls[1].succeed(
-        _page(1, items: [_wallpaper('aaa111')]),
-      );
-      await retry;
+        final retry = feed.reload();
+        await settle();
+        repository.searchCalls[1].succeed(
+          _page(1, items: [_wallpaper('aaa111')]),
+        );
+        await retry;
 
-      expect(feed.state.value.error, isNull);
-      expect(_ids(feed), ['aaa111']);
-    });
+        expect(feed.state.value.error, isNull);
+        expect(_ids(feed), ['aaa111']);
 
-    test('an untyped pagination failure keeps content and retries', () async {
-      final first = feed.reload();
+        // Pagination.
+        feed.dispose();
+        final repo2 = _ScriptedRepository();
+        feed = _TestFeed(repo2);
+        final load = feed.reload();
+        await settle();
+        repo2.searchCalls[0].succeed(
+          _page(1, lastPage: 2, items: [_wallpaper('aaa111')]),
+        );
+        await load;
+
+        final more = feed.loadMore();
+        await settle();
+        repo2.searchCalls[1].failUnexpectedly();
+        await more;
+
+        expect(_ids(feed), ['aaa111'], reason: 'loaded content stays usable');
+        expect(feed.state.value.paginationError, isNotNull);
+        expect(feed.state.value.loadingMore, isFalse);
+        expect(feed.state.value.error, isNull);
+
+        final pageRetry = feed.retryPagination();
+        await settle();
+        repo2.searchCalls[2].succeed(
+          _page(2, lastPage: 2, items: [_wallpaper('bbb222')]),
+        );
+        await pageRetry;
+
+        expect(feed.state.value.paginationError, isNull);
+        expect(_ids(feed), ['aaa111', 'bbb222']);
+      },
+    );
+  });
+
+  group('pull-to-refresh', () {
+    test(
+      'refresh replaces the feed with fresh page 1, keeping items meanwhile',
+      () async {
+        final load = feed.reload();
+        await settle();
+        repository.searchCalls[0].succeed(
+          _page(1, items: [_wallpaper('aaa111'), _wallpaper('bbb222')]),
+        );
+        await load;
+        expect(_ids(feed), ['aaa111', 'bbb222']);
+
+        final refresh = feed.refresh();
+        await settle();
+        expect(repository.searchCalls[1].page, 1);
+        expect(_ids(feed), [
+          'aaa111',
+          'bbb222',
+        ], reason: 'current items stay visible while the fetch runs');
+
+        repository.searchCalls[1].succeed(
+          _page(1, items: [_wallpaper('ccc333'), _wallpaper('bbb222')]),
+        );
+        await refresh;
+        expect(_ids(feed), [
+          'ccc333',
+          'bbb222',
+        ], reason: 'items missing from the fresh page are dropped');
+      },
+    );
+
+    test('a failed refresh keeps the current items', () async {
+      final load = feed.reload();
       await settle();
       repository.searchCalls[0].succeed(
-        _page(1, lastPage: 2, items: [_wallpaper('aaa111')]),
+        _page(1, items: [_wallpaper('aaa111')]),
       );
-      await first;
+      await load;
 
-      final more = feed.loadMore();
+      final refresh = feed.refresh();
       await settle();
       repository.searchCalls[1].failUnexpectedly();
-      await more;
-
-      expect(_ids(feed), ['aaa111'], reason: 'loaded content stays usable');
-      expect(feed.state.value.paginationError, isNotNull);
-      expect(feed.state.value.loadingMore, isFalse);
+      await refresh;
+      expect(_ids(feed), ['aaa111']);
       expect(feed.state.value.error, isNull);
-
-      final retry = feed.retryPagination();
-      await settle();
-      repository.searchCalls[2].succeed(
-        _page(2, lastPage: 2, items: [_wallpaper('bbb222')]),
-      );
-      await retry;
-
-      expect(feed.state.value.paginationError, isNull);
-      expect(_ids(feed), ['aaa111', 'bbb222']);
     });
   });
 
-  group('disposal', () {
-    test('a response arriving after disposal is dropped and calls are inert', () async {
-      final load = feed.reload();
-      await settle();
-      feed.dispose();
+  group('remembered filters', () {
+    late SettingsStore store;
+    final created = <FeedController>[];
 
-      repository.searchCalls[0].succeed(_page(1, items: [_wallpaper('late')]));
-
-      // No write-after-dispose error, and no new network work.
-      await expectLater(load, completes);
-      await feed.loadMore();
-      await feed.retryPagination();
-      expect(repository.searchCalls, hasLength(1));
+    setUp(() async {
+      installFakeSharedPreferences(<String, Object>{});
+      store = SettingsStore();
+      await store.open();
     });
+
+    tearDown(() {
+      for (final controller in created) {
+        controller.dispose();
+      }
+      created.clear();
+    });
+
+    const stored = FeedFilter(
+      sorting: FeedSorting.views,
+      minResolution: '2160x3840',
+      categories: {WallhavenCategory.anime, WallhavenCategory.people},
+    );
+
+    test(
+      'remembered filters restore and write per surface, only when on',
+      () async {
+        Future<void> freshControllers() async {
+          for (final controller in created) {
+            controller.dispose();
+          }
+          created.clear();
+          repository.searchCalls.clear();
+        }
+
+        // Discover restores its stored filter for the first request.
+        await store.setRememberFilters(true);
+        await store.setDiscoverFilterTokens(stored.toStorageTokens());
+
+        final discover = DiscoverController(repository, settingsStore: store);
+        created.add(discover);
+        await settle();
+
+        expect(discover.filter.value, stored);
+        expect(repository.searchCalls.single.filter, stored);
+        repository.searchCalls.single.succeed(_page(1, items: const []));
+
+        // …but ignores stored tokens while remembering is off.
+        await freshControllers();
+        await store.setRememberFilters(false);
+        await store.setDiscoverFilterTokens(stored.toStorageTokens());
+
+        final discoverOff = DiscoverController(
+          repository,
+          settingsStore: store,
+        );
+        created.add(discoverOff);
+        await settle();
+
+        expect(discoverOff.filter.value, FeedFilter.discoverDefault);
+        repository.searchCalls.single.succeed(_page(1, items: const []));
+
+        // Discover writes each applied filter only when enabled.
+        await freshControllers();
+        await store.setDiscoverFilterTokens(const []);
+
+        final writer = DiscoverController(repository, settingsStore: store);
+        created.add(writer);
+        await settle();
+        repository.searchCalls[0].succeed(_page(1, items: const []));
+        await settle();
+
+        final applyingWhileOff = writer.applyFilter(
+          const FeedFilter(sorting: FeedSorting.hot),
+        );
+        await settle();
+        repository.searchCalls[1].succeed(_page(1, items: const []));
+        await applyingWhileOff;
+        expect(store.discoverFilterTokens, isEmpty);
+
+        await store.setRememberFilters(true);
+        final applyingWhileOn = writer.applyFilter(stored);
+        await settle();
+        expect(
+          FeedFilter.fromStorageTokens(store.discoverFilterTokens),
+          stored,
+        );
+        repository.searchCalls[2].succeed(_page(1, items: const []));
+        await applyingWhileOn;
+
+        // Search restores its own stored filter, independently.
+        await freshControllers();
+        await store.setRememberFilters(true);
+        await store.setSearchFilterTokens(const [
+          's:hot',
+          'c:people',
+          'r:1440x2560',
+        ]);
+        await store.setDiscoverFilterTokens(stored.toStorageTokens());
+
+        final search = SearchController(repository, settingsStore: store);
+        created.add(search);
+
+        expect(
+          search.filter.value,
+          const FeedFilter(
+            sorting: FeedSorting.hot,
+            minResolution: '1440x2560',
+            categories: {WallhavenCategory.people},
+          ),
+        );
+        expect(repository.searchCalls, isEmpty);
+
+        // Search writes on apply even while pristine, only when enabled.
+        await freshControllers();
+        await store.setRememberFilters(false);
+        await store.setSearchFilterTokens(const []);
+
+        final searchWriter = SearchController(repository, settingsStore: store);
+        created.add(searchWriter);
+
+        await searchWriter.applyFilter(
+          const FeedFilter(sorting: FeedSorting.hot),
+        );
+        expect(store.searchFilterTokens, isEmpty);
+        expect(repository.searchCalls, isEmpty);
+
+        await store.setRememberFilters(true);
+        await searchWriter.applyFilter(
+          const FeedFilter(sorting: FeedSorting.favorites),
+        );
+        expect(
+          FeedFilter.fromStorageTokens(store.searchFilterTokens)?.sorting,
+          FeedSorting.favorites,
+        );
+        expect(
+          repository.searchCalls,
+          isEmpty,
+          reason: 'a pristine apply carries to the next commit, no refetch',
+        );
+      },
+    );
+  });
+
+  group('disposal', () {
+    test(
+      'a response arriving after disposal is dropped and calls are inert',
+      () async {
+        final load = feed.reload();
+        await settle();
+        feed.dispose();
+
+        repository.searchCalls[0].succeed(
+          _page(1, items: [_wallpaper('late')]),
+        );
+
+        // No write-after-dispose error, and no new network work.
+        await expectLater(load, completes);
+        await feed.loadMore();
+        await feed.retryPagination();
+        expect(repository.searchCalls, hasLength(1));
+      },
+    );
   });
 }

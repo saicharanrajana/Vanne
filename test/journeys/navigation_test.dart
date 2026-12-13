@@ -1,9 +1,10 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:vanne/app/router/app_route.dart';
 import 'package:vanne/app/router/shell_navigation.dart';
 import 'package:vanne/app/router/tab_scroll_coordinator.dart';
+import 'package:vanne/shared/widgets/app_back_button.dart';
 
 import '../support/fixtures.dart';
 import '../support/test_app.dart';
@@ -531,5 +532,170 @@ void main() {
       inInclusiveRange(slot.left, slot.right),
       reason: 'the pill settles on the destination that won',
     );
+  });
+
+  // Regression: the shell Scaffold used to resize for the keyboard, so
+  // the bottom-anchored toolbar rode up on top of the keyboard while a
+  // pushed screen's keyboard dismissed (visible for a split second
+  // mid-pop). The shell body must ignore keyboard insets entirely.
+  appTest('keyboard insets never move the shell toolbar', (tester, app) async {
+    addTearDown(tester.view.reset);
+    await app.launch(tester);
+    await pumpUntil(tester, tile('alpha'), reason: 'discover feed');
+    await goTo(tester, app, 'settings');
+    await app.tap(tester, find.text('API key'));
+    await pumpUntil(
+      tester,
+      find.text('Wallhaven API key'),
+      reason: 'API key screen',
+    );
+
+    // The shell sits offstage under the pushed route; measure it anyway.
+    final settingsSlot = find.byKey(
+      const ValueKey('nav-settings'),
+      skipOffstage: false,
+    );
+    double toolbarBottom() => tester.getRect(settingsSlot).bottom;
+    final resting = toolbarBottom();
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump();
+    expect(
+      toolbarBottom(),
+      closeTo(resting, 0.5),
+      reason: 'a showing keyboard must not lift the bar',
+    );
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 0);
+    await tester.pump();
+    expect(
+      toolbarBottom(),
+      closeTo(resting, 0.5),
+      reason: 'the keyboard closing must not move the bar either',
+    );
+  });
+
+  // All four tab headings share one inset box (16dp sides, bottom-aligned
+  // in the 80dp header), so switching tabs never makes the title jump.
+  appTest('tab headings share one position across destinations', (
+    tester,
+    app,
+  ) async {
+    await app.launch(tester);
+    await pumpUntil(tester, tile('alpha'), reason: 'discover feed');
+
+    final titles = <String, Rect>{};
+    for (final slug in slugs) {
+      await goTo(tester, app, slug);
+      await pumpFrames(tester, 6);
+      // Scoped to the app bar: the toolbar pill carries the same label.
+      titles[slug] = tester.getRect(
+        find.descendant(
+          of: find.byType(SliverAppBar),
+          matching: find.text(labels[slug]!),
+        ),
+      );
+    }
+
+    final reference = titles['discover']!;
+    for (final entry in titles.entries) {
+      expect(
+        entry.value.top,
+        closeTo(reference.top, 0.5),
+        reason: '${entry.key} heading top matches discover',
+      );
+      expect(
+        entry.value.left,
+        closeTo(16, 0.5),
+        reason: '${entry.key} heading starts at the 16dp margin',
+      );
+    }
+  });
+
+  // The back button uses Android 17 Settings geometry on every screen:
+  // a 56dp touch box starting 16dp from the edge (40dp circle centred
+  // inside, itself starting at 24dp). Sizes are logical dp, so these
+  // hold at any density or surface size.
+  appTest('the back button lands identically on every screen', (
+    tester,
+    app,
+  ) async {
+    await app.launch(tester);
+    await pumpUntil(tester, tile('alpha'), reason: 'discover feed');
+
+    Future<void> expectBackGeometry(String screen) async {
+      await pumpFrames(tester, 6);
+      final rect = tester.getRect(find.byType(AppBackButton));
+      expect(rect.left, closeTo(16, 0.5), reason: '$screen: touch box inset');
+      expect(rect.width, closeTo(56, 0.5), reason: '$screen: touch box width');
+    }
+
+    Future<void> goBack() async {
+      await app.tap(tester, find.byType(AppBackButton));
+      await pumpFrames(tester, 12);
+    }
+
+    // Collection Explore, from the Collections destination.
+    await goTo(tester, app, 'collections');
+    await app.tap(tester, find.text('Art'));
+    await pumpUntil(
+      tester,
+      find.byType(CollectionExplorePage),
+      reason: 'collection explore',
+    );
+    await expectBackGeometry('collection explore');
+    await goBack();
+
+    // API key and Blocked tags, from Settings.
+    await goTo(tester, app, 'settings');
+    await app.tap(tester, find.text('API key'));
+    await pumpUntil(tester, find.byType(ApiKeySettingsPage), reason: 'api key');
+    await expectBackGeometry('api key');
+    await goBack();
+
+    await app.tap(tester, find.text('Blocked tags'));
+    await pumpUntil(
+      tester,
+      find.byType(BlockedTagsPage),
+      reason: 'blocked tags',
+    );
+    await expectBackGeometry('blocked tags');
+    await goBack();
+
+    // Search, from Discover.
+    await goTo(tester, app, 'discover');
+    await pumpUntil(tester, tile('alpha'), reason: 'discover again');
+    await app.tap(tester, find.byKey(const ValueKey('search-trigger-discover')));
+    await pumpUntil(tester, find.byType(SearchPage), reason: 'search');
+    await expectBackGeometry('search');
+    await goBack();
+
+    // Wallpaper detail (floating placement), then Filtered from its tag.
+    await pumpUntil(tester, tile('alpha'), reason: 'discover tiles');
+    await app.tap(tester, tile('alpha'));
+    await pumpUntil(
+      tester,
+      find.byType(WallpaperDetailPage),
+      reason: 'wallpaper detail',
+    );
+    await pumpUntil(
+      tester,
+      find.textContaining('fixture-user', findRichText: true),
+      reason: 'detail metadata loaded',
+    );
+    await expectBackGeometry('wallpaper detail');
+
+    final tagChip = find.text('landscape').first;
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -300));
+    await pumpFrames(tester, 6, const Duration(milliseconds: 100));
+    await tester.ensureVisible(tagChip);
+    await pumpFrames(tester, 4);
+    await app.tap(tester, tagChip);
+    await pumpUntil(
+      tester,
+      find.byType(FilteredWallpapersPage),
+      reason: 'filtered wallpapers',
+    );
+    await expectBackGeometry('filtered wallpapers');
   });
 }

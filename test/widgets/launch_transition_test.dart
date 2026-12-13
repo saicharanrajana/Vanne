@@ -56,7 +56,9 @@ String _argb(Color color) =>
 
 void main() {
   group('Flutter launch frame', () {
-    testWidgets('paints the splash colour and nothing else', (tester) async {
+    testWidgets('paints the splash colour (light and dark) and nothing else', (
+      tester,
+    ) async {
       final initialized = Completer<void>();
       addTearDown(() {
         if (!initialized.isCompleted) initialized.complete();
@@ -76,16 +78,10 @@ void main() {
 
       final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
       expect(scaffold.backgroundColor, LaunchBackground.light);
-    });
 
-    testWidgets('follows the platform brightness in dark mode', (tester) async {
       tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-      final initialized = Completer<void>();
-      addTearDown(() {
-        if (!initialized.isCompleted) initialized.complete();
-      });
-
+      await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(
         AppStartup(
           initialize: () => initialized.future,
@@ -93,15 +89,16 @@ void main() {
         ),
       );
 
-      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
-      expect(scaffold.backgroundColor, LaunchBackground.dark);
+      final darkScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+      expect(darkScaffold.backgroundColor, LaunchBackground.dark);
     });
   });
 
   group('Native splash matches the Flutter launch frame', () {
-    test('day/night launch colors match the neutral Flutter colors', () {
-      // Native splash resources and Flutter's first frame share exact values;
-      // the neutral colors prevent a visible field around the launch icon.
+    test('native splash resources match the Flutter launch frame', () {
+      // Day/night launch colors match the neutral Flutter colors; native
+      // splash resources and Flutter's first frame share exact values,
+      // preventing a visible field around the launch icon.
       expect(
         _launchColor('$_resDir/values/launch_colors.xml'),
         _argb(LaunchBackground.light),
@@ -112,9 +109,8 @@ void main() {
       );
       expect(LaunchBackground.light, const Color(0xFFFFFFFF));
       expect(LaunchBackground.dark, const Color(0xFF000000));
-    });
 
-    test('launch window is the colour field plus the centred mark', () {
+      // Launch window is the colour field plus the centred mark.
       for (final drawable in [
         '$_resDir/drawable/launch_background.xml',
         '$_resDir/drawable-v21/launch_background.xml',
@@ -138,9 +134,8 @@ void main() {
           reason: '$dir/background.png must exist',
         );
       }
-    });
 
-    test('API 31+ splash uses the theme colour and generated splash icon', () {
+      // API 31+ splash uses the theme colour and generated splash icon.
       for (final styles in [
         '$_resDir/values-v31/styles.xml',
         '$_resDir/values-night-v31/styles.xml',

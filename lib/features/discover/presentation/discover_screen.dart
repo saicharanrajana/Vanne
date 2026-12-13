@@ -88,11 +88,10 @@ final class _DiscoverScreenState extends State<DiscoverScreen> {
         background: SafeArea(
           bottom: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [Text('Discover', style: theme.textTheme.displaySmall)],
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Align(
+              alignment: AlignmentDirectional.bottomStart,
+              child: Text('Discover', style: theme.textTheme.displaySmall),
             ),
           ),
         ),
@@ -128,10 +127,13 @@ final class _DiscoverScreenState extends State<DiscoverScreen> {
                 grid.maybeTriggerLoadMore(notification);
                 return false;
               },
-              // Duration.zero forces the pull-to-refresh fetch.
+              // Explicit pull: replace the feed with a fresh page 1.
               child: M3ERefreshIndicator.contained(
-                onRefresh: () =>
-                    controller.refreshIfStale(maxAge: Duration.zero),
+                onRefresh: () async {
+                  await controller.refresh();
+                  // Discover is tab 0 in ShellDestination order.
+                  locator<TabScrollCoordinator>().scrollToTop(0);
+                },
                 child: CustomScrollView(
                   controller: locator<TabScrollCoordinator>().discover,
                   slivers: [

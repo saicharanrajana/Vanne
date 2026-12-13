@@ -11,6 +11,8 @@ final class WallpaperApplier {
   Future<ApplyOutcome> apply({
     required File file,
     required ApplyTarget target,
+    double focalX = 0.5,
+    double focalY = 0.5,
   }) async {
     final result = await _wallpaperPlatform.setWallpaper(
       filePath: file.path,
@@ -19,6 +21,8 @@ final class WallpaperApplier {
         ApplyTarget.lock => WallpaperTarget.lock,
         ApplyTarget.both => WallpaperTarget.both,
       },
+      focalX: focalX,
+      focalY: focalY,
     );
 
     return switch (result) {

@@ -77,7 +77,9 @@ final class DownloadDestinationController {
     _isPickingFolder.set(true);
     _error.set(null);
     try {
-      final result = await _storagePlatform.pickParent();
+      final result = await _storagePlatform.pickParent(
+        initialTreeUri: _destination.peek().treeUri,
+      );
       switch (result) {
         case ParentPickCanceled():
           return DestinationPickOutcome.canceled;

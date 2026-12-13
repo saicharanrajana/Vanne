@@ -96,8 +96,10 @@ class SmartNetworkImage extends StatelessWidget {
           color: scheme.onSurfaceVariant,
         ),
       ),
+      // The builder receives the raw provider: resize here, or
+      // memCacheWidth is silently ignored and tiles decode full-size.
       imageBuilder: (context, provider) => Image(
-        image: provider,
+        image: ResizeImage.resizeIfNeeded(memCacheWidth, null, provider),
         fit: fit,
         width: width,
         height: height,

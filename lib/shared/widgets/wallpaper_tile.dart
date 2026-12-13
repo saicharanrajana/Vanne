@@ -48,12 +48,15 @@ final class WallpaperTile extends StatelessWidget {
     return wallpaper.width / wallpaper.height;
   }
 
-  /// Uncropped original-aspect thumbnail; the full-res path is for detail.
+  /// Uncropped original-aspect thumbnail; the full-res path is for
+  /// detail. Thumbnails always win over [Wallpaper.path]: favorites
+  /// snapshots carry only a thumbnail URL, and decoding the full file
+  /// in a grid cell wastes RAM and can render unrotated (EXIF) pixels.
   String get _imageUrl =>
       wallpaper.thumbnails.original ??
-      (wallpaper.path.isNotEmpty ? wallpaper.path : _placeholderUrl);
-
-  String get _placeholderUrl => wallpaper.thumbnails.bestForGrid ?? '';
+      wallpaper.thumbnails.large ??
+      wallpaper.thumbnails.small ??
+      (wallpaper.path.isNotEmpty ? wallpaper.path : '');
 
   Color? get _placeholderColor {
     if (wallpaper.colors.isEmpty) return null;

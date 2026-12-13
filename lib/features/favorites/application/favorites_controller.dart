@@ -67,7 +67,11 @@ final class FavoritesController {
         views: 0,
         favorites: 0,
         path: favorite.imageUrl,
-        thumbnails: Thumbnails(small: favorite.thumbnailUrl),
+        // The stored thumbnailUrl is the grid's original-aspect
+        // thumbnail; expose it as `original` so grid tiles load the
+        // same resource (and decode size) as in Discover. `path`
+        // above stays the full-res URL for the detail screen.
+        thumbnails: Thumbnails(original: favorite.thumbnailUrl),
       );
 
   /// Releases reactive resources.
@@ -145,7 +149,10 @@ final class FavoritesController {
         id: wallpaper.id,
         pageUrl: wallpaper.url,
         imageUrl: wallpaper.path,
-        thumbnailUrl: wallpaper.thumbnails.bestForGrid,
+        // Grid shows thumbnails.original (see WallpaperTile); store
+        // that URL so favorites render from the same resource.
+        thumbnailUrl:
+            wallpaper.thumbnails.original ?? wallpaper.thumbnails.bestForGrid,
         width: wallpaper.width,
         height: wallpaper.height,
         resolution: wallpaper.resolution,

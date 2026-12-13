@@ -9,7 +9,7 @@ final class FavoriteWallpaper {
   /// Full-resolution image URL, or empty when unknown.
   final String imageUrl;
 
-  /// Best grid thumbnail URL.
+  /// Original-aspect thumbnail URL the grid loads (null when unknown).
   final String? thumbnailUrl;
 
   final int width;

@@ -108,8 +108,7 @@ final class _Swatch extends StatelessWidget {
             hex,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(fontSize: 11),
+            style: Theme.of(context).textTheme.labelSmall,
           ),
         ],
       ),

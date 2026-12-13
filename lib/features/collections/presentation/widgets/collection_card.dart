@@ -179,7 +179,7 @@ final class CollectionCard extends StatelessWidget {
           fontSize: _fittedTitleSize(
             context: context,
             title: title,
-            style: baseTitleStyle.copyWith(fontSize: compact ? 22 : 26),
+            style: baseTitleStyle.copyWith(fontSize: compact ? 20 : 24),
             maxWidth: contentWidth,
           ),
         );
@@ -234,7 +234,7 @@ final class CollectionCard extends StatelessWidget {
     required TextStyle style,
     required double maxWidth,
   }) {
-    final baseSize = style.fontSize ?? 26;
+    final baseSize = style.fontSize ?? 24;
     final scaler = MediaQuery.textScalerOf(context);
     final words = title.split(RegExp(r'\s+')).where((word) => word.isNotEmpty);
     if (words.isEmpty || maxWidth <= 0) return baseSize;

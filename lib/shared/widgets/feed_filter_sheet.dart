@@ -40,7 +40,7 @@ final class _FeedFilterSheetState extends State<FeedFilterSheetContent> {
     final sections = _sections();
     // Color left unset so M3EButton picks the right foreground per style.
     const actionLabelStyle = TextStyle(
-      fontSize: 18,
+      fontSize: 16,
       fontWeight: FontWeight.w600,
     );
 

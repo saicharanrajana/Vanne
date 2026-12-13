@@ -134,7 +134,6 @@ final class WallpaperActionBar extends StatelessWidget {
                               maxLines: 1,
                               softWrap: false,
                               style: theme.textTheme.titleMedium?.copyWith(
-                                fontSize: narrow ? 16 : 18,
                                 fontWeight: FontWeight.w600,
                                 color: scheme.onPrimary,
                               ),

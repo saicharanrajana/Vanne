@@ -24,14 +24,16 @@ TextTheme buildAppTextTheme(ColorScheme scheme) {
   const semibold = FontWeight.w600;
   const bold = FontWeight.w700;
 
+  // Sizes and line heights follow the M3 type scale (the same tokens
+  // Android 17 SettingsLib ships); Outfit weights stay ours.
   return TextTheme(
-    displayLarge: textStyleFor(60, 64, -0.25, bold),
-    displayMedium: textStyleFor(48, 52, 0, bold),
-    displaySmall: textStyleFor(40, 44, 0, bold),
-    headlineLarge: textStyleFor(36, 40, 0, bold),
-    headlineMedium: textStyleFor(32, 36, 0, semibold),
-    headlineSmall: textStyleFor(28, 32, 0, semibold),
-    titleLarge: textStyleFor(26, 30, 0, semibold),
+    displayLarge: textStyleFor(57, 64, -0.25, bold),
+    displayMedium: textStyleFor(45, 52, 0, bold),
+    displaySmall: textStyleFor(36, 44, 0, bold),
+    headlineLarge: textStyleFor(32, 40, 0, bold),
+    headlineMedium: textStyleFor(28, 36, 0, semibold),
+    headlineSmall: textStyleFor(24, 32, 0, semibold),
+    titleLarge: textStyleFor(22, 28, 0, semibold),
     titleMedium: textStyleFor(16, 24, 0.15, medium),
     titleSmall: textStyleFor(14, 20, 0.1, medium),
     bodyLarge: textStyleFor(16, 24, 0.5, regular),

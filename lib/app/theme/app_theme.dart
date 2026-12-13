@@ -57,6 +57,20 @@ abstract final class AppTheme {
       canvasColor: effective.surface,
       useMaterial3: true,
       textTheme: textTheme,
+      // App-bar titles get their own style, separate from titleLarge:
+      // next to the 40dp native back circle, Outfit needs headlineSmall
+      // presence to stay readable (verified against Android 17 Settings,
+      // whose collapsed title lands in the same 22-24sp range).
+      appBarTheme: AppBarThemeData(
+        titleTextStyle: TextStyle(
+          fontFamily: 'Outfit',
+          fontSize: 24,
+          height: 32 / 24,
+          fontWeight: FontWeight.w600,
+          color: effective.onSurface,
+        ),
+        toolbarHeight: 56,
+      ),
       textSelectionTheme: TextSelectionThemeData(
         selectionColor: effective.primary.withValues(alpha: 0.30),
         selectionHandleColor: effective.primary,

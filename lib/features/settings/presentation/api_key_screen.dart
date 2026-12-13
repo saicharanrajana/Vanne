@@ -125,18 +125,19 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
             surfaceTintColor: Colors.transparent,
             elevation: 0,
             scrolledUnderElevation: 0,
-            leading: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 8),
-              child: AppBackButton(onPressed: widget.onBack),
-            ),
+            toolbarHeight: 56,
+            leadingWidth: AppBackButton.leadingWidth,
+            titleSpacing: AppBackButton.titleSpacing,
+            centerTitle: false,
+            leading: LeadingBackButton(onPressed: widget.onBack),
             title: const Text('Wallhaven API key'),
           ),
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                20,
-                20,
-                20,
+                16,
+                16,
+                16,
                 BottomPadding.of(context, minimum: 20),
               ),
               child: Column(

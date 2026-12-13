@@ -248,16 +248,17 @@ final class _FilteredWallpapersScreenState
                   surfaceTintColor: Colors.transparent,
                   elevation: 0,
                   scrolledUnderElevation: 0,
-                  leading: Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 8),
-                    child: AppBackButton(onPressed: widget.onBack),
-                  ),
+                  toolbarHeight: 56,
+                  leadingWidth: AppBackButton.leadingWidth,
+                  titleSpacing: AppBackButton.titleSpacing,
+                  centerTitle: false,
+                  leading: LeadingBackButton(onPressed: widget.onBack),
                   title: Text(_displayTitle),
                   actions: [
                     Padding(
-                      // Match the visible 32 dp back-button surface's inset.
+                      // Match the visible 40 dp back-button surface's inset.
                       padding: const EdgeInsetsDirectional.only(
-                        end: AppSpacing.lg,
+                        end: AppSpacing.xl,
                       ),
                       child: SignalBuilder(
                         builder: (context) {

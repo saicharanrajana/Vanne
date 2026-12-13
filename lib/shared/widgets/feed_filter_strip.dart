@@ -19,10 +19,7 @@ class FeedFilterStrip extends StatelessWidget {
   final ValueChanged<FeedFilter> onChanged;
   final VoidCallback onOpenFilters;
 
-  static const _categories = [
-    WallhavenCategory.general,
-    WallhavenCategory.anime,
-  ];
+  static const _categories = WallhavenCategory.values;
   @override
   Widget build(BuildContext context) {
     final labels = [
@@ -41,7 +38,7 @@ class FeedFilterStrip extends StatelessWidget {
     };
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 8),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
         child: Row(
           children: [
             M3EIconButton(
@@ -58,7 +55,7 @@ class FeedFilterStrip extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: HorizontalEdgeFade(
-                fadeExtent: 0.12,
+                fadeExtent: 0.06,
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: M3EButtonGroup(

@@ -74,7 +74,11 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
   bool _immersivePreview = false;
   int? _previewPointer;
   Offset? _previewPointerOrigin;
+  Offset? _previewPointerLast;
   Timer? _previewHoldTimer;
+
+  /// Panning crop; chrome hidden until release.
+  bool _panningCrop = false;
 
   /// Last expanded anchor, to detect a cap change.
   double? _lastExpandedExtent;
@@ -108,6 +112,7 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
     }
     _previewPointer = event.pointer;
     _previewPointerOrigin = event.position;
+    _previewPointerLast = event.position;
     _previewHoldTimer?.cancel();
     _previewHoldTimer = Timer(const Duration(milliseconds: 500), () {
       _setImmersivePreview(true);
@@ -125,11 +130,30 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
     if (event.pointer != _previewPointer || _previewPointerOrigin == null) {
       return;
     }
+    final last = _previewPointerLast;
+    _previewPointerLast = event.position;
+    final viewport = MediaQuery.sizeOf(context);
+    if (_panningCrop) {
+      if (last != null) {
+        widget.controller.panCrop(event.position - last, viewport);
+      }
+      return;
+    }
     if ((event.position - _previewPointerOrigin!).distance > 18) {
       _previewHoldTimer?.cancel();
-      _previewPointer = null;
-      _previewPointerOrigin = null;
-      _setImmersivePreview(false);
+      if (widget.controller.cropOverflows(viewport)) {
+        // Hide chrome while panning.
+        _panningCrop = true;
+        _setImmersivePreview(true);
+        if (last != null) {
+          widget.controller.panCrop(event.position - last, viewport);
+        }
+      } else {
+        _previewPointer = null;
+        _previewPointerOrigin = null;
+        _previewPointerLast = null;
+        _setImmersivePreview(false);
+      }
     }
   }
 
@@ -138,6 +162,8 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
     _previewHoldTimer?.cancel();
     _previewPointer = null;
     _previewPointerOrigin = null;
+    _previewPointerLast = null;
+    _panningCrop = false;
     _setImmersivePreview(false);
   }
 
@@ -312,18 +338,30 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
               body: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Full-bleed wallpaper behind all layers.
+                  // Wallpaper. Double-tap recentres.
                   Positioned.fill(
-                    child: WallpaperDetailImage(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onDoubleTap: widget.controller.resetCrop,
+                      child: WallpaperDetailImage(
+                        controller: widget.controller,
+                        heroScope: widget.heroScope,
+                      ),
+                    ),
+                  ),
+                  // First-visit hint, only when the crop can move.
+                  Align(
+                    alignment: const Alignment(0, -0.62),
+                    child: _CropHint(
                       controller: widget.controller,
-                      heroScope: widget.heroScope,
+                      immersive: _immersivePreview,
                     ),
                   ),
                   // Top controls, explicitly positioned.
                   Positioned(
                     top: 0,
-                    left: 4,
-                    right: 4,
+                    left: 0,
+                    right: 0,
                     child: IgnorePointer(
                       ignoring: _immersivePreview,
                       child: AnimatedOpacity(
@@ -332,23 +370,19 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
                         curve: AppMotion.arrivalCurve,
                         child: SafeArea(
                           bottom: false,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                AppBackButton(
-                                  key: _backButtonHitTestKey,
-                                  onPressed: widget.onBack,
-                                  backgroundColor: wallpaperTheme
-                                      .colorScheme
-                                      .primaryContainer,
-                                  foregroundColor: wallpaperTheme
-                                      .colorScheme
-                                      .onPrimaryContainer,
-                                ),
-                              ],
-                            ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              LeadingBackButton(
+                                key: _backButtonHitTestKey,
+                                onPressed: widget.onBack,
+                                backgroundColor:
+                                    wallpaperTheme.colorScheme.primaryContainer,
+                                foregroundColor: wallpaperTheme
+                                    .colorScheme
+                                    .onPrimaryContainer,
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -356,8 +390,8 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
                   ),
                   // Info sheet: snaps rest↔expanded (capped 0.8).
                   Positioned(
-                    left: AppSpacing.lg + AppSpacing.xs,
-                    right: AppSpacing.lg + AppSpacing.xs,
+                    left: AppSpacing.lg,
+                    right: AppSpacing.lg,
                     top: 0,
                     bottom:
                         MediaQuery.viewPaddingOf(context).bottom +
@@ -398,31 +432,49 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
                                         maxChildSize: expanded,
                                         snap: true,
                                         builder: (context, scrollController) {
-                                          return ClipRRect(
+                                          // Wrapper, not ClipRRect: inner clip would cut sheet shadow.
+                                          return Container(
                                             key: _dockHitTestKey,
-                                            borderRadius: BorderRadius.circular(
-                                              AppShapes.extraLarge,
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppShapes.extraLarge,
+                                                  ),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: scheme.shadow
+                                                      .withValues(alpha: 0.18),
+                                                  blurRadius: 18,
+                                                  offset: const Offset(0, 4),
+                                                ),
+                                              ],
                                             ),
-                                            child: WallpaperDetailInfoSheet(
-                                              controller: widget.controller,
-                                              favorites: favorites,
-                                              scrollController:
-                                                  scrollController,
-                                              contentKey: _sheetContentKey,
-                                              restingContentKey:
-                                                  _restingContentKey,
-                                              footerKey: _footerKey,
-                                              onContentLaidOut:
-                                                  _scheduleContentMeasure,
-                                              onBeforeSetPopup:
-                                                  _hideForSetPopup,
-                                              onAfterSetPopup:
-                                                  _showAfterSetPopup,
-                                              onExpand: _expandSheet,
-                                              onColorTap: widget.onColorTap,
-                                              onTagTap: widget.onTagTap,
-                                              showExpandedDetails:
-                                                  _showExpandedDetails,
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppShapes.extraLarge,
+                                                  ),
+                                              child: WallpaperDetailInfoSheet(
+                                                controller: widget.controller,
+                                                favorites: favorites,
+                                                scrollController:
+                                                    scrollController,
+                                                contentKey: _sheetContentKey,
+                                                restingContentKey:
+                                                    _restingContentKey,
+                                                footerKey: _footerKey,
+                                                onContentLaidOut:
+                                                    _scheduleContentMeasure,
+                                                onBeforeSetPopup:
+                                                    _hideForSetPopup,
+                                                onAfterSetPopup:
+                                                    _showAfterSetPopup,
+                                                onExpand: _expandSheet,
+                                                onColorTap: widget.onColorTap,
+                                                onTagTap: widget.onTagTap,
+                                                showExpandedDetails:
+                                                    _showExpandedDetails,
+                                              ),
                                             ),
                                           );
                                         },
@@ -436,6 +488,78 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// "Drag to reframe" hint pill.
+final class _CropHint extends StatefulWidget {
+  final WallpaperDetailController controller;
+  final bool immersive;
+
+  const _CropHint({required this.controller, required this.immersive});
+
+  @override
+  State<_CropHint> createState() => _CropHintState();
+}
+
+final class _CropHintState extends State<_CropHint> {
+  Timer? _fadeTimer;
+  bool _expired = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fadeTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _expired = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _fadeTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    return SignalBuilder(
+      builder: (context) {
+        final panned = controller.cropPanned.value;
+        // Subscribe so refreshed metadata re-evaluates overflow.
+        controller.wallpaper.value;
+        final visible =
+            !widget.immersive &&
+            !panned &&
+            !_expired &&
+            controller.cropOverflows(MediaQuery.sizeOf(context));
+        final scheme = Theme.of(context).colorScheme;
+        return IgnorePointer(
+          child: AnimatedOpacity(
+            opacity: visible ? 1 : 0,
+            duration: AppMotion.transition,
+            curve: AppMotion.arrivalCurve,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.inverseSurface,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                child: Text(
+                  'Drag to reframe',
+                  style: Theme.of(context).textTheme.labelLarge
+                      ?.copyWith(color: scheme.onInverseSurface),
+                ),
               ),
             ),
           ),

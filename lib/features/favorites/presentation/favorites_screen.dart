@@ -36,9 +36,9 @@ final class FavoritesScreen extends StatelessWidget {
         background: SafeArea(
           bottom: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Align(
-              alignment: Alignment.bottomLeft,
+              alignment: AlignmentDirectional.bottomStart,
               child: Text('Favorites', style: theme.textTheme.displaySmall),
             ),
           ),

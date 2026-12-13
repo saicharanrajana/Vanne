@@ -67,7 +67,8 @@ final class FavoritesController {
         views: 0,
         favorites: 0,
         path: favorite.imageUrl,
-        thumbnails: Thumbnails(small: favorite.thumbnailUrl),
+        // Same resource/decode as Discover; path stays full-res.
+        thumbnails: Thumbnails(original: favorite.thumbnailUrl),
       );
 
   /// Releases reactive resources.
@@ -86,7 +87,7 @@ final class FavoritesController {
 
     _setEntry(id, before == null ? _snapshotOf(wallpaper) : null);
 
-    // No success toast; the heart is the feedback. Failures return false.
+    // Toasting is the caller's call (detail shows one). Failures return false.
     return _serialize(id, () => _syncToStorage(id, revision: revision));
   }
 
@@ -145,7 +146,9 @@ final class FavoritesController {
         id: wallpaper.id,
         pageUrl: wallpaper.url,
         imageUrl: wallpaper.path,
-        thumbnailUrl: wallpaper.thumbnails.bestForGrid,
+        // Store the grid URL (see WallpaperTile).
+        thumbnailUrl:
+            wallpaper.thumbnails.original ?? wallpaper.thumbnails.bestForGrid,
         width: wallpaper.width,
         height: wallpaper.height,
         resolution: wallpaper.resolution,

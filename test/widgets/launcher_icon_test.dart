@@ -172,7 +172,7 @@ void main() {
   });
 
   group('adaptive mark geometry', () {
-    test('marks stay centered and unclipped at every density', () async {
+    test('marks are centred unclipped silhouettes on opaque white at every density', () async {
       for (final entry in _densities.entries) {
         final name = entry.key;
         final density = entry.value;
@@ -222,52 +222,58 @@ void main() {
           );
         }
       }
-    });
 
-    test('themed (monochrome) mask is a single-colour silhouette', () async {
-      final pixels = await _decode(
+      // Themed (monochrome) mask is a single-colour silhouette.
+      final mask = await _decode(
         '$_res/drawable-xxxhdpi/ic_launcher_monochrome.png',
       );
-      final bounds = pixels.alphaBounds();
+      final maskBounds = mask.alphaBounds();
       var samples = 0;
-      for (var y = bounds.top; y < bounds.top + bounds.height; y += 4) {
-        for (var x = bounds.left; x < bounds.left + bounds.width; x += 4) {
-          if (pixels.alpha(x, y) < 250) continue;
-          expect(pixels.red(x, y), pixels.green(x, y));
-          expect(pixels.green(x, y), pixels.blue(x, y));
+      for (
+        var y = maskBounds.top;
+        y < maskBounds.top + maskBounds.height;
+        y += 4
+      ) {
+        for (
+          var x = maskBounds.left;
+          x < maskBounds.left + maskBounds.width;
+          x += 4
+        ) {
+          if (mask.alpha(x, y) < 250) continue;
+          expect(mask.red(x, y), mask.green(x, y));
+          expect(mask.green(x, y), mask.blue(x, y));
           samples++;
         }
       }
       expect(samples, greaterThan(100), reason: 'mask must have a real mark');
-    });
-  });
 
-  test('legacy bitmaps keep an opaque white field at every density', () async {
-    for (final entry in _densities.entries) {
-      final name = entry.key;
-      final density = entry.value;
-      final size = (_legacyDp * density).round();
-      final mark = (_legacyDp * _markDp / _canvasDp * density).round();
-      final path = '$_res/mipmap-$name/ic_launcher.png';
-      final pixels = await _decode(path);
-      expect(pixels.width, size, reason: '$path width');
-      expect(pixels.height, size, reason: '$path height');
-      // Legacy launchers show the full square, so the field must be opaque.
-      expect(pixels.alpha(0, 0), 255, reason: '$path opacity');
-      expect(
-        (pixels.red(0, 0), pixels.green(0, 0), pixels.blue(0, 0)),
-        (255, 255, 255),
-        reason: '$path background',
-      );
-      final bounds = pixels.contentBounds((255, 255, 255));
-      expect(bounds.height, closeTo(mark, 1), reason: '$path mark size');
-      expect(bounds.width / bounds.height, closeTo(206 / 208, 0.02));
-      expect(
-        bounds.left,
-        closeTo(size - (bounds.left + bounds.width), 1),
-        reason: '$path horizontal centring',
-      );
-    }
+      // Legacy bitmaps keep an opaque white field at every density.
+      for (final entry in _densities.entries) {
+        final name = entry.key;
+        final density = entry.value;
+        final size = (_legacyDp * density).round();
+        final mark = (_legacyDp * _markDp / _canvasDp * density).round();
+        final path = '$_res/mipmap-$name/ic_launcher.png';
+        final pixels = await _decode(path);
+        expect(pixels.width, size, reason: '$path width');
+        expect(pixels.height, size, reason: '$path height');
+        // Legacy launchers show the full square, so the field must be opaque.
+        expect(pixels.alpha(0, 0), 255, reason: '$path opacity');
+        expect(
+          (pixels.red(0, 0), pixels.green(0, 0), pixels.blue(0, 0)),
+          (255, 255, 255),
+          reason: '$path background',
+        );
+        final bounds = pixels.contentBounds((255, 255, 255));
+        expect(bounds.height, closeTo(mark, 1), reason: '$path mark size');
+        expect(bounds.width / bounds.height, closeTo(206 / 208, 0.02));
+        expect(
+          bounds.left,
+          closeTo(size - (bounds.left + bounds.width), 1),
+          reason: '$path horizontal centring',
+        );
+      }
+    });
   });
 
   test('no night-qualified legacy bitmap shadows the adaptive icon', () {

@@ -201,6 +201,11 @@ final class _MainShellPageState extends State<MainShellPage> {
             child: BottomPaddingScope(
               bottomInset: ShellNavigationToolbar.scrollClearance,
               child: Scaffold(
+                // The shell must not resize for the keyboard: pushed
+                // screens own their keyboard layout, and a resized body
+                // would float the bottom-anchored toolbar up over the
+                // keyboard while it dismisses (visible mid-pop).
+                resizeToAvoidBottomInset: false,
                 // Transparent bottom bar only reserves space above the floating bar.
                 extendBody: true,
                 bottomNavigationBar: const SizedBox(

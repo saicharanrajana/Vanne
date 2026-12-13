@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -170,8 +171,12 @@ class SystemWallpaperPlugin :
                     result.error("noContext", "Plugin not attached", null)
                     return
                 }
+                val focalX = (call.argument<Number>("focalX")?.toDouble() ?: 0.5)
+                    .coerceIn(0.0, 1.0)
+                val focalY = (call.argument<Number>("focalY")?.toDouble() ?: 0.5)
+                    .coerceIn(0.0, 1.0)
                 scope.launch {
-                    val r = WallpaperHandler.setWallpaper(ctx, path, flags)
+                    val r = WallpaperHandler.setWallpaper(ctx, path, flags, focalX, focalY)
                     r.fold(
                         onSuccess = { result.success(mapOf("success" to true)) },
                         onFailure = { e ->
@@ -216,7 +221,8 @@ class SystemWallpaperPlugin :
 
             "downloads.save" -> handleSave(call, result)
 
-            "downloads.pickParent" -> handlePickParent(result)
+            "downloads.pickParent" ->
+                handlePickParent(result, call.argument<String>("initialTreeUri"))
 
             "downloads.checkParent" -> handleCheckParent(call, result)
 
@@ -270,11 +276,16 @@ class SystemWallpaperPlugin :
     /**
      * Opens the system folder picker from the attached activity.
      *
+     * Opens at [initialTreeUri] when given, else at `Pictures`. Without an
+     * initial location the picker opens at the storage-volume root, whose
+     * toolbar title is the volume/device name (e.g. the emulator model
+     * string) instead of a folder name.
+     *
      * No `NEW_TASK`: the picker belongs to this task and returns here. A
      * second request while one is open is refused instead of replacing the
      * pending result.
      */
-    private fun handlePickParent(result: MethodChannel.Result) {
+    private fun handlePickParent(result: MethodChannel.Result, initialTreeUri: String?) {
         val host = activity
         if (host == null || host.isFinishing || host.isDestroyed) {
             result.error(
@@ -294,6 +305,8 @@ class SystemWallpaperPlugin :
                     Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
                     Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
             )
+            putExtra(DocumentsContract.EXTRA_PROMPT, "Choose download folder")
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri(initialTreeUri))
         }
         pendingPick = result
         try {
@@ -350,6 +363,32 @@ class SystemWallpaperPlugin :
             DownloadHandler.releaseTree(context, Uri.parse(treeUri))
             result.success(null)
         }
+    }
+
+    /**
+     * Picker start location: the previously picked tree, else Pictures.
+     * Document form, not tree form: DocumentsUI resolves the initial
+     * stack from the document URI and falls back to the volume root
+     * (whose title is the device name) when it cannot.
+     */
+    private fun initialUri(treeUri: String?): Uri {
+        val parsed = treeUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+        if (parsed != null) {
+            return try {
+                DocumentsContract.buildDocumentUri(
+                    parsed.authority,
+                    DocumentsContract.getTreeDocumentId(parsed),
+                )
+            } catch (e: Exception) {
+                parsed
+            }
+        }
+        return DocumentsContract.buildDocumentUri(
+            // ExternalStorageProvider authority (the constant is not part
+            // of the public SDK surface).
+            "com.android.externalstorage.documents",
+            "primary:Pictures",
+        )
     }
 
     private companion object {

@@ -19,7 +19,8 @@ final class CollectionExploreController extends FeedController {
   bool _coverCaptured = false;
   bool _disposed = false;
 
-  // Session-only filter. TODO(settings-persist-filter): persist if enabled.
+  // Session-only filter: collections keep their stored definition;
+  // the remember-filters setting covers Discover and Search only.
   late final _filter = signal(entry.filter);
 
   late final ReadonlySignal<FeedFilter> filter = _filter.readonly();

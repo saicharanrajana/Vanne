@@ -35,9 +35,12 @@ class SystemWallpaperPlatform {
   @visibleForTesting
   static MethodChannel get channel => _channel;
 
+  /// [focalX]/[focalY] 0..1 (0.5 = centre): cover-crop focal point.
   Future<WallpaperResult> setWallpaper({
     required String filePath,
     required WallpaperTarget target,
+    double focalX = 0.5,
+    double focalY = 0.5,
   }) async {
     if (filePath.isEmpty) {
       return const WallpaperFailure(
@@ -49,6 +52,8 @@ class SystemWallpaperPlatform {
       await _channel.invokeMethod('setWallpaper', {
         'path': filePath,
         'target': target.name,
+        'focalX': focalX.clamp(0.0, 1.0),
+        'focalY': focalY.clamp(0.0, 1.0),
       });
       return const WallpaperSuccess();
     } on PlatformException catch (error) {

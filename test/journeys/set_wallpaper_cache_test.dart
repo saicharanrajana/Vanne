@@ -2,24 +2,17 @@
 // never sees, so every failure mode has to repair itself silently.
 //
 // "Set" downloads the full-resolution image into a cache path derived from the
-// wallpaper id, then hands that path to the platform. Two shapes of trouble
-// reach the user:
-//
-//  * an older build wrote straight into that path, so a process killed
-//    mid-transfer left a truncated file that was reused on every later attempt
-//    — "Set" then fails forever with nothing to retry,
-//  * the image host is unreachable, and the row must report it, keep no file,
-//    and succeed on retry.
+// wallpaper id, then hands that path to the platform. An older build wrote
+// straight into that path, so a process killed mid-transfer left a truncated
+// file that was reused on every later attempt — "Set" then fails forever
+// with nothing to retry. (Failed-preparation retry and mid-transfer cancel
+// are covered by download_atomicity_test and wallpaper_detail_test.)
 //
 // What is protected:
 //  - a truncated file left by an older build is neither reused nor handed to
 //    the platform; the wallpaper is fetched again and the applied bytes are
 //    the complete image,
-//  - a preparation is reused for the next option (no second transfer),
-//  - a failed preparation shows a message, leaves no cache file, and a retry
-//    succeeds,
-//  - leaving the screen while a transfer is in flight cancels it and publishes
-//    nothing.
+//  - a preparation is reused for the next option (no second transfer).
 
 import 'dart:async';
 import 'dart:io';
@@ -29,8 +22,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import 'package:system_wallpaper/system_wallpaper.dart';
 import 'package:vanne/core/downloads/download_service.dart';
 import 'package:vanne/features/wallpaper_detail/application/wallpaper_detail_controller.dart';
 import 'package:vanne/features/wallpaper_detail/presentation/widgets/wallpaper_action_bar.dart';
@@ -111,8 +102,6 @@ void main() {
     of: find.byType(WallpaperActionBar),
     matching: find.bySemanticsLabel('Set wallpaper'),
   );
-  final back = find.byIcon(PhosphorIconsBold.arrowLeft).first;
-
   /// Expand detail content for controls below the resting peek.
   Future<void> revealSheet(WidgetTester tester, Finder finder) async {
     await tester.drag(
@@ -258,88 +247,4 @@ void main() {
     ], reason: 'one published file, no scratch leftovers');
   });
 
-  appTest('a failed preparation reports, keeps nothing, and retries', (
-    tester,
-    app,
-  ) async {
-    final host = await openDetail(tester, app);
-    host.mode = _HostMode.offline;
-
-    await tapSheet(tester, app, setAction());
-    await app.settleUntil(
-      tester,
-      () => find
-          .text('Network unavailable. Check your connection.')
-          .evaluate()
-          .isNotEmpty,
-      reason: 'offline message for a failed preparation',
-    );
-    expect(
-      find.text('Home Screen'),
-      findsNothing,
-      reason: 'no sheet is offered for a file that does not exist',
-    );
-    expect(
-      await preparedFiles(tester),
-      isEmpty,
-      reason: 'a failed transfer publishes nothing',
-    );
-
-    // The user fixes their connection and taps again.
-    host.mode = _HostMode.serve;
-    await clearSnack(tester);
-    await tapSheet(tester, app, setAction());
-    await app.settleUntil(
-      tester,
-      () => find.text('Home Screen').evaluate().isNotEmpty,
-      reason: 'retry after the network came back',
-      maxRounds: 300,
-    );
-    expect(host.transfers, 2, reason: 'the retry did a real transfer');
-
-    await app.persistTap(tester, find.text('Home & Lock Screen'));
-    await app.settleUntil(
-      tester,
-      () => app.wallpaperPlatform.appliedTargets.isNotEmpty,
-      reason: 'apply after retry',
-    );
-    expect(app.wallpaperPlatform.appliedTargets, [WallpaperTarget.both]);
-  });
-
-  appTest('leaving during a stalled preparation cancels it quietly', (
-    tester,
-    app,
-  ) async {
-    // Long inactivity window: the point is that leaving cancels, not that the
-    // transport gives up first.
-    final host = await openDetail(
-      tester,
-      app,
-      receiveTimeout: const Duration(seconds: 30),
-    );
-    host.mode = _HostMode.stall;
-
-    expect(setAction().hitTestable(), findsOneWidget);
-    await tester.runAsync(() => tester.tap(setAction()));
-    // The transfer runs in the real zone, so let real time pass.
-    await app.settle(tester, rounds: 4);
-    expect(host.transfers, 1, reason: 'the transfer started');
-
-    // The user gives up before it finishes: the pop runs the route transition
-    // and then disposes the controller, which cancels the transfer.
-    await tester.runAsync(() => tester.tap(back));
-    await pumpFrames(tester, 10, const Duration(milliseconds: 100));
-    await app.settle(tester, rounds: 6);
-
-    expect(
-      find.text('Set wallpaper'),
-      findsNothing,
-      reason: 'a cancelled preparation never opens the sheet',
-    );
-    expect(
-      await preparedFiles(tester),
-      isEmpty,
-      reason: 'a cancelled transfer publishes nothing',
-    );
-  });
 }

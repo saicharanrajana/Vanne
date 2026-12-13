@@ -106,32 +106,33 @@ void main() {
       expect(store.downloadParentLabel, 'A');
     });
 
-    test('cancelling leaves the previous destination untouched', () async {
+    test('non-destructive pick outcomes leave the folder untouched', () async {
       platform.pickResults
         ..clear()
         ..add(const ParentPicked(treeUri: 'content://tree/a', label: 'A'));
       await controller.chooseParent();
 
+      // Cancel: previous destination untouched.
       platform.pickResults
         ..clear()
         ..add(const ParentPickCanceled());
-      final outcome = await controller.chooseParent();
+      final canceled = await controller.chooseParent();
 
-      expect(outcome, DestinationPickOutcome.canceled);
+      expect(canceled, DestinationPickOutcome.canceled);
       expect(controller.destination.value.treeUri, 'content://tree/a');
       expect(store.downloadTreeUri, 'content://tree/a');
-    });
 
-    test('a picker failure is reported without changing the folder', () async {
+      // Picker failure: reported, folder still untouched.
       platform.pickResults
         ..clear()
         ..add(const ParentPickFailure('noActivity', 'No picker available'));
 
-      final outcome = await controller.chooseParent();
+      final failed = await controller.chooseParent();
 
-      expect(outcome, DestinationPickOutcome.failed);
+      expect(failed, DestinationPickOutcome.failed);
       expect(controller.error.value, 'No picker available');
-      expect(controller.destination.value, isA<DefaultDownloadDestination>());
+      expect(controller.destination.value.treeUri, 'content://tree/a');
+      expect(store.downloadTreeUri, 'content://tree/a');
     });
 
     test(

@@ -141,6 +141,9 @@ class WallpaperRepository {
     FeedFilter filter = const FeedFilter(),
     int page = 1,
     String? seed,
+
+    /// Bypasses the client response cache (explicit pull-to-refresh).
+    bool forceRefresh = false,
   }) async {
     var purity = _purityForRequest();
     var isNsfwClamped = false;
@@ -170,6 +173,7 @@ class WallpaperRepository {
           page: page,
           seed: seed,
         ),
+        forceRefresh: forceRefresh,
       );
       return SearchOutcome(page: result, nsfwClamped: isNsfwClamped);
     } on WallhavenException catch (error) {

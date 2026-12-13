@@ -47,6 +47,9 @@ void main() {
         'wallhaven_tag_blacklist': 'anime',
         'downloads_tree_uri': 7,
         'downloads_parent_label': false,
+        'remember_filters': 'yes',
+        'discover_filter': 'not-a-list',
+        'search_filter': 42,
       });
 
       final store = SettingsStore();
@@ -59,6 +62,9 @@ void main() {
       expect(store.blockedTags, isEmpty);
       expect(store.downloadTreeUri, isNull);
       expect(store.downloadParentLabel, isNull);
+      expect(store.rememberFilters, isFalse);
+      expect(store.discoverFilterTokens, isEmpty);
+      expect(store.searchFilterTokens, isEmpty);
     });
 
     test('a list keeps only its string tags', () async {
@@ -92,6 +98,37 @@ void main() {
         expect(reopened.dynamicColor, isFalse);
       },
     );
+  });
+
+  group('remembered filters', () {
+    late Map<String, Object> prefsStore;
+    late FakeSharedPreferencesPlatform prefsFake;
+    late SettingsStore store;
+    late SettingsController controller;
+
+    setUp(() async {
+      prefsStore = {};
+      prefsFake = installFakeSharedPreferences(prefsStore);
+      store = SettingsStore();
+      await store.open();
+      final repository = WallpaperRepository(
+        client: WallhavenClient(apiKeyManager: ApiKeyManager()),
+        keyStore: SecureApiKeyStore(),
+        settingsStore: store,
+      );
+      controller = SettingsController(store, repository)..restore();
+    });
+
+    test('a failed write keeps the previous preference and tokens', () async {
+      await controller.setRememberFilters(true);
+      await store.setDiscoverFilterTokens(const ['s:hot']);
+      prefsFake.failWrites = true;
+
+      expect(await controller.setRememberFilters(false), isFalse);
+      expect(controller.rememberFilters.value, isTrue);
+      expect(store.rememberFilters, isTrue);
+      expect(store.discoverFilterTokens, ['s:hot']);
+    });
   });
 
   group('real bootstrap', () {

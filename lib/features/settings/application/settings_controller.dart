@@ -13,6 +13,7 @@ final class SettingsController {
   final _pitchBlack = signal(false);
   final _themeMode = signal(AppThemeMode.system);
   final _nsfwEnabled = signal(false);
+  final _rememberFilters = signal(false);
   final _blockedTags = signal(Set<String>.unmodifiable(<String>{}));
   final _hasApiKey = signal(false);
 
@@ -27,6 +28,9 @@ final class SettingsController {
 
   /// NSFW preference; needs an API key to take effect.
   ReadonlySignal<bool> get nsfwEnabled => _nsfwEnabled;
+
+  /// Whether Discover/Search filters persist across launches.
+  ReadonlySignal<bool> get rememberFilters => _rememberFilters;
 
   /// Tags excluded from searches via `-tag` tokens.
   ReadonlySignal<Set<String>> get blockedTags => _blockedTags;
@@ -45,6 +49,7 @@ final class SettingsController {
         AppThemeModeX.fromStorageName(_settingsStore.themeModeName),
       );
       _nsfwEnabled.set(_settingsStore.nsfwEnabled);
+      _rememberFilters.set(_settingsStore.rememberFilters);
       _blockedTags.set(Set<String>.unmodifiable(_settingsStore.blockedTags));
       _hasApiKey.set(_repository.isAuthenticated);
     });
@@ -95,6 +100,26 @@ final class SettingsController {
       return false;
     }
     _nsfwEnabled.set(value);
+    return true;
+  }
+
+  /// Persists the remember-filters preference. Turning it off also
+  /// clears both stored filters in the same write, so a later re-enable
+  /// cannot resurrect stale choices.
+  Future<bool> setRememberFilters(bool value) async {
+    final saved = await _persist(
+      write: () async {
+        await _settingsStore.setRememberFilters(value);
+        if (!value) await _settingsStore.clearRememberedFilters();
+      },
+      stored: () =>
+          _settingsStore.rememberFilters == value &&
+          (value ||
+              (_settingsStore.discoverFilterTokens.isEmpty &&
+                  _settingsStore.searchFilterTokens.isEmpty)),
+    );
+    if (!saved) return false;
+    _rememberFilters.set(value);
     return true;
   }
 

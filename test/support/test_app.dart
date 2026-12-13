@@ -188,10 +188,16 @@ final class TestApp {
       )
       ..registerSingleton<CollectionsController>(collections)
       ..registerFactory<DiscoverController>(
-        () => DiscoverController(locator<WallpaperRepository>()),
+        () => DiscoverController(
+          locator<WallpaperRepository>(),
+          settingsStore: locator<SettingsStore>(),
+        ),
       )
       ..registerFactory<SearchController>(
-        () => SearchController(locator<WallpaperRepository>()),
+        () => SearchController(
+          locator<WallpaperRepository>(),
+          settingsStore: locator<SettingsStore>(),
+        ),
       )
       ..registerFactoryParam<
         CollectionExploreController,

@@ -69,6 +69,12 @@ final class _Swatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    // Hairline for pale swatches on card.
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: scheme.outlineVariant),
+    );
     return SizedBox(
       width: width,
       child: Column(
@@ -84,9 +90,7 @@ final class _Swatch extends StatelessWidget {
                     : 'Copy $hex',
                 child: Material(
                   color: parseHexColor(hex) ?? Colors.grey,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                  shape: shape,
                   child: InkWell(
                     onTap: onTap != null
                         ? () => onTap!(hex)
@@ -94,9 +98,7 @@ final class _Swatch extends StatelessWidget {
                     onLongPress: onTap != null
                         ? () => _copy(context, hex)
                         : null,
-                    customBorder: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                    customBorder: shape,
                     child: SizedBox(width: width, height: 48),
                   ),
                 ),
@@ -108,8 +110,7 @@ final class _Swatch extends StatelessWidget {
             hex,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(fontSize: 11),
+            style: Theme.of(context).textTheme.labelSmall,
           ),
         ],
       ),

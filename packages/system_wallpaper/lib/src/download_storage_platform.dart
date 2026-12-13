@@ -158,10 +158,13 @@ class DownloadStoragePlatform {
   }
 
   /// Opens the system folder picker from the attached activity.
-  Future<ParentPickResult> pickParent() async {
+  /// [initialTreeUri], when set, opens the picker at that folder;
+  /// otherwise it opens at the primary Pictures folder.
+  Future<ParentPickResult> pickParent({String? initialTreeUri}) async {
     try {
       final response = await _channel.invokeMapMethod<String, Object?>(
         'downloads.pickParent',
+        <String, Object?>{'initialTreeUri': initialTreeUri},
       );
       if (response == null) {
         return const ParentPickFailure('unknown', 'Folder picker unavailable.');

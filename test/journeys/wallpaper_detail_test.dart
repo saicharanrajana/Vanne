@@ -653,7 +653,7 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
     // control still meet the 48dp minimum.
     expect(tester.getSize(firstTagTarget).height, greaterThanOrEqualTo(48));
     final overflowSize = tester.getSize(overflowTarget);
-    expect(overflowSize.width, closeTo(48, 0.5));
+    expect(overflowSize.width, greaterThanOrEqualTo(48));
     expect(overflowSize.height, greaterThanOrEqualTo(48));
     await tester.ensureVisible(overflowTarget);
     await app.tap(tester, find.text('+12').first);

@@ -436,31 +436,51 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
                                         maxChildSize: expanded,
                                         snap: true,
                                         builder: (context, scrollController) {
-                                          return ClipRRect(
+                                          // Shadow lives on this wrapper:
+                                          // the ClipRRect inside would clip
+                                          // a shadow painted by the sheet.
+                                          return Container(
                                             key: _dockHitTestKey,
-                                            borderRadius: BorderRadius.circular(
-                                              AppShapes.extraLarge,
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppShapes.extraLarge,
+                                                  ),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: scheme.shadow
+                                                      .withValues(alpha: 0.18),
+                                                  blurRadius: 18,
+                                                  offset: const Offset(0, 4),
+                                                ),
+                                              ],
                                             ),
-                                            child: WallpaperDetailInfoSheet(
-                                              controller: widget.controller,
-                                              favorites: favorites,
-                                              scrollController:
-                                                  scrollController,
-                                              contentKey: _sheetContentKey,
-                                              restingContentKey:
-                                                  _restingContentKey,
-                                              footerKey: _footerKey,
-                                              onContentLaidOut:
-                                                  _scheduleContentMeasure,
-                                              onBeforeSetPopup:
-                                                  _hideForSetPopup,
-                                              onAfterSetPopup:
-                                                  _showAfterSetPopup,
-                                              onExpand: _expandSheet,
-                                              onColorTap: widget.onColorTap,
-                                              onTagTap: widget.onTagTap,
-                                              showExpandedDetails:
-                                                  _showExpandedDetails,
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppShapes.extraLarge,
+                                                  ),
+                                              child: WallpaperDetailInfoSheet(
+                                                controller: widget.controller,
+                                                favorites: favorites,
+                                                scrollController:
+                                                    scrollController,
+                                                contentKey: _sheetContentKey,
+                                                restingContentKey:
+                                                    _restingContentKey,
+                                                footerKey: _footerKey,
+                                                onContentLaidOut:
+                                                    _scheduleContentMeasure,
+                                                onBeforeSetPopup:
+                                                    _hideForSetPopup,
+                                                onAfterSetPopup:
+                                                    _showAfterSetPopup,
+                                                onExpand: _expandSheet,
+                                                onColorTap: widget.onColorTap,
+                                                onTagTap: widget.onTagTap,
+                                                showExpandedDetails:
+                                                    _showExpandedDetails,
+                                              ),
                                             ),
                                           );
                                         },
@@ -545,9 +565,8 @@ final class _CropHintState extends State<_CropHint> {
                 ),
                 child: Text(
                   'Drag to reframe',
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: scheme.onInverseSurface,
-                  ),
+                  style: Theme.of(context).textTheme.labelLarge
+                      ?.copyWith(color: scheme.onInverseSurface),
                 ),
               ),
             ),

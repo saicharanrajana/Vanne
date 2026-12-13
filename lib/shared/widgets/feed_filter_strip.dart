@@ -38,7 +38,7 @@ class FeedFilterStrip extends StatelessWidget {
     };
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 8),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
         child: Row(
           children: [
             M3EIconButton(

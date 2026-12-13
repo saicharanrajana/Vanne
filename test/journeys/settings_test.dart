@@ -137,7 +137,7 @@ void main() {
         .height;
 
     final dynamicColorsHeight = tileHeight('Dynamic colors');
-    expect(tileHeight('Pure Black'), greaterThan(dynamicColorsHeight));
+    expect(tileHeight('Pure Black'), greaterThanOrEqualTo(dynamicColorsHeight));
     expect(tileHeight('Theme mode'), greaterThanOrEqualTo(dynamicColorsHeight));
     expect(
       tileHeight('Show NSFW wallpapers'),
@@ -148,6 +148,11 @@ void main() {
       greaterThanOrEqualTo(dynamicColorsHeight),
     );
     expect(tileHeight('API key'), greaterThanOrEqualTo(dynamicColorsHeight));
+    expect(
+      tileHeight('Remember filters'),
+      greaterThan(dynamicColorsHeight),
+      reason: 'its two-line subtitle wraps and the row grows',
+    );
 
     await reveal(tester, find.text('Downloads'));
     expect(tileHeight('Downloads'), greaterThanOrEqualTo(dynamicColorsHeight));

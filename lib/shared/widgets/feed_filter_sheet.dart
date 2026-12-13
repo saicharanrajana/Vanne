@@ -49,7 +49,7 @@ final class _FeedFilterSheetState extends State<FeedFilterSheetContent> {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, AppSpacing.xl),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, AppSpacing.xl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -43,9 +43,9 @@ final class CollectionsScreen extends StatelessWidget {
               bottom: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.xl,
+                  AppSpacing.lg,
                   AppSpacing.md,
-                  AppSpacing.xl,
+                  AppSpacing.lg,
                   AppSpacing.sm,
                 ),
                 child: Align(

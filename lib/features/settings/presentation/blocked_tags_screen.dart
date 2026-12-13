@@ -103,9 +103,9 @@ final class _BlockedTagsScreenState extends State<BlockedTagsScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
+                16,
                 20,
-                20,
-                20,
+                16,
                 BottomPadding.of(context, minimum: 20),
               ),
               child: Column(

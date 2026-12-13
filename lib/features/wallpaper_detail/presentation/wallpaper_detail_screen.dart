@@ -352,8 +352,8 @@ final class _WallpaperDetailScreenState extends State<WallpaperDetailScreen> {
                   ),
                   // Info sheet: snaps rest↔expanded (capped 0.8).
                   Positioned(
-                    left: AppSpacing.lg + AppSpacing.xs,
-                    right: AppSpacing.lg + AppSpacing.xs,
+                    left: AppSpacing.lg,
+                    right: AppSpacing.lg,
                     top: 0,
                     bottom:
                         MediaQuery.viewPaddingOf(context).bottom +

@@ -135,9 +135,9 @@ final class _ApiKeyScreenState extends State<ApiKeyScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                20,
-                20,
-                20,
+                16,
+                16,
+                16,
                 BottomPadding.of(context, minimum: 20),
               ),
               child: Column(

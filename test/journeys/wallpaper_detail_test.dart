@@ -264,11 +264,11 @@ void registerWallpaperDetailJourneys({bool transitionOnly = false}) {
     final dockFinder = find.byType(ClipRRect).first;
     final dock = tester.getRect(dockFinder);
     final actionBar = tester.getRect(find.byType(WallpaperActionBar));
-    expect(dock.left, closeTo(20, 1));
+    expect(dock.left, closeTo(16, 1));
     expect(
       tester.view.physicalSize.width / tester.view.devicePixelRatio -
           dock.right,
-      closeTo(20, 1),
+      closeTo(16, 1),
     );
     expect(actionBar.left, closeTo(dock.left + 16, 1));
     expect(actionBar.right, closeTo(dock.right - 16, 1));

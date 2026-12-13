@@ -6,6 +6,7 @@ import 'package:signals/signals_flutter.dart';
 import 'package:wallhaven_client/wallhaven_client.dart';
 
 import '../../../app/dependencies.dart';
+import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/collections/collection_entry.dart';
 import '../../../shared/widgets/app_snack.dart';
@@ -46,6 +47,9 @@ final class _CollectionExploreScreenState
   /// Guards removal against double taps.
   bool _removing = false;
 
+  /// Pull-to-refresh returns the grid to the top.
+  final ScrollController _scrollController = ScrollController();
+
   @override
   void initState() {
     super.initState();
@@ -60,6 +64,7 @@ final class _CollectionExploreScreenState
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _controller?.dispose();
     super.dispose();
   }
@@ -161,13 +166,24 @@ final class _CollectionExploreScreenState
               return false;
             },
             // SafeArea keeps the indicator below the status bar.
-            // Duration.zero forces the pull-to-refresh fetch.
+            // Explicit pull: replace the feed with a fresh page 1.
             child: SafeArea(
               bottom: false,
               child: M3ERefreshIndicator.contained(
-                onRefresh: () =>
-                    controller.refreshIfStale(maxAge: Duration.zero),
+                onRefresh: () async {
+                  await controller.refresh();
+                  if (!_scrollController.hasClients ||
+                      _scrollController.offset <= 0) {
+                    return;
+                  }
+                  await _scrollController.animateTo(
+                    0,
+                    duration: const Duration(milliseconds: 300),
+                    curve: AppMotion.arrivalCurve,
+                  );
+                },
                 child: CustomScrollView(
+                  controller: _scrollController,
                   slivers: [
                     SliverAppBar(
                       floating: true,

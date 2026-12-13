@@ -128,10 +128,13 @@ final class _DiscoverScreenState extends State<DiscoverScreen> {
                 grid.maybeTriggerLoadMore(notification);
                 return false;
               },
-              // Duration.zero forces the pull-to-refresh fetch.
+              // Explicit pull: replace the feed with a fresh page 1.
               child: M3ERefreshIndicator.contained(
-                onRefresh: () =>
-                    controller.refreshIfStale(maxAge: Duration.zero),
+                onRefresh: () async {
+                  await controller.refresh();
+                  // Discover is tab 0 in ShellDestination order.
+                  locator<TabScrollCoordinator>().scrollToTop(0);
+                },
                 child: CustomScrollView(
                   controller: locator<TabScrollCoordinator>().discover,
                   slivers: [

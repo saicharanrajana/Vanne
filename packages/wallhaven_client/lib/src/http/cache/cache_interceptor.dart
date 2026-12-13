@@ -8,6 +8,10 @@ final class CacheInterceptor extends Interceptor {
   /// Extra key disabling caching for one request.
   static const String optOutExtra = 'wallhaven_cache';
 
+  /// Extra key skipping the cache read for one request. The fresh
+  /// response is still stored, replacing the stale entry.
+  static const String bypassReadExtra = 'wallhaven_cache_bypass_read';
+
   /// Auth scope captured for this request. Responses are filed under the
   /// scope that sent them, not whoever is signed in when they arrive.
   static const String authScopeExtra = 'wallhaven_auth_scope';
@@ -91,7 +95,7 @@ final class CacheInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    if (!_isCacheable(options)) {
+    if (!_isCacheable(options) || options.extra[bypassReadExtra] == true) {
       handler.next(options);
       return;
     }

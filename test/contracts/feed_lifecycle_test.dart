@@ -64,6 +64,7 @@ final class _ScriptedRepository implements WallpaperRepository {
     FeedFilter filter = const FeedFilter(),
     int page = 1,
     String? seed,
+    bool forceRefresh = false,
   }) {
     final call = _PendingSearch(page: page, seed: seed);
     searchCalls.add(call);
@@ -484,6 +485,53 @@ void main() {
 
       expect(feed.state.value.paginationError, isNull);
       expect(_ids(feed), ['aaa111', 'bbb222']);
+    });
+  });
+
+  group('pull-to-refresh', () {
+    test('refresh replaces the feed with fresh page 1, keeping items meanwhile', () async {
+      final load = feed.reload();
+      await settle();
+      repository.searchCalls[0].succeed(
+        _page(1, items: [_wallpaper('aaa111'), _wallpaper('bbb222')]),
+      );
+      await load;
+      expect(_ids(feed), ['aaa111', 'bbb222']);
+
+      final refresh = feed.refresh();
+      await settle();
+      expect(repository.searchCalls[1].page, 1);
+      expect(
+        _ids(feed),
+        ['aaa111', 'bbb222'],
+        reason: 'current items stay visible while the fetch runs',
+      );
+
+      repository.searchCalls[1].succeed(
+        _page(1, items: [_wallpaper('ccc333'), _wallpaper('bbb222')]),
+      );
+      await refresh;
+      expect(
+        _ids(feed),
+        ['ccc333', 'bbb222'],
+        reason: 'items missing from the fresh page are dropped',
+      );
+    });
+
+    test('a failed refresh keeps the current items', () async {
+      final load = feed.reload();
+      await settle();
+      repository.searchCalls[0].succeed(
+        _page(1, items: [_wallpaper('aaa111')]),
+      );
+      await load;
+
+      final refresh = feed.refresh();
+      await settle();
+      repository.searchCalls[1].failUnexpectedly();
+      await refresh;
+      expect(_ids(feed), ['aaa111']);
+      expect(feed.state.value.error, isNull);
     });
   });
 

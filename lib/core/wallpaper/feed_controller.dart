@@ -162,6 +162,57 @@ abstract class FeedController {
     }
   }
 
+  /// Explicit pull-to-refresh: fetches page 1 and replaces the feed with
+  /// it, keeping current items on screen until the result lands (no
+  /// skeleton). Unlike [refreshIfStale], already-loaded items that the
+  /// fresh page no longer contains are dropped, so reordered feeds
+  /// (random, hot) actually change. Nothing to show falls back to
+  /// [reload]; a failed fetch keeps the current items.
+  Future<void> refresh() async {
+    if (_isDisposed) return;
+    final current = _state.value;
+    if (current.items.isEmpty || current.error != null) {
+      await reload();
+      return;
+    }
+    final generation = _beginGeneration();
+    _isRequestInFlight = true;
+    try {
+      final spec = buildSpec();
+      final outcome = await _repository.search(
+        query: spec.query,
+        colors: spec.colors,
+        categories: spec.categories,
+        filter: spec.filter,
+        page: 1,
+        // The client caches searches for minutes; a pull must hit the
+        // network or it completes instantly with the same page.
+        forceRefresh: true,
+      );
+      if (_isDisposed || generation != _generation) return;
+      _lastLoadedAt = DateTime.now();
+      _seed = outcome.page.meta.seed ?? _seed;
+      _pagesRequested = outcome.page.currentPage;
+      final seen = <String>{};
+      final fresh = <Wallpaper>[
+        for (final item in outcome.page.items)
+          if (seen.add(item.id)) item,
+      ];
+      _state.set(
+        FeedState(
+          items: fresh,
+          hasMore:
+              outcome.page.hasNextPage &&
+              outcome.page.currentPage < outcome.page.lastPage,
+        ),
+      );
+    } catch (_) {
+      // Quiet: on-screen content stays as it was.
+    } finally {
+      if (generation == _generation) _isRequestInFlight = false;
+    }
+  }
+
   /// Drops loaded pages and in-flight responses, without fetching.
   /// Marked exhausted so scrolling cannot trigger a page-1 fetch.
   void reset() {

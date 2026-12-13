@@ -273,7 +273,7 @@ void main() {
     expect(app.network.searches, hasLength(1));
   });
 
-  appTest('pull-to-refresh prepends fresh items without a skeleton', (
+  appTest('pull-to-refresh replaces the feed with a fresh page 1', (
     tester,
     app,
   ) async {
@@ -282,7 +282,7 @@ void main() {
     app.network.searchHandler = (call) async {
       if (refreshed && call.page == 1) {
         return searchPageJson(
-          const ['gamma', 'alpha'],
+          const ['gamma', 'beta'],
           currentPage: 1,
           lastPage: 1,
         );
@@ -304,7 +304,7 @@ void main() {
     );
     unawaited(indicator.show());
     await pumpFrames(tester, 10, const Duration(milliseconds: 100));
-    await pumpUntil(tester, _tile('gamma'), reason: 'prepended fresh tile');
+    await pumpUntil(tester, _tile('gamma'), reason: 'refreshed page 1 tile');
 
     expect(
       app.network.searches.length,
@@ -312,9 +312,14 @@ void main() {
       reason: 'the pull fetched page 1 again',
     );
     expect(
-      _tile('alpha'),
+      _tile('beta'),
       findsOneWidget,
-      reason: 'already-loaded items stay on screen below the fresh ones',
+      reason: 'items on the fresh page stay',
+    );
+    expect(
+      _tile('alpha'),
+      findsNothing,
+      reason: 'items the fresh page dropped are removed, not kept below',
     );
   });
 

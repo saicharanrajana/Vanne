@@ -132,7 +132,6 @@ abstract class FeedController {
       final outcome = await _repository.search(
         query: spec.query,
         colors: spec.colors,
-        categories: spec.categories,
         filter: spec.filter,
         page: 1,
       );
@@ -182,7 +181,6 @@ abstract class FeedController {
       final outcome = await _repository.search(
         query: spec.query,
         colors: spec.colors,
-        categories: spec.categories,
         filter: spec.filter,
         page: 1,
         // The client caches searches for minutes; a pull must hit the
@@ -255,7 +253,6 @@ abstract class FeedController {
       final outcome = await _repository.search(
         query: spec.query,
         colors: spec.colors,
-        categories: spec.categories,
         filter: spec.filter,
         page: append ? _pagesRequested + 1 : 1,
         seed: append ? _seed : null,
@@ -321,16 +318,15 @@ abstract class FeedController {
 }
 
 /// Search inputs, resolved at call time so policy changes apply.
+/// Categories live only in [filter], so no spec can widen them.
 final class SearchRequestSpec {
   final String query;
   final Set<WallhavenColor> colors;
-  final List<WallhavenCategory> categories;
   final FeedFilter filter;
 
   const SearchRequestSpec({
     this.query = '',
     this.colors = const {},
-    this.categories = const [],
     this.filter = const FeedFilter(),
   });
 }

@@ -137,7 +137,6 @@ class WallpaperRepository {
   Future<SearchOutcome> search({
     String query = '',
     Set<WallhavenColor> colors = const {},
-    List<WallhavenCategory> categories = const [],
     FeedFilter filter = const FeedFilter(),
     int page = 1,
     String? seed,
@@ -153,10 +152,12 @@ class WallpaperRepository {
     }
     try {
       final excludedTags = _excludedTagsForRequest();
-      final effectiveCategories = categories.isNotEmpty
-          ? categories.toSet()
+      // The filter is the only category authority; there is no side
+      // channel a caller can use to widen it behind the sheet's back.
+      final effectiveCategories = filter.categories.isEmpty
+          ? const {WallhavenCategory.general}
           : filter.categories;
-      final result = await client.search(
+      final fetched = await client.search(
         WallhavenSearchRequest(
           query: query.isEmpty ? null : query,
           categories: effectiveCategories,
@@ -175,6 +176,23 @@ class WallpaperRepository {
         ),
         forceRefresh: forceRefresh,
       );
+      // Safety net: an off-category item never reaches a feed, even if
+      // the API or a cache path ignored the requested categories.
+      final allowed = {
+        for (final category in effectiveCategories)
+          switch (category) {
+            WallhavenCategory.general => Category.general,
+            WallhavenCategory.anime => Category.anime,
+            WallhavenCategory.people => Category.people,
+          },
+      };
+      final kept = [
+        for (final wallpaper in fetched.items)
+          if (allowed.contains(wallpaper.category)) wallpaper,
+      ];
+      final result = kept.length == fetched.items.length
+          ? fetched
+          : PaginatedResult<Wallpaper>(items: kept, meta: fetched.meta);
       return SearchOutcome(page: result, nsfwClamped: isNsfwClamped);
     } on WallhavenException catch (error) {
       throw WallhavenUserException(describeWallhavenError(error));

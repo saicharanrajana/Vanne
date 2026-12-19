@@ -69,7 +69,6 @@ final class _ScriptedRepository implements WallpaperRepository {
   Future<SearchOutcome> search({
     String query = '',
     Set<WallhavenColor> colors = const {},
-    List<WallhavenCategory> categories = const [],
     FeedFilter filter = const FeedFilter(),
     int page = 1,
     String? seed,

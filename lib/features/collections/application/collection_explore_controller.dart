@@ -21,7 +21,12 @@ final class CollectionExploreController extends FeedController {
 
   // Session-only filter: collections keep their stored definition;
   // the remember-filters setting covers Discover and Search only.
-  late final _filter = signal(entry.filter);
+  // Saved kinds seed the filter once; later sheet changes own it.
+  late final _filter = signal(
+    entry.kinds.isEmpty
+        ? entry.filter
+        : entry.filter.copyWith(categories: entry.kinds.toSet()),
+  );
 
   late final ReadonlySignal<FeedFilter> filter = _filter.readonly();
 
@@ -81,7 +86,6 @@ final class CollectionExploreController extends FeedController {
   @override
   SearchRequestSpec buildSpec() => SearchRequestSpec(
     query: entry.query,
-    categories: entry.kinds,
     filter: _filter.value,
     colors: {
       for (final hex in entry.colors)

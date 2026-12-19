@@ -135,6 +135,9 @@ void main() {
     await reveal(tester, find.text('Pure Black'));
     await app.persistTap(tester, find.text('Pure Black'));
     await reveal(tester, find.text('Dynamic colors'));
+    // Off by default: one tap turns it on, the next restores off.
+    await app.persistTap(tester, find.text('Dynamic colors'));
+    expect(app.settings.dynamicColor.value, isTrue);
     await app.persistTap(tester, find.text('Dynamic colors'));
 
     expect(app.settings.themeMode.value, AppThemeMode.dark);
@@ -203,7 +206,7 @@ void main() {
 
     expect(
       app.settings.dynamicColor.value,
-      isTrue,
+      isFalse,
       reason: 'the failed write did not publish the new value',
     );
     await pumpUntil(
@@ -416,7 +419,10 @@ void main() {
       find.text('Pictures/VanneWallpapers'),
       reason: 'default destination after reset',
     );
-    expect(app.destination.destination.value, const DefaultDownloadDestination());
+    expect(
+      app.destination.destination.value,
+      const DefaultDownloadDestination(),
+    );
     expect(app.settingsStore.downloadTreeUri, isNull);
     expect(
       app.storagePlatform.releasedParents,
@@ -482,7 +488,10 @@ void main() {
     expect(app.network.searches.last.categories, '110');
 
     // Search: commit a query, then apply a different filter (Hot).
-    await app.tap(tester, find.byKey(const ValueKey('search-trigger-discover')));
+    await app.tap(
+      tester,
+      find.byKey(const ValueKey('search-trigger-discover')),
+    );
     await pumpUntil(tester, find.byType(SearchPage), reason: 'search page');
     await app.enterText(tester, find.byType(EditableText), 'sky');
     await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -490,11 +499,7 @@ void main() {
     final afterQuery = app.network.searches.length;
     expect(afterQuery, greaterThan(before + 1));
     await app.tap(tester, find.bySemanticsLabel('Sort and filter'));
-    await pumpUntil(
-      tester,
-      find.text('Sort & Filter'),
-      reason: 'search sheet',
-    );
+    await pumpUntil(tester, find.text('Sort & Filter'), reason: 'search sheet');
     await app.tap(tester, find.text('Hot'));
     await app.persistTap(tester, find.text('Apply'));
     await app.settleUntil(
@@ -520,7 +525,10 @@ void main() {
     expect(discoverAfterRestart.categories, '110');
 
     // Search restored its own (Hot), and the old query text is not kept.
-    await app.tap(tester, find.byKey(const ValueKey('search-trigger-discover')));
+    await app.tap(
+      tester,
+      find.byKey(const ValueKey('search-trigger-discover')),
+    );
     await pumpUntil(tester, find.byType(SearchPage), reason: 'search again');
     final beforeSubmit = app.network.searches.length;
     await app.enterText(tester, find.byType(EditableText), 'sea');

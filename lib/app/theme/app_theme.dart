@@ -4,10 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'app_shapes.dart';
 import 'app_typography.dart';
 
-/// Teal-seeded theme, with optional dynamic color and pitch-black dark.
+/// Cement-grey-seeded theme, with optional dynamic color and pitch-black dark.
 abstract final class AppTheme {
-  /// Teal fallback when dynamic color is off or unsupported.
-  static const seed = Color(0xFF00897B);
+  /// Muted cement fallback when dynamic color is off or unsupported.
+  static const seed = Color(0xFF757575);
 
   /// Builds theme data, optionally from a dynamic palette or pitch-black.
   static ThemeData build({
@@ -15,14 +15,19 @@ abstract final class AppTheme {
     ColorScheme? dynamicScheme,
     bool pitchBlack = false,
   }) {
-    final base = dynamicScheme != null && dynamicScheme.brightness == brightness
+    final usingDynamic =
+        dynamicScheme != null && dynamicScheme.brightness == brightness;
+    final base = usingDynamic
         ? dynamicScheme
         : ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
     // Harmonize first, then override surfaces, so they stay true black.
     final harmonized = base.harmonized();
-    final effective = pitchBlack && brightness == Brightness.dark
+    final schemes = pitchBlack && brightness == Brightness.dark
         ? toPitchBlack(harmonized)
         : harmonized;
+    // A grey seed's hue is arbitrary and fromSeed boosts its chroma, so
+    // the seed scheme is forced monochrome; dynamic color stays vivid.
+    final effective = usingDynamic ? schemes : monochrome(schemes);
     final textTheme = buildAppTextTheme(effective);
     final fieldRadius = BorderRadius.circular(AppShapes.large);
     final fieldBorder = OutlineInputBorder(
@@ -204,6 +209,57 @@ abstract final class AppTheme {
         highlightColor: Colors.transparent,
       ),
       searchViewTheme: SearchViewThemeData(backgroundColor: effective.surface),
+    );
+  }
+
+  /// Same tones with zero saturation: cement monochrome. Error roles
+  /// keep their red; every other role becomes a shade of grey.
+  static ColorScheme monochrome(ColorScheme scheme) {
+    Color grey(Color color) =>
+        HSLColor.fromColor(color).withSaturation(0).toColor();
+    return scheme.copyWith(
+      primary: grey(scheme.primary),
+      onPrimary: grey(scheme.onPrimary),
+      primaryContainer: grey(scheme.primaryContainer),
+      onPrimaryContainer: grey(scheme.onPrimaryContainer),
+      secondary: grey(scheme.secondary),
+      onSecondary: grey(scheme.onSecondary),
+      secondaryContainer: grey(scheme.secondaryContainer),
+      onSecondaryContainer: grey(scheme.onSecondaryContainer),
+      tertiary: grey(scheme.tertiary),
+      onTertiary: grey(scheme.onTertiary),
+      tertiaryContainer: grey(scheme.tertiaryContainer),
+      onTertiaryContainer: grey(scheme.onTertiaryContainer),
+      surface: grey(scheme.surface),
+      surfaceDim: grey(scheme.surfaceDim),
+      surfaceBright: grey(scheme.surfaceBright),
+      surfaceContainerLowest: grey(scheme.surfaceContainerLowest),
+      surfaceContainerLow: grey(scheme.surfaceContainerLow),
+      surfaceContainer: grey(scheme.surfaceContainer),
+      surfaceContainerHigh: grey(scheme.surfaceContainerHigh),
+      surfaceContainerHighest: grey(scheme.surfaceContainerHighest),
+      surfaceTint: grey(scheme.surfaceTint),
+      onSurface: grey(scheme.onSurface),
+      onSurfaceVariant: grey(scheme.onSurfaceVariant),
+      inverseSurface: grey(scheme.inverseSurface),
+      onInverseSurface: grey(scheme.onInverseSurface),
+      inversePrimary: grey(scheme.inversePrimary),
+      outline: grey(scheme.outline),
+      outlineVariant: grey(scheme.outlineVariant),
+      scrim: grey(scheme.scrim),
+      shadow: grey(scheme.shadow),
+      primaryFixed: grey(scheme.primaryFixed),
+      primaryFixedDim: grey(scheme.primaryFixedDim),
+      onPrimaryFixed: grey(scheme.onPrimaryFixed),
+      onPrimaryFixedVariant: grey(scheme.onPrimaryFixedVariant),
+      secondaryFixed: grey(scheme.secondaryFixed),
+      secondaryFixedDim: grey(scheme.secondaryFixedDim),
+      onSecondaryFixed: grey(scheme.onSecondaryFixed),
+      onSecondaryFixedVariant: grey(scheme.onSecondaryFixedVariant),
+      tertiaryFixed: grey(scheme.tertiaryFixed),
+      tertiaryFixedDim: grey(scheme.tertiaryFixedDim),
+      onTertiaryFixed: grey(scheme.onTertiaryFixed),
+      onTertiaryFixedVariant: grey(scheme.onTertiaryFixedVariant),
     );
   }
 

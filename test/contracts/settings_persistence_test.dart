@@ -56,7 +56,7 @@ void main() {
       await store.open();
 
       expect(store.nsfwEnabled, isFalse);
-      expect(store.dynamicColor, isTrue, reason: 'fallback for the palette');
+      expect(store.dynamicColor, isFalse, reason: 'off by default');
       expect(store.pitchBlack, isFalse);
       expect(store.themeModeName, 'system');
       expect(store.blockedTags, isEmpty);
@@ -89,7 +89,7 @@ void main() {
 
         final store = SettingsStore();
         await store.open();
-        expect(store.dynamicColor, isTrue);
+        expect(store.dynamicColor, isFalse);
         await store.setDynamicColor(false);
 
         // A fresh store over the same backing map is a restart.
@@ -174,7 +174,7 @@ void main() {
       await bootstrap();
 
       final settings = locator<SettingsController>();
-      expect(settings.dynamicColor.value, isTrue);
+      expect(settings.dynamicColor.value, isFalse);
       expect(settings.pitchBlack.value, isFalse);
       expect(settings.themeMode.value, AppThemeMode.system);
       expect(settings.nsfwEnabled.value, isFalse);
@@ -287,25 +287,25 @@ void main() {
       () async {
         final store = SettingsStore();
         await store.open();
-        expect(store.dynamicColor, isTrue);
+        expect(store.dynamicColor, isFalse);
 
         // SharedPreferencesWithCache commits its cache before awaiting the
         // platform write; SettingsStore must undo that commit on failure or
         // the synchronous getters (and every controller reading them back)
         // would claim a value the disk never accepted.
         prefsFake.failWrites = true;
-        await expectLater(store.setDynamicColor(false), throwsStateError);
+        await expectLater(store.setDynamicColor(true), throwsStateError);
         expect(
           store.dynamicColor,
-          isTrue,
+          isFalse,
           reason: 'the rejected write left no trace in the cache',
         );
         expect(prefsStore, isEmpty, reason: 'and nothing reached the store');
 
         prefsFake.failWrites = false;
-        await store.setDynamicColor(false);
-        expect(store.dynamicColor, isFalse);
-        expect(prefsStore['dynamic_color'], isFalse);
+        await store.setDynamicColor(true);
+        expect(store.dynamicColor, isTrue);
+        expect(prefsStore['dynamic_color'], isTrue);
       },
     );
   });

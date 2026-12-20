@@ -96,6 +96,8 @@ void main() {
     mockPaletteRead(() => currentPalette, throwOnRead: () => failRead);
 
     await app.launch(tester);
+    // Off by default; this journey exercises the on path.
+    await app.settings.setDynamicColor(true);
     await pumpUntil(
       tester,
       find.byKey(const ValueKey('wallpaper-tile-alpha')),
@@ -180,7 +182,10 @@ void main() {
     );
     await app.tap(tester, shellDestination('settings'));
     await pumpFrames(tester, 8);
-    await app.persistTap(tester, find.text('Dynamic colors'));
+    // Off by default; tap only if a restored preference left it on.
+    if (app.settings.dynamicColor.value) {
+      await app.persistTap(tester, find.text('Dynamic colors'));
+    }
     expect(app.settings.dynamicColor.value, isFalse);
 
     final staticPrimary = primaryOn(tester);
@@ -190,7 +195,7 @@ void main() {
     expect(
       primaryOn(tester),
       staticPrimary,
-      reason: 'the teal seed stays in charge when dynamic color is off',
+      reason: 'the cement seed stays in charge when dynamic color is off',
     );
   });
 }

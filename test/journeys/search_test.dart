@@ -6,6 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:vanne/app/router/app_route.dart';
 import 'package:vanne/app/router/shell_navigation.dart';
 import 'package:vanne/core/collections/collection_entry.dart';
+import 'package:vanne/shared/widgets/wallpaper_grid.dart';
 
 import '../support/fake_wallhaven.dart';
 import '../support/fixtures.dart';
@@ -120,6 +121,48 @@ void main() {
       ),
       reason: 'same distance from the screen edge as the toolbar',
     );
+  });
+
+  appTest('the pristine placeholder never moves with the keyboard', (
+    tester,
+    app,
+  ) async {
+    addTearDown(tester.view.reset);
+    await _openSearch(tester, app);
+    await pumpFrames(tester, 20, const Duration(milliseconds: 50));
+    // A dock inset makes the closed bar sit well above the screen edge,
+    // so a keyboard inset has room to lift it further.
+    tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 0);
+    await tester.pump();
+
+    Offset placeholderCentre() => tester.getCenter(find.byType(EmptyState));
+    double barTop() => tester.getRect(find.byType(M3ESearchBar)).top;
+
+    final restingCentre = placeholderCentre();
+    final restingBarTop = barTop();
+    expect(
+      restingCentre.dy,
+      lessThan(restingBarTop),
+      reason: 'centred in the visible gap above the closed bar',
+    );
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump();
+    expect(
+      barTop(),
+      lessThan(restingBarTop),
+      reason: 'the bar rides up over the keyboard',
+    );
+    expect(
+      placeholderCentre().dy,
+      closeTo(restingCentre.dy, 0.5),
+      reason: 'the placeholder must not shift behind the rising bar',
+    );
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 0);
+    await tester.pump();
+    expect(placeholderCentre().dy, closeTo(restingCentre.dy, 0.5));
   });
 
   appTest('typing searches live once, trimmed, after the debounce', (
@@ -293,6 +336,16 @@ void main() {
     await pumpUntil(tester, _tile('alpha'), reason: 'purple results');
 
     expect(app.network.searches.last.color, '993399');
+    final circle = find.descendant(of: purple, matching: find.byType(ClipOval));
+    final swatchSize = tester.getSize(circle);
+    expect(swatchSize.width, swatchSize.height);
+    expect(
+      find.descendant(
+        of: circle,
+        matching: find.byIcon(PhosphorIconsBold.check),
+      ),
+      findsOneWidget,
+    );
     expect(
       _rowOffset(tester, colorCarousel),
       colorOffset,

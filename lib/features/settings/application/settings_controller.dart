@@ -9,7 +9,7 @@ final class SettingsController {
   final SettingsStore _settingsStore;
   final WallpaperRepository _repository;
 
-  final _dynamicColor = signal(true);
+  final _dynamicColor = signal(false);
   final _pitchBlack = signal(false);
   final _themeMode = signal(AppThemeMode.system);
   final _nsfwEnabled = signal(false);

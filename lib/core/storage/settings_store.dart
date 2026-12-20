@@ -113,8 +113,8 @@ final class SettingsStore {
 
   // Appearance.
 
-  /// Dynamic color; defaults to true.
-  bool get dynamicColor => _readBool(_dynamicColorKey, fallback: true);
+  /// Dynamic color; defaults to off (the cement seed stays in charge).
+  bool get dynamicColor => _readBool(_dynamicColorKey, fallback: false);
   Future<void> setDynamicColor(bool value) =>
       _writeBool(_dynamicColorKey, value);
 

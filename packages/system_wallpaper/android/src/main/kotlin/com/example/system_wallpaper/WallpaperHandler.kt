@@ -3,7 +3,9 @@ package com.example.system_wallpaper
 import android.app.Activity
 import android.app.WallpaperManager
 import android.content.ClipData
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import android.content.Context
 import android.content.Intent
@@ -12,6 +14,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
+import java.io.FileOutputStream
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,14 +33,30 @@ object WallpaperHandler {
         }
         try {
             val wm = WallpaperManager.getInstance(context)
-            // Crop hint only — parallax launchers may shift it.
-            val visibleHint = visibleCropRect(context, wm, file, focalX, focalY)
-            // Use buffered stream and allowBackup=false to avoid BackupManager
-            // work that can trigger ANR/restarts on some OEMs.
-            FileInputStream(file).buffered().use { ins ->
-                // minSdk 29 → FLAG_LOCK / FLAG_SYSTEM always available.
-                @Suppress("DEPRECATION")
-                wm.setStream(ins, visibleHint, false, flags)
+            val viewportRect = visibleCropRect(context, file, focalX, focalY)
+            // Physically crop to the reframed viewport when one is needed:
+            // launchers reinterpret a crop hint against their own desired
+            // size and can zoom far past it. Only the region is decoded.
+            var croppedFile: File? = null
+            var streamFile = file
+            var hint: Rect? = viewportRect
+            if (viewportRect != null) {
+                croppedFile = writeCroppedRegion(context, file, viewportRect)
+                if (croppedFile != null) {
+                    streamFile = croppedFile
+                    hint = null
+                }
+            }
+            try {
+                // Use buffered stream and allowBackup=false to avoid BackupManager
+                // work that can trigger ANR/restarts on some OEMs.
+                FileInputStream(streamFile).buffered().use { ins ->
+                    // minSdk 29 → FLAG_LOCK / FLAG_SYSTEM always available.
+                    @Suppress("DEPRECATION")
+                    wm.setStream(ins, hint, false, flags)
+                }
+            } finally {
+                croppedFile?.delete()
             }
             Result.success(Unit)
         } catch (e: SecurityException) {
@@ -53,14 +72,15 @@ object WallpaperHandler {
     }
 
     /**
-     * Largest rect of the bitmap at the device wallpaper aspect, placed
-     * by [focalX]/[focalY] (0..1 across the overflow on each axis).
-     * Bounds-only decode (no pixels), so a 4K file costs ~nothing.
-     * Null when bounds are unreadable; the system then centre-crops.
+     * Largest rect of the bitmap at the screen aspect, placed by
+     * [focalX]/[focalY] (0..1 across the overflow on each axis) — the
+     * same viewport the detail preview shows. Screen metrics, not the
+     * launcher's desired size, whose aspect may differ. Bounds-only
+     * decode (no pixels), so a 4K file costs ~nothing. Null when the
+     * rect is the whole image or bounds are unreadable.
      */
     private fun visibleCropRect(
         context: Context,
-        wm: WallpaperManager,
         file: File,
         focalX: Double,
         focalY: Double,
@@ -71,14 +91,11 @@ object WallpaperHandler {
         val bh = bounds.outHeight
         if (bw <= 0 || bh <= 0) return null
 
-        var desiredW = wm.desiredMinimumWidth
-        var desiredH = wm.desiredMinimumHeight
-        if (desiredW <= 0 || desiredH <= 0) {
-            desiredW = context.resources.displayMetrics.widthPixels
-            desiredH = context.resources.displayMetrics.heightPixels
-        }
-        if (desiredW <= 0 || desiredH <= 0) return null
-        val aspect = desiredW.toDouble() / desiredH.toDouble()
+        val metrics = context.resources.displayMetrics
+        val screenW = metrics.widthPixels
+        val screenH = metrics.heightPixels
+        if (screenW <= 0 || screenH <= 0) return null
+        val aspect = screenW.toDouble() / screenH.toDouble()
 
         val cropW: Int
         val cropH: Int
@@ -89,9 +106,48 @@ object WallpaperHandler {
             cropW = bw
             cropH = (bw / aspect).toInt().coerceIn(1, bh)
         }
+        if (cropW >= bw && cropH >= bh) return null
         val left = ((bw - cropW) * focalX.coerceIn(0.0, 1.0)).toInt()
         val top = ((bh - cropH) * focalY.coerceIn(0.0, 1.0)).toInt()
         return Rect(left, top, left + cropW, top + cropH)
+    }
+
+    /**
+     * Writes exactly [rect] of [file] to a temp image, decoding only
+     * that region. Null on any failure; the caller then falls back to
+     * the crop-hint path with the original file.
+     */
+    private fun writeCroppedRegion(context: Context, file: File, rect: Rect): File? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        val isPng = bounds.outMimeType == "image/png"
+
+        var decoder: BitmapRegionDecoder? = null
+        var bitmap: Bitmap? = null
+        return try {
+            decoder = BitmapRegionDecoder.newInstance(file.path, false)
+            val options = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            bitmap = decoder.decodeRegion(rect, options)
+            if (bitmap == null) return null
+
+            val dir = File(context.cacheDir, "wallpaper_crop").apply { mkdirs() }
+            val out = File(dir, "crop_${System.nanoTime()}.${if (isPng) "png" else "jpg"}")
+            val format = if (isPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            val written = FileOutputStream(out).buffered().use { fos ->
+                bitmap.compress(format, 95, fos)
+            }
+            if (written && out.length() > 0) out else {
+                out.delete()
+                null
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            bitmap?.recycle()
+            decoder?.recycle()
+        }
     }
 
     /**

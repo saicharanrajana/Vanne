@@ -1,6 +1,8 @@
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../../app/theme/app_shapes.dart';
 import '../../../../core/collections/collection_entry.dart';
 import '../../../../core/collections/seed_collections.dart';
 import '../../../../core/domain/feed_filter.dart';
@@ -8,7 +10,7 @@ import '../../../../shared/utils/color_display.dart';
 import '../../../../shared/utils/collection_display.dart';
 import '../../../../shared/utils/hex_color.dart';
 import '../../../../shared/widgets/smart_network_image.dart';
-import '../../../../app/theme/app_shapes.dart';
+import '../../../../shared/widgets/cover_label.dart';
 
 /// Geometry shared by the two Search filter carousels.
 abstract final class SearchFilterCarouselSpec {
@@ -16,7 +18,7 @@ abstract final class SearchFilterCarouselSpec {
   static const double gutter = 16;
 
   /// Card size, wider than tall.
-  static const double cardWidth = 120;
+  static const double cardWidth = 148;
   static const double cardHeight = 104;
 
   /// Gap between cards.
@@ -28,7 +30,7 @@ abstract final class SearchFilterCarouselSpec {
   static const double radius = AppShapes.largeIncreased;
 
   /// Selection stroke, painted inside so size/gaps never change.
-  static const double selectionWidth = 4;
+  static const double selectionWidth = 3;
 
   /// Card height plus the carousel's 8dp padding above and below.
   static const double height = cardHeight + 16;
@@ -82,15 +84,16 @@ final class SearchColorCarousel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
+    final scheme = Theme.of(context).colorScheme;
     return _FilterCarousel(
       rowKey: 'search-color-carousel',
+      colorRow: true,
       cards: [
         // Skip a saved colour with no parseable hex (no swatch to show).
         for (final entry in entries)
           if (_swatchFor(entry) case final Color swatch)
-            _collectionCard(entry, swatch, brightness),
-        for (final color in FeedColor.values) _colorCard(color, brightness),
+            _collectionCard(entry, swatch, scheme),
+        for (final color in FeedColor.values) _colorCard(color, scheme),
       ],
     );
   }
@@ -101,7 +104,7 @@ final class SearchColorCarousel extends StatelessWidget {
     return parseHexColor(entry.colors.first);
   }
 
-  _FilterCardSpec _colorCard(FeedColor color, Brightness brightness) {
+  _FilterCardSpec _colorCard(FeedColor color, ColorScheme scheme) {
     final swatch = Color(color.colorValue);
     // Saved RGB background; readable label; gentler selection stroke.
     final label = ColorDisplay.onColorFor(swatch);
@@ -112,10 +115,9 @@ final class SearchColorCarousel extends StatelessWidget {
       semantics:
           'Filter by color ${color.label}${isSelected ? ', selected' : ''}',
       selected: isSelected,
-      ringColor: ColorDisplay.selectionColorFor(swatch, brightness: brightness),
+      ringColor: scheme.onSurface,
       // Label tint keeps white/black cards visible without a fixed outline.
-      hairlineColor: label.withValues(alpha: 0.28),
-      labelColor: label,
+      checkColor: label,
       background: ColoredBox(color: swatch),
       onTap: () => onToggle(color),
     );
@@ -125,7 +127,7 @@ final class SearchColorCarousel extends StatelessWidget {
   _FilterCardSpec _collectionCard(
     CollectionEntry entry,
     Color swatch,
-    Brightness brightness,
+    ColorScheme scheme,
   ) {
     final label = ColorDisplay.onColorFor(swatch);
     final isSelected = entry.id == selectedCollectionId;
@@ -135,9 +137,8 @@ final class SearchColorCarousel extends StatelessWidget {
       label: title,
       semantics: 'Collection $title${isSelected ? ', selected' : ''}',
       selected: isSelected,
-      ringColor: ColorDisplay.selectionColorFor(swatch, brightness: brightness),
-      hairlineColor: label.withValues(alpha: 0.28),
-      labelColor: label,
+      ringColor: scheme.onSurface,
+      checkColor: label,
       background: ColoredBox(color: swatch),
       onTap: () => onToggleCollection(entry),
     );
@@ -190,8 +191,7 @@ final class SearchTagCollectionCarousel extends StatelessWidget {
               swatch,
               brightness: scheme.brightness,
             ),
-      labelColor: hasCover ? Colors.white : scheme.onSecondaryContainer,
-      labelShadow: hasCover,
+      coverSeed: swatch,
       // Cover's dominant colour as base, so a loading/failed cover still
       // reads as a card.
       background: ColoredBox(
@@ -231,9 +231,8 @@ final class _FilterCardSpec {
   final String semantics;
   final bool selected;
   final Color ringColor;
-  final Color? hairlineColor;
-  final Color labelColor;
-  final bool labelShadow;
+  final Color? checkColor;
+  final Color? coverSeed;
   final Widget background;
   final VoidCallback onTap;
 
@@ -243,9 +242,8 @@ final class _FilterCardSpec {
     required this.semantics,
     required this.selected,
     required this.ringColor,
-    this.hairlineColor,
-    required this.labelColor,
-    this.labelShadow = false,
+    this.checkColor,
+    this.coverSeed,
     required this.background,
     required this.onTap,
   });
@@ -256,7 +254,12 @@ final class _FilterCarousel extends StatefulWidget {
   final String rowKey;
   final List<_FilterCardSpec> cards;
 
-  const _FilterCarousel({required this.rowKey, required this.cards});
+  final bool colorRow;
+  const _FilterCarousel({
+    required this.rowKey,
+    required this.cards,
+    this.colorRow = false,
+  });
 
   @override
   State<_FilterCarousel> createState() => _FilterCarouselState();
@@ -303,10 +306,8 @@ final class _FilterCarouselState extends State<_FilterCarousel> {
     if (widget.cards.isEmpty) return const SizedBox.shrink();
     final visibleKeys = widget.cards.map((card) => card.key).toSet();
     _cardBounds.removeWhere((key, _) => !visibleKeys.contains(key));
-    final theme = Theme.of(context);
-    final labelStyle = theme.textTheme.labelLarge?.copyWith(
-      fontWeight: FontWeight.w600,
-    );
+    final colors = widget.colorRow;
+    final labelHeight = MediaQuery.textScalerOf(context).scale(12) * 1.3;
     return Padding(
       key: ValueKey(widget.rowKey),
       padding: const EdgeInsetsDirectional.only(
@@ -319,16 +320,20 @@ final class _FilterCarouselState extends State<_FilterCarousel> {
         onPointerUp: (_) => _clearPressed(),
         onPointerCancel: (_) => _clearPressed(),
         child: M3ECarousel(
-          height: SearchFilterCarouselSpec.height,
+          height: colors ? 80 + labelHeight : SearchFilterCarouselSpec.height,
           type: M3ECarouselType.uncontained,
           freeScroll: true,
-          uncontainedItemExtent: SearchFilterCarouselSpec.itemExtent,
-          // Edge cards shrink to at most two thirds.
-          uncontainedShrinkExtent: 96,
+          uncontainedItemExtent: colors
+              ? 64
+              : SearchFilterCarouselSpec.itemExtent,
+          // Reserve the full circular outline even at the carousel edge.
+          uncontainedShrinkExtent: colors ? 62 : 96,
           itemPadding: const EdgeInsetsDirectional.only(
             end: SearchFilterCarouselSpec.gap,
           ),
-          childElementBorderRadius: SearchFilterCarouselSpec.radius,
+          childElementBorderRadius: colors
+              ? 0
+              : SearchFilterCarouselSpec.radius,
           fixedPulseDelta: 0,
           haptic: M3EHapticFeedback.light,
           // Row tap handler exists only so the carousel fires its haptic;
@@ -344,21 +349,6 @@ final class _FilterCarouselState extends State<_FilterCarousel> {
                     pressed: _pressedCard == card.key,
                   ),
                 ),
-                title: Text(
-                  card.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: labelStyle?.copyWith(
-                    color: card.labelColor,
-                    shadows: card.labelShadow
-                        ? const [
-                            Shadow(color: Color(0x66000000), blurRadius: 6),
-                          ]
-                        : null,
-                  ),
-                ),
-                // Stock transform hides titles under 200dp; cards are 120dp.
-                applyDynamicTextContentTransform: false,
                 semanticLabel: card.semantics,
                 onTap: card.onTap,
               ),
@@ -380,56 +370,114 @@ final class _FilterCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(SearchFilterCarouselSpec.radius);
-    final hairline = card.hairlineColor;
+    final checkColor = card.checkColor;
     return Transform.scale(
       key: pressed ? ValueKey('search-filter-pressed-${card.label}') : null,
       scale: pressed ? 0.97 : 1,
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Stack(
-          key: card.key,
-          fit: StackFit.expand,
-          children: [
-            card.background,
-            if (card.labelShadow)
-              // Wash plus central shade keep the label readable.
-              const IgnorePointer(child: ColoredBox(color: Color(0x2E000000))),
-            if (card.labelShadow)
-              const IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment.center,
-                      radius: 0.95,
-                      colors: [Color(0x99000000), Color(0x00000000)],
+      child: checkColor != null
+          ? Column(
+              key: card.key,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox.square(
+                  dimension: 56,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: card.selected
+                          ? Border.all(color: card.ringColor, width: 2.5)
+                          : null,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: ClipOval(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            card.background,
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: checkColor.withValues(alpha: .28),
+                                ),
+                              ),
+                            ),
+                            if (card.selected)
+                              Icon(
+                                PhosphorIconsBold.check,
+                                color: checkColor,
+                                size: 22,
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            if (card.selected)
-              IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: radius,
-                    border: Border.all(
-                      color: card.ringColor,
-                      width: SearchFilterCarouselSpec.selectionWidth,
+                const SizedBox(height: 4),
+                Flexible(
+                  child: Text(
+                    card.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      height: 1.2,
+                      fontWeight: card.selected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
                     ),
                   ),
                 ),
-              )
-            else if (hairline != null)
-              IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: radius,
-                    border: Border.all(color: hairline, width: 1),
+              ],
+            )
+          : ClipRRect(
+              borderRadius: radius,
+              child: Stack(
+                key: card.key,
+                fit: StackFit.expand,
+                children: [
+                  card.background,
+                  coverFade,
+                  PositionedDirectional(
+                    start: 8,
+                    end: 8,
+                    bottom: 8,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: CoverLabel(
+                        card.label,
+                        scheme: coverLabelScheme(context, card.coverSeed),
+                      ),
+                    ),
                   ),
-                ),
+                  if (card.selected) ...[
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: radius,
+                        border: Border.all(
+                          color: card.ringColor,
+                          width: SearchFilterCarouselSpec.selectionWidth,
+                        ),
+                      ),
+                    ),
+                    PositionedDirectional(
+                      top: 8,
+                      end: 8,
+                      child: CircleAvatar(
+                        radius: 14,
+                        backgroundColor: Theme.of(context).colorScheme.primary,
+                        child: Icon(
+                          PhosphorIconsBold.check,
+                          size: 16,
+                          color: Theme.of(context).colorScheme.onPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-          ],
-        ),
-      ),
+            ),
     );
   }
 }

@@ -220,15 +220,25 @@ final class _SearchScreenState extends State<SearchScreen> {
   }
 
   /// Pristine state, centred like the loader/empty states so committing
-  /// swaps around one centre. Sized to the remaining viewport height.
+  /// swaps around one centre. Sized to the space above the closed
+  /// search bar; keyboard insets never enter it, so the centre is
+  /// fixed while the keyboard is up (it just covers the lower screen).
   Widget _pristineSliver(BuildContext context) {
+    final barFootprint =
+        ShellNavigationToolbar.bottomInsetOf(context) +
+        ShellNavigationToolbar.screenOffset +
+        ShellNavigationToolbar.fabDrop +
+        ShellNavigationToolbar.barExtent;
     return SliverLayoutBuilder(
       builder: (context, constraints) => SliverToBoxAdapter(
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight:
-                constraints.viewportMainAxisExtent -
-                constraints.precedingScrollExtent,
+            minHeight: math.max(
+              0.0,
+              constraints.viewportMainAxisExtent -
+                  constraints.precedingScrollExtent -
+                  barFootprint,
+            ),
           ),
           child: const EmptyState(
             iconData: PhosphorIconsFill.magnifyingGlass,
@@ -255,15 +265,21 @@ final class _SearchScreenState extends State<SearchScreen> {
         ShellNavigationToolbar.bottomInsetOf(context) +
         ShellNavigationToolbar.screenOffset +
         ShellNavigationToolbar.fabDrop;
+    // Body does not resize for the keyboard (below), so the bar's
+    // screen-bottom offset is the higher of its dock footprint and
+    // sitting just above the keyboard.
     final barBottom = math.max(
-      footprintBottom - MediaQuery.viewInsetsOf(context).bottom,
-      _barKeyboardGap,
+      footprintBottom,
+      MediaQuery.viewInsetsOf(context).bottom + _barKeyboardGap,
     );
 
     // On resume, quietly refresh a stale committed search.
     return AppResumeListener(
       onResume: () => unawaited(controller.refreshIfStale()),
+      // The bar tracks the keyboard itself; resizing the body would
+      // shift every centred state behind it.
       child: Scaffold(
+        resizeToAvoidBottomInset: false,
         body: SafeArea(
           top: false,
           bottom: false,

@@ -82,7 +82,11 @@ void main() {
 
     final dynamicColorsHeight = tileHeight('Dynamic colors');
     expect(tileHeight('Pure Black'), greaterThanOrEqualTo(dynamicColorsHeight));
-    expect(tileHeight('Theme mode'), greaterThanOrEqualTo(dynamicColorsHeight));
+    expect(
+      tester.getBottomLeft(find.text('System')).dy -
+          tester.getTopLeft(find.text('Theme mode')).dy,
+      greaterThanOrEqualTo(48),
+    );
     expect(
       tileHeight('Show NSFW wallpapers'),
       greaterThanOrEqualTo(dynamicColorsHeight),
@@ -130,11 +134,13 @@ void main() {
     await openSettings(tester);
 
     // Each row's title toggles its switch, exactly like tapping the row.
-    await app.tap(tester, find.text('Theme mode'));
     await app.persistTap(tester, find.text('Dark'));
     await reveal(tester, find.text('Pure Black'));
     await app.persistTap(tester, find.text('Pure Black'));
     await reveal(tester, find.text('Dynamic colors'));
+    // Off by default: one tap turns it on, the next restores off.
+    await app.persistTap(tester, find.text('Dynamic colors'));
+    expect(app.settings.dynamicColor.value, isTrue);
     await app.persistTap(tester, find.text('Dynamic colors'));
 
     expect(app.settings.themeMode.value, AppThemeMode.dark);
@@ -151,17 +157,16 @@ void main() {
       reason: 'appearance does not change what the API may return',
     );
 
-    // Narrow + large text: the theme dialog fits and offers all modes.
+    // Narrow + large text: the inline selector fits and offers all modes.
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 800);
     tester.platformDispatcher.textScaleFactorTestValue = 1.5;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pump();
     await reveal(tester, find.text('Theme mode'));
-    await app.tap(tester, find.text('Theme mode'));
-    expect(find.byType(M3EDialog), findsOneWidget);
-    expect(tester.getRect(find.byType(M3EDialog)).width, lessThan(300));
-    expect(find.byType(M3ERadio<AppThemeMode>), findsNWidgets(3));
+    for (final label in ['System', 'Light', 'Dark']) {
+      expect(find.text(label), findsOneWidget);
+    }
     await app.persistTap(tester, find.text('Light'));
     await app.settleUntil(
       tester,
@@ -169,7 +174,6 @@ void main() {
       reason: 'theme mode persisted',
     );
     expect(find.byType(M3EDialog), findsNothing);
-    await app.tap(tester, find.text('Theme mode'));
     await app.persistTap(tester, find.text('Dark'));
     await app.settleUntil(
       tester,
@@ -203,7 +207,7 @@ void main() {
 
     expect(
       app.settings.dynamicColor.value,
-      isTrue,
+      isFalse,
       reason: 'the failed write did not publish the new value',
     );
     await pumpUntil(
@@ -416,7 +420,10 @@ void main() {
       find.text('Pictures/VanneWallpapers'),
       reason: 'default destination after reset',
     );
-    expect(app.destination.destination.value, const DefaultDownloadDestination());
+    expect(
+      app.destination.destination.value,
+      const DefaultDownloadDestination(),
+    );
     expect(app.settingsStore.downloadTreeUri, isNull);
     expect(
       app.storagePlatform.releasedParents,
@@ -482,7 +489,10 @@ void main() {
     expect(app.network.searches.last.categories, '110');
 
     // Search: commit a query, then apply a different filter (Hot).
-    await app.tap(tester, find.byKey(const ValueKey('search-trigger-discover')));
+    await app.tap(
+      tester,
+      find.byKey(const ValueKey('search-trigger-discover')),
+    );
     await pumpUntil(tester, find.byType(SearchPage), reason: 'search page');
     await app.enterText(tester, find.byType(EditableText), 'sky');
     await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -490,11 +500,7 @@ void main() {
     final afterQuery = app.network.searches.length;
     expect(afterQuery, greaterThan(before + 1));
     await app.tap(tester, find.bySemanticsLabel('Sort and filter'));
-    await pumpUntil(
-      tester,
-      find.text('Sort & Filter'),
-      reason: 'search sheet',
-    );
+    await pumpUntil(tester, find.text('Sort & Filter'), reason: 'search sheet');
     await app.tap(tester, find.text('Hot'));
     await app.persistTap(tester, find.text('Apply'));
     await app.settleUntil(
@@ -520,7 +526,10 @@ void main() {
     expect(discoverAfterRestart.categories, '110');
 
     // Search restored its own (Hot), and the old query text is not kept.
-    await app.tap(tester, find.byKey(const ValueKey('search-trigger-discover')));
+    await app.tap(
+      tester,
+      find.byKey(const ValueKey('search-trigger-discover')),
+    );
     await pumpUntil(tester, find.byType(SearchPage), reason: 'search again');
     final beforeSubmit = app.network.searches.length;
     await app.enterText(tester, find.byType(EditableText), 'sea');

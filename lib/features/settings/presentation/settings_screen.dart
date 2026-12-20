@@ -326,11 +326,114 @@ final class _ThemeModeSelector extends StatelessWidget {
     return SignalBuilder(
       builder: (context) {
         final mode = settings.themeMode.value;
-        return _ActionTile(
-          icon: PhosphorIconsFill.sun,
-          title: 'Theme mode',
-          subtitle: _themeModeLabel(mode),
-          onTap: () => _chooseThemeMode(context, settings, mode),
+        final scheme = Theme.of(context).colorScheme;
+        return Column(
+          children: [
+            M3EListItem(
+              headline: 'Theme mode',
+              variant: M3ECardVariant.filled,
+              leading: _ColorfulLeadingIcon(
+                icon: PhosphorIconsFill.sun,
+                colorIndex: _iconColorIndex('Theme mode'),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: LayoutBuilder(
+                builder: (context, bounds) {
+                  final stack =
+                      bounds.maxWidth <
+                      MediaQuery.textScalerOf(context).scale(195);
+                  return Flex(
+                    direction: stack ? Axis.vertical : Axis.horizontal,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 3,
+                    children: [
+                      for (final option in AppThemeMode.values)
+                        Builder(
+                          builder: (context) {
+                            final selected = option == mode;
+                            final end = const Radius.circular(28);
+                            final shape = RoundedRectangleBorder(
+                              borderRadius: selected || stack
+                                  ? BorderRadius.circular(28)
+                                  : BorderRadiusDirectional.horizontal(
+                                      start: option == AppThemeMode.system
+                                          ? end
+                                          : const Radius.circular(6),
+                                      end: option == AppThemeMode.dark
+                                          ? end
+                                          : const Radius.circular(6),
+                                    ),
+                            );
+                            final segment = Semantics(
+                              selected: selected,
+                              button: true,
+                              inMutuallyExclusiveGroup: true,
+                              child: Material(
+                                color: selected
+                                    ? scheme.primary
+                                    : scheme.surfaceContainerHighest,
+                                shape: shape,
+                                child: InkWell(
+                                  customBorder: shape,
+                                  onTap: () {
+                                    if (selected) return;
+                                    M3EHaptics.selection();
+                                    _persistSetting(
+                                      context,
+                                      () => settings.setThemeMode(option),
+                                    );
+                                  },
+                                  child: Container(
+                                    alignment: Alignment.center,
+                                    constraints: const BoxConstraints(
+                                      minHeight: 48,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 8,
+                                      horizontal: 3,
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        if (selected) ...[
+                                          Icon(
+                                            PhosphorIconsBold.check,
+                                            size: 16,
+                                            color: scheme.onPrimary,
+                                          ),
+                                          const SizedBox(width: 3),
+                                        ],
+                                        Flexible(
+                                          child: Text(
+                                            _themeModeLabel(option),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelLarge
+                                                ?.copyWith(
+                                                  color: selected
+                                                      ? scheme.onPrimary
+                                                      : scheme.onSurface,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                            return stack ? segment : Expanded(child: segment);
+                          },
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
         );
       },
     );
@@ -342,42 +445,6 @@ String _themeModeLabel(AppThemeMode mode) => switch (mode) {
   AppThemeMode.light => 'Light',
   AppThemeMode.dark => 'Dark',
 };
-
-Future<void> _chooseThemeMode(
-  BuildContext context,
-  SettingsController settings,
-  AppThemeMode selectedMode,
-) async {
-  final mode = await M3EDialog.show<AppThemeMode>(
-    context,
-    dialog: M3EDialog(
-      title: 'Theme mode',
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final mode in AppThemeMode.values)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-              child: M3ERadio<AppThemeMode>(
-                value: mode,
-                groupValue: selectedMode,
-                semanticLabel: _themeModeLabel(mode),
-                label: Text(_themeModeLabel(mode)),
-                onChanged: (value) {
-                  M3EHaptics.selection();
-                  Navigator.of(context).pop(value);
-                },
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
-  if (mode != null && context.mounted) {
-    await _persistSetting(context, () => settings.setThemeMode(mode));
-  }
-}
 
 final class _ActionTile extends StatelessWidget {
   final IconData icon;

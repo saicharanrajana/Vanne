@@ -526,15 +526,46 @@ void main() {
         .color;
     expect(background, const Color(0xFF663399));
 
+    // Name stays on its bottom tonal chip (contrast vs the plate);
+    // the hex sits directly on the flat colour in the centre, in a
+    // foreground chosen for that colour (contrast vs the card itself).
     final title = tester.widget<Text>(find.text('Vivid Purple'));
-    final subtitle = tester.widget<Text>(find.text('#663399'));
-    expect(
-      ColorDisplay.contrastRatio(title.style!.color!, background),
-      greaterThanOrEqualTo(ColorDisplay.minimumContrast),
+    final plate = tester.widget<Container>(
+      find
+          .ancestor(
+            of: find.text('Vivid Purple'),
+            matching: find.byType(Container),
+          )
+          .first,
     );
     expect(
-      ColorDisplay.contrastRatio(subtitle.style!.color!, background),
+      ColorDisplay.contrastRatio(
+        title.style!.color!,
+        (plate.decoration! as BoxDecoration).color!,
+      ),
       greaterThanOrEqualTo(ColorDisplay.minimumContrast),
+    );
+    final hex = tester.widget<Text>(find.text('#663399'));
+    expect(
+      ColorDisplay.contrastRatio(hex.style!.color!, background),
+      greaterThanOrEqualTo(ColorDisplay.minimumContrast),
+    );
+    // Horizontally nudged 6dp left, toward the bottom chip cluster.
+    expect(
+      tester.getCenter(surface(vivid.id)).dx -
+          tester.getCenter(find.text('#663399')).dx,
+      closeTo(6, 2),
+    );
+    // Nudged halfway toward the bottom chip row: the hex sits ~12dp
+    // above the card's geometric centre (full chip-row offset read high).
+    expect(
+      tester.getCenter(surface(vivid.id)).dy -
+          tester.getCenter(find.text('#663399')).dy,
+      closeTo(12, 2),
+    );
+    expect(
+      find.bySemanticsLabel(RegExp('Vivid Purple.*#663399')),
+      findsOneWidget,
     );
 
     // Narrow width at large text scales: no layout overflow.

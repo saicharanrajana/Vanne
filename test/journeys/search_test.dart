@@ -336,6 +336,16 @@ void main() {
     await pumpUntil(tester, _tile('alpha'), reason: 'purple results');
 
     expect(app.network.searches.last.color, '993399');
+    final circle = find.descendant(of: purple, matching: find.byType(ClipOval));
+    final swatchSize = tester.getSize(circle);
+    expect(swatchSize.width, swatchSize.height);
+    expect(
+      find.descendant(
+        of: circle,
+        matching: find.byIcon(PhosphorIconsBold.check),
+      ),
+      findsOneWidget,
+    );
     expect(
       _rowOffset(tester, colorCarousel),
       colorOffset,

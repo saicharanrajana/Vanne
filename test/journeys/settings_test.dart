@@ -82,7 +82,11 @@ void main() {
 
     final dynamicColorsHeight = tileHeight('Dynamic colors');
     expect(tileHeight('Pure Black'), greaterThanOrEqualTo(dynamicColorsHeight));
-    expect(tileHeight('Theme mode'), greaterThanOrEqualTo(dynamicColorsHeight));
+    expect(
+      tester.getBottomLeft(find.text('System')).dy -
+          tester.getTopLeft(find.text('Theme mode')).dy,
+      greaterThanOrEqualTo(48),
+    );
     expect(
       tileHeight('Show NSFW wallpapers'),
       greaterThanOrEqualTo(dynamicColorsHeight),
@@ -130,7 +134,6 @@ void main() {
     await openSettings(tester);
 
     // Each row's title toggles its switch, exactly like tapping the row.
-    await app.tap(tester, find.text('Theme mode'));
     await app.persistTap(tester, find.text('Dark'));
     await reveal(tester, find.text('Pure Black'));
     await app.persistTap(tester, find.text('Pure Black'));
@@ -154,17 +157,16 @@ void main() {
       reason: 'appearance does not change what the API may return',
     );
 
-    // Narrow + large text: the theme dialog fits and offers all modes.
+    // Narrow + large text: the inline selector fits and offers all modes.
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 800);
     tester.platformDispatcher.textScaleFactorTestValue = 1.5;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pump();
     await reveal(tester, find.text('Theme mode'));
-    await app.tap(tester, find.text('Theme mode'));
-    expect(find.byType(M3EDialog), findsOneWidget);
-    expect(tester.getRect(find.byType(M3EDialog)).width, lessThan(300));
-    expect(find.byType(M3ERadio<AppThemeMode>), findsNWidgets(3));
+    for (final label in ['System', 'Light', 'Dark']) {
+      expect(find.text(label), findsOneWidget);
+    }
     await app.persistTap(tester, find.text('Light'));
     await app.settleUntil(
       tester,
@@ -172,7 +174,6 @@ void main() {
       reason: 'theme mode persisted',
     );
     expect(find.byType(M3EDialog), findsNothing);
-    await app.tap(tester, find.text('Theme mode'));
     await app.persistTap(tester, find.text('Dark'));
     await app.settleUntil(
       tester,

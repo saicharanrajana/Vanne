@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.7.0](https://github.com/saicharanrajana/Vanne/compare/v0.6.0...v0.7.0) (2026-12-20)
+
+
+### Features
+
+* cement theme, feed fixes and UI polish ([a6b6bae](https://github.com/saicharanrajana/Vanne/commit/a6b6baef3ef1464876239ab871926fcd5afb788a))
+* **collections:** move card labels onto tonal chips ([d1364c9](https://github.com/saicharanrajana/Vanne/commit/d1364c90d4c6614c827bc00a36bfb4584e6c4591))
+* **search:** redesign filter carousels ([1b6ad5b](https://github.com/saicharanrajana/Vanne/commit/1b6ad5bb9594d1456331522aee04540494cd1c6d))
+* **settings:** inline theme mode selector ([543fb4c](https://github.com/saicharanrajana/Vanne/commit/543fb4c5ba91fb1c6c6115611b3078e2b9518e5a))
+* **theme:** default to cement monochrome with dynamic color off ([e9ebc85](https://github.com/saicharanrajana/Vanne/commit/e9ebc85a5a1160f4d2fa1d747deafe11c771b13d))
+
+
+### Bug Fixes
+
+* **feed:** enforce categories solely through the filter ([6440d44](https://github.com/saicharanrajana/Vanne/commit/6440d443304aadbb291789096e998c88e86356ce))
+* **search:** keep placeholder fixed above the rising keyboard ([0d643a1](https://github.com/saicharanrajana/Vanne/commit/0d643a1a479bba77cc6577a12c70257d0bd35332))
+* **wallpaper:** crop Android wallpaper to the on-screen viewport ([a15971f](https://github.com/saicharanrajana/Vanne/commit/a15971f6a4b20e3147478c36e72fbce79a6c0f0f))
+
 ## [0.6.0](https://github.com/saicharanrajana/Vanne/compare/v0.5.0...v0.6.0) (2026-12-13)
 
 
